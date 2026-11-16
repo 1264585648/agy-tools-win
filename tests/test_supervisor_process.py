@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
+import io
 import json
 import os
 import shutil
@@ -18,7 +20,7 @@ from pathlib import Path
 from unittest import mock
 
 from agylib import proctree
-from agylib.accounts import AccountError, AccountStore
+from agylib.accounts import SLOT_ACCOUNT, SLOT_SERVICE, AccountError, AccountStore
 from agylib.selection import Choice
 from tests.scenario import CONVERSATION, Scenario, quota_event
 from tests.support import TEST_SETTINGS, kill_quietly, survivors, write_plan
@@ -109,6 +111,32 @@ class RaceTest(unittest.TestCase):
         assert isinstance(started, float)
         self.assertGreaterEqual(started, released_at[0] - 0.05)
         self.assertIn("正在等待", err)
+
+    def test_the_settled_account_is_the_one_a_switch_under_way_ends_on(self) -> None:
+        s = Scenario(self, [])
+        other = AccountStore(s.keychain, s.tmp / "slot.lock")
+        acquired = threading.Event()
+
+        def switch() -> None:
+            with other.locked():
+                acquired.set()
+                time.sleep(0.4)
+                other.activate("b@x.com")
+
+        thread = threading.Thread(target=switch)
+        thread.start()
+        acquired.wait(5)
+        with contextlib.redirect_stderr(io.StringIO()):
+            account = s.supervisor.settled_account()
+        thread.join(5)
+        self.assertEqual(account, "b@x.com")
+
+    def test_a_slot_without_a_readable_login_has_no_settled_account(self) -> None:
+        for raw in ("", "not-a-login"):
+            with self.subTest(raw=raw):
+                s = Scenario(self, [])
+                s.keychain.write(SLOT_SERVICE, SLOT_ACCOUNT, raw)
+                self.assertEqual(s.supervisor.settled_account(), "")
 
 
 class ProcessTest(unittest.TestCase):

@@ -118,12 +118,19 @@ class Supervisor:
             for note in self._notes:
                 print(f"[agy-auto] {note}", file=sys.stderr)
 
-    def _run(self, args: list[str]) -> int:
+    def settled_account(self) -> str:
+        """The slot's account once any switch or quota refresh under way has finished.
+
+        Empty when the slot cannot be read.
+        """
         self._wait_for_idle_slot()
         try:
-            self._account = self._store.current_email() or ""
+            return self._store.current_email() or ""
         except AccountError:
-            self._account = ""
+            return ""
+
+    def _run(self, args: list[str]) -> int:
+        self._account = self.settled_account()
         self._spawn(args)
         while True:
             incident = self._watch()

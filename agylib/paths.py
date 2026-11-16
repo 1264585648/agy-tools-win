@@ -6,6 +6,8 @@ _HOME = Path.home()
 
 SPARKLE_DIR = _HOME / "Library/Application Support/sparkle"
 ACCOUNTS_FILE = SPARKLE_DIR / "agy-accounts.txt"
+# Accounts listed here (one e-mail per line) are only ever used when chosen by hand.
+MANUAL_ONLY_FILE = SPARKLE_DIR / "agy-manual-only.txt"
 QUOTA_GEMINI_DIR = SPARKLE_DIR / "agy-quota"
 
 AGY_BIN = _HOME / ".local/bin/agy"

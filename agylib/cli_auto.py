@@ -11,9 +11,12 @@ from agylib import hooks, selftest
 from agylib.accounts import AccountStore, load_accounts
 from agylib.argv import should_supervise
 from agylib.journal import Journal
-from agylib.paths import AGY_BIN, EVENTS_DIR, HOOK_BIN, HOOKS_FILE
+from agylib.paths import AGY_BIN, EVENTS_DIR, HOOK_BIN, HOOKS_FILE, MANUAL_ONLY_FILE
 from agylib.selection import pick_account
 from agylib.supervisor import Supervisor
+
+# Shell convention for a process ended by Ctrl-C (128 + SIGINT).
+_EXIT_INTERRUPTED = 130
 
 
 def _exec_agy(args: Sequence[str]) -> NoReturn:
@@ -49,13 +52,11 @@ def _uninstall_hook() -> int:
 
 
 def _launch(args: Sequence[str]) -> int:
-    accounts = load_accounts()
+    manual_only = frozenset(load_accounts(MANUAL_ONLY_FILE))
+    accounts = [email for email in load_accounts() if email not in manual_only]
     interactive = sys.stdin.isatty() and sys.stdout.isatty()
     if len(accounts) < 2 or not should_supervise(args, interactive):
         _exec_agy(args)
-    for warning in (hooks.problem(), selftest.unverified_hint()):
-        if warning:
-            print(f"[agy-auto] {warning}", file=sys.stderr)
     supervisor = Supervisor(
         agy_bin=AGY_BIN,
         store=AccountStore(),
@@ -64,6 +65,20 @@ def _launch(args: Sequence[str]) -> int:
         journal=Journal(),
         events_dir=EVENTS_DIR,
     )
+    # A manual-only account is neither rotated to nor away from: the user chose it, so a
+    # session on it is plain agy. The slot is read once other tools have finished switching
+    # accounts, as it is for the agy about to start; a transient login must not decide this.
+    try:
+        current = supervisor.settled_account()
+    except KeyboardInterrupt:
+        # Cancelled while waiting for another tool; agy was never started.
+        return _EXIT_INTERRUPTED
+    if current in manual_only:
+        print(f"[agy-auto] {current} 为手动账号，不参与自动轮换，本次不监管", file=sys.stderr)
+        _exec_agy(args)
+    for warning in (hooks.problem(), selftest.unverified_hint()):
+        if warning:
+            print(f"[agy-auto] {warning}", file=sys.stderr)
     return supervisor.run(args)
 
 

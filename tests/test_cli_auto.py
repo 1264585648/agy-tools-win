@@ -12,7 +12,7 @@ from unittest import mock
 
 from agylib import cli_auto
 from agylib.hooks import HookConfigError
-from agylib.paths import AGY_BIN, EVENTS_DIR
+from agylib.paths import ACCOUNTS_FILE, AGY_BIN, EVENTS_DIR, MANUAL_ONLY_FILE
 
 ACCOUNTS = ["a@x.com", "b@x.com", "c@x.com"]
 Execv = Callable[[str, list[str]], None]
@@ -48,13 +48,36 @@ class Outcome:
     err: str
 
 
+def refused_supervisor() -> mock.Mock:
+    """A `Supervisor` class that fails the test building it: such a launch must be plain agy."""
+    return mock.Mock(side_effect=AssertionError("this launch must not be supervised"))
+
+
+def supervisor_on(account: str) -> mock.MagicMock:
+    """A `Supervisor` class whose instances find `account` in the slot and run agy to status 5."""
+    supervisor = mock.MagicMock()
+    supervisor.return_value.settled_account.return_value = account
+    supervisor.return_value.run.return_value = 5
+    return supervisor
+
+
 @contextlib.contextmanager
 def session(
-    stdin_tty: bool, stdout_tty: bool, accounts: Sequence[str], execv: Execv
+    stdin_tty: bool,
+    stdout_tty: bool,
+    accounts: Sequence[str],
+    execv: Execv,
+    manual_only: Sequence[str] = (),
+    supervisor: mock.Mock | None = None,
 ) -> Iterator[tuple[Terminal, Terminal]]:
     out, err = Terminal(stdout_tty), Terminal(stdout_tty)
+
+    def listed(path: Path = ACCOUNTS_FILE) -> list[str]:
+        return list(manual_only if path == MANUAL_ONLY_FILE else accounts)
+
     with (
-        mock.patch("agylib.cli_auto.load_accounts", return_value=list(accounts)),
+        mock.patch("agylib.cli_auto.load_accounts", side_effect=listed),
+        mock.patch("agylib.cli_auto.Supervisor", supervisor or refused_supervisor()),
         mock.patch("agylib.cli_auto.os.execv", execv),
         mock.patch("sys.stdin", Terminal(stdin_tty)),
         contextlib.redirect_stdout(out),
@@ -69,8 +92,10 @@ def run_main(
     stdout_tty: bool = True,
     accounts: Sequence[str] = ACCOUNTS,
     execv: Execv = fake_execv,
+    manual_only: Sequence[str] = (),
+    supervisor: mock.Mock | None = None,
 ) -> Outcome:
-    with session(stdin_tty, stdout_tty, accounts, execv) as (out, err):
+    with session(stdin_tty, stdout_tty, accounts, execv, manual_only, supervisor) as (out, err):
         try:
             code: int | None = cli_auto.main(argv)
         except SystemExit as request:
@@ -85,9 +110,10 @@ class PassThroughTest(unittest.TestCase):
         stdin_tty: bool = True,
         stdout_tty: bool = True,
         accounts: Sequence[str] = ACCOUNTS,
+        manual_only: Sequence[str] = (),
     ) -> None:
         with self.assertRaises(ExecError) as caught:
-            run_main(argv, stdin_tty, stdout_tty, accounts)
+            run_main(argv, stdin_tty, stdout_tty, accounts, manual_only=manual_only)
         self.assertEqual(caught.exception.path, str(AGY_BIN))
         self.assertEqual(caught.exception.argv, [str(AGY_BIN), *argv])
 
@@ -96,6 +122,20 @@ class PassThroughTest(unittest.TestCase):
 
     def test_no_accounts_file_means_plain_agy(self) -> None:
         self.assert_becomes_agy(["--model", "m"], accounts=[])
+
+    def test_manual_only_accounts_leave_nothing_to_rotate_between(self) -> None:
+        self.assert_becomes_agy([], accounts=["a@x.com", "b@x.com"], manual_only=["b@x.com"])
+
+    def test_a_session_on_a_manual_only_account_is_plain_agy_and_says_so(self) -> None:
+        supervisor = supervisor_on("c@x.com")
+        with (
+            session(True, True, ACCOUNTS, fake_execv, ["c@x.com"], supervisor) as (_, err),
+            self.assertRaises(ExecError) as caught,
+        ):
+            cli_auto.main(["--model", "m"])
+        self.assertEqual(caught.exception.argv, [str(AGY_BIN), "--model", "m"])
+        self.assertIn("c@x.com", err.getvalue())
+        supervisor.return_value.run.assert_not_called()
 
     def test_a_session_without_a_full_terminal_is_never_supervised(self) -> None:
         for stdin_tty, stdout_tty in ((False, False), (True, False), (False, True)):
@@ -116,15 +156,19 @@ class PassThroughTest(unittest.TestCase):
 
 class SupervisedTest(unittest.TestCase):
     def supervised(
-        self, args: list[str], problem: str | None = None, hint: str | None = None
+        self,
+        args: list[str],
+        problem: str | None = None,
+        hint: str | None = None,
+        manual_only: Sequence[str] = (),
+        account: str = ACCOUNTS[0],
     ) -> tuple[Outcome, mock.MagicMock]:
+        supervisor = supervisor_on(account)
         with (
-            mock.patch("agylib.cli_auto.Supervisor") as supervisor,
             mock.patch("agylib.cli_auto.hooks.problem", return_value=problem),
             mock.patch("agylib.cli_auto.selftest.unverified_hint", return_value=hint),
         ):
-            supervisor.return_value.run.return_value = 5
-            return run_main(args), supervisor
+            return run_main(args, manual_only=manual_only, supervisor=supervisor), supervisor
 
     def test_interactive_sessions_run_under_the_supervisor(self) -> None:
         outcome, supervisor = self.supervised(["--model", "m"])
@@ -133,6 +177,21 @@ class SupervisedTest(unittest.TestCase):
         self.assertEqual((kwargs["agy_bin"], kwargs["accounts"]), (AGY_BIN, ACCOUNTS))
         self.assertEqual(kwargs["events_dir"], EVENTS_DIR)
         supervisor.return_value.run.assert_called_once_with(["--model", "m"])
+
+    def test_manual_only_accounts_are_not_rotation_candidates(self) -> None:
+        _, supervisor = self.supervised([], manual_only=["c@x.com"])
+        self.assertEqual(supervisor.call_args.kwargs["accounts"], ["a@x.com", "b@x.com"])
+
+    def test_a_slot_with_no_readable_account_is_still_supervised(self) -> None:
+        _, supervisor = self.supervised([], manual_only=["c@x.com"], account="")
+        supervisor.return_value.run.assert_called_once_with([])
+
+    def test_ctrl_c_while_waiting_for_another_account_operation_starts_nothing(self) -> None:
+        supervisor = supervisor_on(ACCOUNTS[0])
+        supervisor.return_value.settled_account.side_effect = KeyboardInterrupt
+        outcome = run_main([], supervisor=supervisor)
+        self.assertEqual((outcome.code, outcome.err), (130, ""))
+        supervisor.return_value.run.assert_not_called()
 
     def test_preflight_problems_are_shown_before_agy_starts(self) -> None:
         outcome, supervisor = self.supervised([], problem="钩子缺失", hint="版本未自检")
