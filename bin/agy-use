@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+dir="$HOME/Library/Application Support/sparkle"
+list="$dir/agy-accounts.txt"
+current=$("$HOME/.local/bin/agy-who" 2>/dev/null || true)
+
+if [ $# -ge 1 ]; then
+  target="$1"
+else
+  mapfile -t all < "$list"
+  accounts=("$current")
+  for a in "${all[@]}"; do
+    [ "$a" = "$current" ] || accounts+=("$a")
+  done
+
+  echo "选择 agy 账号（当前: ${current}）"
+  PS3="输入序号（q 取消）: "
+  select target in "${accounts[@]}"; do
+    if [ -n "${target:-}" ]; then
+      break
+    fi
+    [ "${REPLY:-}" = "q" ] && { echo "已取消"; exit 0; }
+    echo "无效选择，请重新输入"
+  done
+fi
+
+case "$target" in
+  *@*) ;;
+  *) target="$target@gmail.com" ;;
+esac
+
+if [ "$target" = "$current" ]; then
+  echo "当前已经是 $target"
+  exec "$HOME/.local/bin/agyq"
+fi
+
+raw=$(security find-generic-password -s gemini-agy-backup -a "$target" -w 2>/dev/null) || {
+  echo "找不到 $target 的备份登录，请先 OAuth 登录一次"
+  exit 1
+}
+
+if pgrep -f '^/Users/yululiu/.local/bin/agy$' >/dev/null 2>&1; then
+  echo "agy 正在运行，请先退出 agy 再切换"
+  exit 1
+fi
+
+security add-generic-password -s gemini -a antigravity -w "$raw" -U >/dev/null 2>&1 || {
+  echo "切换失败"
+  exit 1
+}
+
+echo "已切换: $target"
+exec "$HOME/.local/bin/agyq"

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+raw=$(security find-generic-password -s gemini -a antigravity -w 2>/dev/null) || {
+  echo "not signed in"
+  exit 1
+}
+
+python3 -c 'import sys,json,base64; r=sys.argv[1].strip(); p=r.split(":",1)[1] if r.startswith("go-keyring-base64:") else r; print(json.loads(base64.b64decode(p).decode()).get("id_token_email","unknown"))' "$raw"
