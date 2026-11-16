@@ -11,6 +11,8 @@ from agylib.quota import AccountQuota, Bucket, Status
 from agylib.selection import Choice, Family, family_of, pick_account, rank, score
 from tests.support import FakeKeychain
 
+UNUSABLE: tuple[Status, ...] = ("error", "no_keychain", "ineligible", "parse_err")
+
 
 def ok(gw: int = 100, g5: int = 100, cw: int = 100, c5: int = 100) -> AccountQuota:
     buckets = {"gw": Bucket(gw), "g5": Bucket(g5), "cw": Bucket(cw), "c5": Bucket(c5)}
@@ -35,9 +37,14 @@ class ScoreTest(unittest.TestCase):
         self.assertEqual(score(quota, None), 10)
 
     def test_unusable_accounts_score_minus_one(self) -> None:
-        statuses: tuple[Status, ...] = ("error", "no_keychain", "ineligible", "parse_err")
-        for status in statuses:
+        for status in UNUSABLE:
             self.assertEqual(score(AccountQuota(status), "gemini"), -1, status)
+
+    def test_a_status_other_than_ok_never_counts_whatever_buckets_it_carries(self) -> None:
+        # The cache file is external input: nothing stops an entry from pairing a
+        # failed status with leftover healthy buckets.
+        for status in UNUSABLE:
+            self.assertEqual(score(AccountQuota(status, ok().buckets), "gemini"), -1, status)
 
     def test_an_unknown_bucket_of_the_family_disqualifies(self) -> None:
         partial = AccountQuota(

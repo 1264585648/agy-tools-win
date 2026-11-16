@@ -69,6 +69,9 @@ class ResumeArgsTest(unittest.TestCase):
             ("--new-project",): [],
             ("--model", "m", "-c", "--effort", "low"): ["--model", "m", "--effort", "low"],
             ("--conversation", "old", "-i", "hi", "--mode", "plan"): ["--mode", "plan"],
+            # `=` carries the value, so the next token is an unrelated option to keep.
+            ("--conversation=old", "--model", "m"): ["--model", "m"],
+            ("-i=hello", "--effort", "high"): ["--effort", "high"],
         }
         for args, kept in cases.items():
             self.assertEqual(resume_args(list(args), "ID", "继续"), [*kept, *RESUME], args)
