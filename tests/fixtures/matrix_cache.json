@@ -1,0 +1,94 @@
+{
+  "timestamp": 0,
+  "data": {
+    "a@x.com": {
+      "gw": {
+        "pct": 100,
+        "reset": "soon"
+      },
+      "g5": {
+        "pct": 63,
+        "reset": "soon"
+      },
+      "cw": {
+        "pct": 100,
+        "reset": "later"
+      },
+      "c5": {
+        "pct": 100,
+        "reset": "later"
+      },
+      "status": "ok"
+    },
+    "b@x.com": {
+      "gw": {
+        "pct": 11,
+        "reset": "soon"
+      },
+      "g5": {
+        "pct": 0,
+        "reset": "soon"
+      },
+      "cw": {
+        "pct": 19,
+        "reset": "later"
+      },
+      "c5": {
+        "pct": 20,
+        "reset": "later"
+      },
+      "status": "ok"
+    },
+    "c@x.com": {
+      "status": "ineligible"
+    },
+    "d@x.com": {
+      "status": "no_keychain"
+    },
+    "e@x.com": {
+      "status": "error",
+      "msg": "boom"
+    },
+    "f@x.com": {
+      "status": "parse_err"
+    },
+    "g@x.com": {
+      "gw": {
+        "pct": 40,
+        "reset": "soon"
+      },
+      "g5": {
+        "pct": -1,
+        "reset": ""
+      },
+      "cw": {
+        "pct": 15,
+        "reset": ""
+      },
+      "c5": {
+        "pct": 51,
+        "reset": "later"
+      },
+      "status": "ok"
+    },
+    "h@x.com": {
+      "gw": {
+        "pct": 50,
+        "reset": "soon"
+      },
+      "g5": {
+        "pct": 49,
+        "reset": "soon"
+      },
+      "cw": {
+        "pct": 1,
+        "reset": "later"
+      },
+      "c5": {
+        "pct": 99,
+        "reset": "later"
+      },
+      "status": "ok"
+    }
+  }
+}

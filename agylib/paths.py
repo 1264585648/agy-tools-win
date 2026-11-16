@@ -1,0 +1,21 @@
+"""Filesystem locations shared by every agy tool."""
+
+from pathlib import Path
+
+_HOME = Path.home()
+
+SPARKLE_DIR = _HOME / "Library/Application Support/sparkle"
+ACCOUNTS_FILE = SPARKLE_DIR / "agy-accounts.txt"
+QUOTA_GEMINI_DIR = SPARKLE_DIR / "agy-quota"
+
+AGY_BIN = _HOME / ".local/bin/agy"
+HOOK_BIN = _HOME / ".local/bin/agy-auto-hook"
+REAL_GEMINI_DIR = _HOME / ".gemini"
+HOOKS_FILE = REAL_GEMINI_DIR / "config/hooks.json"
+
+STATE_DIR = _HOME / ".cache/agy-tools"
+LOCK_FILE = STATE_DIR / "slot.lock"
+QUOTA_CACHE = STATE_DIR / "quota_cache.json"
+EVENTS_DIR = STATE_DIR / "events"
+JOURNAL_FILE = STATE_DIR / "events.log"
+VERIFIED_FILE = STATE_DIR / "verified.json"

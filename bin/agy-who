@@ -1,9 +1,12 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/usr/bin/env python3
+"""agy-who: print the live agy account."""
 
-raw=$(security find-generic-password -s gemini -a antigravity -w 2>/dev/null) || {
-  echo "not signed in"
-  exit 1
-}
+import sys
+from pathlib import Path
 
-python3 -c 'import sys,json,base64; r=sys.argv[1].strip(); p=r.split(":",1)[1] if r.startswith("go-keyring-base64:") else r; print(json.loads(base64.b64decode(p).decode()).get("id_token_email","unknown"))' "$raw"
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from agylib.cli_account import who_main
+
+if __name__ == "__main__":
+    sys.exit(who_main())

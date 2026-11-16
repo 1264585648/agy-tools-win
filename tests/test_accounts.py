@@ -1,0 +1,148 @@
+from __future__ import annotations
+
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+
+from agylib.accounts import (
+    BACKUP_SERVICE,
+    SLOT_ACCOUNT,
+    SLOT_SERVICE,
+    AccountError,
+    AccountStore,
+    MacKeychain,
+    email_of,
+    load_accounts,
+)
+from tests.support import FakeKeychain, make_token
+
+ALL = ["a@x.com", "b@x.com", "c@x.com"]
+
+
+class EmailOfTest(unittest.TestCase):
+    def test_prefixed_and_bare_values(self) -> None:
+        token = make_token("a@x.com")
+        self.assertEqual(email_of(token), "a@x.com")
+        self.assertEqual(email_of(token.removeprefix("go-keyring-base64:")), "a@x.com")
+        self.assertEqual(email_of(f"  {token}\n"), "a@x.com")
+
+    def test_missing_email_is_unknown(self) -> None:
+        self.assertEqual(email_of(make_token("")), "unknown")
+
+    def test_garbage_raises(self) -> None:
+        # empty payload, non-JSON, malformed JSON, JSON that is not an object
+        for raw in ("go-keyring-base64:@@@", "go-keyring-base64:bm90LWpzb24=", "e1syXX0=", "WzFd"):
+            with self.assertRaises(AccountError, msg=raw):
+                email_of(raw)
+
+
+class LoadAccountsTest(unittest.TestCase):
+    def test_skips_blank_lines_and_whitespace(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "accounts.txt"
+            path.write_text("a@x.com\n\n  b@x.com  \n\n", encoding="utf-8")
+            self.assertEqual(load_accounts(path), ["a@x.com", "b@x.com"])
+
+    def test_missing_file_is_empty(self) -> None:
+        self.assertEqual(load_accounts(Path("/nonexistent/accounts.txt")), [])
+
+
+class StoreTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.lock_path = Path(self._tmp.name) / "slot.lock"
+        self.keychain = FakeKeychain()
+        self.keychain.seed(ALL, live="a@x.com")
+        self.store = AccountStore(self.keychain, self.lock_path)
+
+    def test_current_email(self) -> None:
+        self.assertEqual(self.store.current_email(), "a@x.com")
+        del self.keychain.items[(SLOT_SERVICE, SLOT_ACCOUNT)]
+        self.assertIsNone(self.store.current_email())
+
+    def test_activate_copies_backup_into_slot(self) -> None:
+        with self.store.locked():
+            self.store.activate("b@x.com")
+        self.assertEqual(self.store.current_email(), "b@x.com")
+        self.assertEqual(
+            self.keychain.items[(SLOT_SERVICE, SLOT_ACCOUNT)],
+            self.keychain.items[(BACKUP_SERVICE, "b@x.com")],
+        )
+
+    def test_activate_without_backup_raises_and_keeps_slot(self) -> None:
+        with self.store.locked(), self.assertRaises(AccountError):
+            self.store.activate("nobody@x.com")
+        self.assertEqual(self.store.current_email(), "a@x.com")
+
+    def test_write_requires_lock(self) -> None:
+        with self.assertRaises(RuntimeError):
+            self.store.write_slot(make_token("b@x.com"))
+        self.assertEqual(self.keychain.writes, [])
+
+    def test_write_is_verified_by_reading_back(self) -> None:
+        store = AccountStore(FakeKeychain(corrupt_writes=True), self.lock_path)
+        with store.locked(), self.assertRaises(AccountError):
+            store.write_slot(make_token("b@x.com"))
+
+
+class LockTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.lock_path = Path(self._tmp.name) / "nested" / "slot.lock"
+
+    def _store(self) -> AccountStore:
+        return AccountStore(FakeKeychain(), self.lock_path)
+
+    def test_second_holder_times_out_while_first_holds(self) -> None:
+        first, second = self._store(), self._store()
+        with first.locked(), self.assertRaises(AccountError), second.locked(timeout=0.3):
+            self.fail("lock was not exclusive")
+
+    def test_released_after_exit_and_after_exception(self) -> None:
+        first, second = self._store(), self._store()
+        with self.assertRaises(ValueError), first.locked():
+            raise ValueError
+        with second.locked(timeout=1):
+            pass
+
+    def test_waiter_gets_lock_once_holder_releases(self) -> None:
+        first, second = self._store(), self._store()
+        waited: list[bool] = []
+        acquired = threading.Event()
+
+        def waiter() -> None:
+            with second.locked(timeout=5, on_wait=lambda: waited.append(True)):
+                acquired.set()
+
+        with first.locked():
+            thread = threading.Thread(target=waiter)
+            thread.start()
+            self.assertFalse(acquired.wait(0.4))
+        thread.join(5)
+        self.assertTrue(acquired.is_set())
+        self.assertEqual(waited, [True])
+
+    def test_nesting_is_a_noop(self) -> None:
+        store = self._store()
+        with store.locked(), store.locked(timeout=0.2):
+            pass
+
+
+class MacKeychainValidationTest(unittest.TestCase):
+    def test_unsafe_text_is_rejected_before_shelling_out(self) -> None:
+        keychain = MacKeychain()
+        for service, account, secret in (
+            ("gemini", "antigravity", "it's"),
+            ("gemini", "anti gravity", "ok"),
+            ("gem'ini", "antigravity", "ok"),
+            ("gemini", "antigravity", ""),
+        ):
+            with self.assertRaises(AccountError):
+                keychain.write(service, account, secret)
+
+
+if __name__ == "__main__":
+    unittest.main()
