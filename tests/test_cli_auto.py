@@ -76,7 +76,7 @@ def session(
         return list(manual_only if path == MANUAL_ONLY_FILE else accounts)
 
     with (
-        mock.patch("agylib.cli_auto.load_accounts", side_effect=listed),
+        mock.patch("agylib.accounts.load_accounts", side_effect=listed),
         mock.patch("agylib.cli_auto.Supervisor", supervisor or refused_supervisor()),
         mock.patch("agylib.cli_auto.os.execv", execv),
         mock.patch("sys.stdin", Terminal(stdin_tty)),
@@ -243,6 +243,10 @@ class HookCommandsTest(unittest.TestCase):
     def test_selftest_status_is_the_exit_status(self) -> None:
         with mock.patch("agylib.cli_auto.selftest.run", return_value=3):
             self.assertEqual(run_main(["--selftest"]).code, 3)
+
+    def test_status_report_status_is_the_exit_status(self) -> None:
+        with mock.patch("agylib.cli_auto.status.run", return_value=2):
+            self.assertEqual(run_main(["--status"]).code, 2)
 
 
 if __name__ == "__main__":

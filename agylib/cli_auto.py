@@ -7,11 +7,11 @@ import sys
 from collections.abc import Sequence
 from typing import NoReturn
 
-from agylib import hooks, selftest
-from agylib.accounts import AccountStore, load_accounts
+from agylib import hooks, selftest, status
+from agylib.accounts import AccountStore, load_rotation_pool
 from agylib.argv import should_supervise
 from agylib.journal import Journal
-from agylib.paths import AGY_BIN, EVENTS_DIR, HOOK_BIN, HOOKS_FILE, MANUAL_ONLY_FILE
+from agylib.paths import AGY_BIN, EVENTS_DIR, HOOK_BIN, HOOKS_FILE
 from agylib.selection import pick_account
 from agylib.supervisor import Supervisor
 
@@ -52,15 +52,14 @@ def _uninstall_hook() -> int:
 
 
 def _launch(args: Sequence[str]) -> int:
-    manual_only = frozenset(load_accounts(MANUAL_ONLY_FILE))
-    accounts = [email for email in load_accounts() if email not in manual_only]
+    pool = load_rotation_pool()
     interactive = sys.stdin.isatty() and sys.stdout.isatty()
-    if len(accounts) < 2 or not should_supervise(args, interactive):
+    if len(pool.accounts) < 2 or not should_supervise(args, interactive):
         _exec_agy(args)
     supervisor = Supervisor(
         agy_bin=AGY_BIN,
         store=AccountStore(),
-        accounts=accounts,
+        accounts=pool.accounts,
         pick=pick_account,
         journal=Journal(),
         events_dir=EVENTS_DIR,
@@ -73,7 +72,7 @@ def _launch(args: Sequence[str]) -> int:
     except KeyboardInterrupt:
         # Cancelled while waiting for another tool; agy was never started.
         return _EXIT_INTERRUPTED
-    if current in manual_only:
+    if current in pool.manual_only:
         print(f"[agy-auto] {current} 为手动账号，不参与自动轮换，本次不监管", file=sys.stderr)
         _exec_agy(args)
     for warning in (hooks.problem(), selftest.unverified_hint()):
@@ -90,4 +89,6 @@ def main(argv: Sequence[str]) -> int:
         return _uninstall_hook()
     if command == "--selftest":
         return selftest.run()
+    if command == "--status":
+        return status.run()
     return _launch(argv)

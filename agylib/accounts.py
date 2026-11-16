@@ -18,10 +18,11 @@ import subprocess
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Protocol
 
-from agylib.paths import ACCOUNTS_FILE, LOCK_FILE
+from agylib.paths import ACCOUNTS_FILE, LOCK_FILE, MANUAL_ONLY_FILE
 
 SLOT_SERVICE = "gemini"
 SLOT_ACCOUNT = "antigravity"
@@ -99,6 +100,21 @@ def load_accounts(path: Path = ACCOUNTS_FILE) -> list[str]:
     except OSError:
         return []
     return [line.strip() for line in lines if line.strip()]
+
+
+@dataclass(frozen=True)
+class RotationPool:
+    accounts: list[str]  # taken in turns as each one runs out of quota
+    manual_only: frozenset[str]  # used only when chosen by hand
+
+
+def load_rotation_pool(
+    accounts_file: Path = ACCOUNTS_FILE, manual_only_file: Path = MANUAL_ONLY_FILE
+) -> RotationPool:
+    """The accounts automatic switching may use, and those it must leave alone."""
+    manual_only = frozenset(load_accounts(manual_only_file))
+    accounts = [email for email in load_accounts(accounts_file) if email not in manual_only]
+    return RotationPool(accounts, manual_only)
 
 
 class AccountStore:
