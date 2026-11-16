@@ -1,0 +1,70 @@
+"""Which agy invocations the supervisor may take over, and how to resume one."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+# From `agy --help`: print mode, help/version output, and the subcommands. None of
+# these is a long-lived interactive session.
+_PASSTHROUGH_FLAGS = frozenset({"p", "print", "prompt", "h", "help", "version"})
+_SUBCOMMANDS = frozenset(
+    {
+        "acp",
+        "agent",
+        "agents",
+        "changelog",
+        "help",
+        "install",
+        "mcp",
+        "mic-serve",
+        "models",
+        "plugin",
+        "plugins",
+        "remote-control",
+        "update",
+    }
+)
+# Flags that pick which conversation to open or what to send first. A resumed
+# session names its conversation and first message itself (`--new-project` would
+# create a second project for the same conversation).
+_SESSION_FLAGS = frozenset(
+    {"c", "continue", "conversation", "i", "prompt-interactive", "new-project"}
+)
+_SESSION_FLAGS_WITH_VALUE = frozenset({"conversation", "i", "prompt-interactive"})
+
+
+def _flag_name(token: str) -> str | None:
+    """Go-style flag name for `-x`, `--x`, `-x=v`, `--x=v`; None for other tokens."""
+    if not token.startswith("-") or token in ("-", "--"):
+        return None
+    return token.lstrip("-").split("=", 1)[0]
+
+
+def should_supervise(args: Sequence[str], interactive: bool) -> bool:
+    """True for a long-lived interactive session on a terminal.
+
+    Ambiguity resolves to False: an unsupervised agy behaves exactly as before.
+    """
+    if not interactive:
+        return False
+    for token in args:
+        name = _flag_name(token)
+        if name in _PASSTHROUGH_FLAGS or (name is None and token in _SUBCOMMANDS):
+            return False
+    return True
+
+
+def resume_args(args: Sequence[str], conversation_id: str, prompt: str) -> list[str]:
+    """Arguments that reopen `conversation_id` and send `prompt`, keeping other options."""
+    kept: list[str] = []
+    skip_value = False
+    for token in args:
+        if skip_value:
+            skip_value = False
+            continue
+        name = _flag_name(token)
+        if name in _SESSION_FLAGS:
+            skip_value = name in _SESSION_FLAGS_WITH_VALUE and "=" not in token
+            continue
+        kept.append(token)
+    return [*kept, f"--conversation={conversation_id}", "-i", prompt]

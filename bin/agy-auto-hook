@@ -1,0 +1,9 @@
+#!/bin/sh
+# agy Stop hook: hand the event payload to the agy-auto supervisor that launched this
+# agy (if any). Always answers `{}` so agy's own behaviour is never altered.
+if [ -n "${AGY_AUTO_EVENTS:-}" ]; then
+  { tr '\n' ' '; echo; } >> "$AGY_AUTO_EVENTS"
+else
+  cat > /dev/null
+fi
+echo '{}'

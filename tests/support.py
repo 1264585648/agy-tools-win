@@ -3,12 +3,30 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
+import os
+import signal
+import time
 from pathlib import Path
 
-from agylib.accounts import BACKUP_SERVICE, SLOT_ACCOUNT, SLOT_SERVICE
+from agylib.accounts import BACKUP_SERVICE, SLOT_ACCOUNT, SLOT_SERVICE, AccountStore
+from agylib.journal import Journal, Notifier
+from agylib.supervisor import Picker, Settings, Supervisor
 
 FIXTURES = Path(__file__).parent / "fixtures"
+FAKE_AGY = Path(__file__).parent / "fake_agy.py"
+ACCOUNTS = ["a@x.com", "b@x.com", "c@x.com"]
+# Short timings so scenarios run in a second or two; behaviour is identical.
+TEST_SETTINGS = Settings(
+    fast_fail_seconds=30.0,
+    credential_grace_seconds=0.1,
+    terminate_timeout_seconds=3.0,
+    poll_interval_seconds=0.05,
+    lock_timeout_seconds=5.0,
+    barrier_timeout_seconds=5.0,
+    give_up_cooldown_seconds=30.0,
+)
 
 
 def make_token(email: str, access: str = "access") -> str:
@@ -42,3 +60,88 @@ class FakeKeychain:
         for email in emails:
             self.items[(BACKUP_SERVICE, email)] = make_token(email, access="backup")
         self.items[(SLOT_SERVICE, SLOT_ACCOUNT)] = make_token(live, access="live")
+
+
+class FileKeychain:
+    """Keychain backed by a JSON file, so a child process (the fake agy) shares it."""
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+
+    def _load(self) -> dict[str, str]:
+        if not self._path.exists():
+            return {}
+        items: dict[str, str] = json.loads(self._path.read_text(encoding="utf-8"))
+        return items
+
+    def read(self, service: str, account: str) -> str | None:
+        return self._load().get(f"{service}|{account}")
+
+    def write(self, service: str, account: str, secret: str) -> None:
+        items = self._load()
+        items[f"{service}|{account}"] = secret
+        temp = self._path.with_suffix(".tmp")
+        temp.write_text(json.dumps(items), encoding="utf-8")
+        temp.replace(self._path)
+
+    def seed(self, emails: list[str], live: str) -> None:
+        for email in emails:
+            self.write(BACKUP_SERVICE, email, make_token(email, access="backup"))
+        self.write(SLOT_SERVICE, SLOT_ACCOUNT, make_token(live, access="live"))
+
+
+def write_plan(tmp: Path, launches: list[dict[str, object]]) -> Path:
+    """Fake-agy plan file; the record and the keychain live next to it."""
+    plan = {
+        "record": str(tmp / "record.jsonl"),
+        "keychain": str(tmp / "keychain.json"),
+        "launches": launches,
+    }
+    path = tmp / "plan.json"
+    path.write_text(json.dumps(plan), encoding="utf-8")
+    return path
+
+
+def make_supervisor(
+    tmp: Path,
+    pick: Picker,
+    settings: Settings = TEST_SETTINGS,
+    notifier: Notifier = lambda _message: None,
+    agy_bin: Path = FAKE_AGY,
+) -> tuple[Supervisor, AccountStore, FileKeychain]:
+    """A supervisor wired to the fake agy and a keychain shared with it through a file."""
+    keychain = FileKeychain(tmp / "keychain.json")
+    keychain.seed(ACCOUNTS, live="a@x.com")
+    store = AccountStore(keychain, tmp / "slot.lock")
+    supervisor = Supervisor(
+        agy_bin=agy_bin,
+        store=store,
+        accounts=ACCOUNTS,
+        pick=pick,
+        journal=Journal(tmp / "journal.log", notifier),
+        events_dir=tmp / "events",
+        settings=settings,
+    )
+    return supervisor, store, keychain
+
+
+def process_exists(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def kill_quietly(pid: int) -> None:
+    """Test cleanup for processes a failing test may have left running."""
+    with contextlib.suppress(ProcessLookupError):
+        os.kill(pid, signal.SIGKILL)
+
+
+def survivors(pids: list[int], seconds: float = 5.0) -> list[int]:
+    """The pids still alive after waiting up to `seconds` for them to disappear."""
+    deadline = time.monotonic() + seconds
+    while any(process_exists(pid) for pid in pids) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    return [pid for pid in pids if process_exists(pid)]

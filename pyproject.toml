@@ -8,6 +8,8 @@ requires-python = ">=3.10"
 line-length = 100
 target-version = "py310"
 extend-include = ["bin/*"]
+# A POSIX shell script, not Python.
+extend-exclude = ["bin/agy-auto-hook"]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "UP", "B", "SIM", "N", "C4", "PTH", "RET", "RUF"]

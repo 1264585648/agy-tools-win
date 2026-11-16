@@ -1,0 +1,127 @@
+"""Scaffolding for supervisor tests: a scripted fake agy plus a scripted account picker."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+import shutil
+import signal
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from collections.abc import Sequence
+from pathlib import Path
+from unittest import mock
+
+from agylib.accounts import SLOT_ACCOUNT, SLOT_SERVICE, AccountStore
+from agylib.selection import Choice, Family
+from agylib.supervisor import Settings
+from tests.support import FAKE_AGY, TEST_SETTINGS, make_supervisor, write_plan
+
+CONVERSATION = "conv-0001-aaaa"
+QUOTA = (
+    "generating and executing: RESOURCE_EXHAUSTED (code 429): Individual quota reached. "
+    "Please upgrade your subscription to increase your limits. Resets in 33m32s."
+)
+RESUME = [f"--conversation={CONVERSATION}", "-i", "继续"]
+WATCHDOG_SECONDS = 30.0
+
+# What the picker does on a call: offer an account, offer none, or fail.
+Pick = Choice | None | Exception
+
+
+def quota_event(after: float = 0.1, **extra: object) -> dict[str, object]:
+    return {"after": after, "reason": "ERROR", "error": QUOTA, **extra}
+
+
+class Scenario:
+    """One supervisor run: shared keychain, scripted fake agy, scripted picker."""
+
+    def __init__(
+        self,
+        test: unittest.TestCase,
+        launches: list[dict[str, object]],
+        picks: Sequence[Pick] = (),
+        pick_delay: float = 0.0,
+        settings: Settings = TEST_SETTINGS,
+        agy_wrapper: bool = False,
+    ) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="agy-sup-"))
+        test.addCleanup(shutil.rmtree, self.tmp, True)
+        plan = write_plan(self.tmp, launches)
+        env = mock.patch.dict(os.environ, {"FAKE_AGY_PLAN": str(plan)})
+        env.start()
+        test.addCleanup(env.stop)
+        self.alerts: list[str] = []
+        self.picks = list(picks)
+        self.pick_delay = pick_delay
+        self.pick_calls: list[tuple[str, Family | None]] = []
+        self.wrapper = self.tmp / "agy"
+        if agy_wrapper:
+            self._write_wrapper()
+        self.supervisor, self.store, self.keychain = make_supervisor(
+            self.tmp,
+            self._pick,
+            settings,
+            self.alerts.append,
+            self.wrapper if agy_wrapper else FAKE_AGY,
+        )
+
+    def _write_wrapper(self) -> None:
+        """A deletable `agy` executable, to simulate the binary vanishing mid-session."""
+        script = f'#!/bin/sh\nexec "{sys.executable}" "{FAKE_AGY}" "$@"\n'
+        self.wrapper.write_text(script, encoding="utf-8")
+        self.wrapper.chmod(0o755)
+
+    def _pick(
+        self, store: AccountStore, accounts: Sequence[str], current: str, family: Family | None
+    ) -> Choice | None:
+        self.pick_calls.append((current, family))
+        # The real picker probes accounts through the live slot and leaves the last one
+        # probed there; the supervisor must undo that unless it switches.
+        probed = store.backup_raw(accounts[-1])
+        assert probed is not None
+        store.write_slot(probed)
+        time.sleep(self.pick_delay)
+        pick = self.picks.pop(0) if self.picks else None
+        if isinstance(pick, Exception):
+            raise pick
+        return pick
+
+    def run(self, args: Sequence[str] = ()) -> tuple[int, str]:
+        # A regression must fail the assertions, not hang the suite on a fake agy that never
+        # exits; the supervisor turns this SIGTERM into an orderly stop.
+        watchdog = threading.Timer(WATCHDOG_SECONDS, os.kill, (os.getpid(), signal.SIGTERM))
+        watchdog.start()
+        errors = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(errors):
+                code = self.supervisor.run(args)
+        finally:
+            watchdog.cancel()
+        return code, errors.getvalue()
+
+    def launches(self) -> list[dict[str, object]]:
+        record = self.tmp / "record.jsonl"
+        if not record.exists():
+            return []
+        return [json.loads(line) for line in record.read_text(encoding="utf-8").splitlines()]
+
+    def helper_pids(self, index: int) -> list[int]:
+        pids = self.launches()[index]["helper_pids"]
+        assert isinstance(pids, list)
+        return [int(str(pid)) for pid in pids]
+
+    def journal(self) -> str:
+        path = self.tmp / "journal.log"
+        return path.read_text(encoding="utf-8") if path.exists() else ""
+
+    def slot_email(self) -> str | None:
+        return self.store.current_email()
+
+    def slot_raw(self) -> str | None:
+        return self.keychain.read(SLOT_SERVICE, SLOT_ACCOUNT)

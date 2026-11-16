@@ -1,0 +1,190 @@
+"""agy-auto entry point: when it supervises, when it steps aside, and the hook commands."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import unittest
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from unittest import mock
+
+from agylib import cli_auto
+from agylib.hooks import HookConfigError
+from agylib.paths import AGY_BIN, EVENTS_DIR
+
+ACCOUNTS = ["a@x.com", "b@x.com", "c@x.com"]
+Execv = Callable[[str, list[str]], None]
+
+
+class ExecError(Exception):
+    """Raised by the execv stand-in, which (like the real one) never returns."""
+
+    def __init__(self, path: str, argv: list[str]) -> None:
+        super().__init__(path)
+        self.path, self.argv = path, argv
+
+
+def fake_execv(path: str, argv: list[str]) -> None:
+    raise ExecError(path, argv)
+
+
+class Terminal(io.StringIO):
+    """A captured stream that can claim to be (or not be) a terminal."""
+
+    def __init__(self, tty: bool) -> None:
+        super().__init__()
+        self._tty = tty
+
+    def isatty(self) -> bool:
+        return self._tty
+
+
+@dataclass(frozen=True)
+class Outcome:
+    code: int | None
+    out: str
+    err: str
+
+
+@contextlib.contextmanager
+def session(
+    stdin_tty: bool, stdout_tty: bool, accounts: Sequence[str], execv: Execv
+) -> Iterator[tuple[Terminal, Terminal]]:
+    out, err = Terminal(stdout_tty), Terminal(stdout_tty)
+    with (
+        mock.patch("agylib.cli_auto.load_accounts", return_value=list(accounts)),
+        mock.patch("agylib.cli_auto.os.execv", execv),
+        mock.patch("sys.stdin", Terminal(stdin_tty)),
+        contextlib.redirect_stdout(out),
+        contextlib.redirect_stderr(err),
+    ):
+        yield out, err
+
+
+def run_main(
+    argv: list[str],
+    stdin_tty: bool = True,
+    stdout_tty: bool = True,
+    accounts: Sequence[str] = ACCOUNTS,
+    execv: Execv = fake_execv,
+) -> Outcome:
+    with session(stdin_tty, stdout_tty, accounts, execv) as (out, err):
+        try:
+            code: int | None = cli_auto.main(argv)
+        except SystemExit as request:
+            code = request.code if isinstance(request.code, int) else None
+    return Outcome(code, out.getvalue(), err.getvalue())
+
+
+class PassThroughTest(unittest.TestCase):
+    def assert_becomes_agy(
+        self,
+        argv: list[str],
+        stdin_tty: bool = True,
+        stdout_tty: bool = True,
+        accounts: Sequence[str] = ACCOUNTS,
+    ) -> None:
+        with self.assertRaises(ExecError) as caught:
+            run_main(argv, stdin_tty, stdout_tty, accounts)
+        self.assertEqual(caught.exception.path, str(AGY_BIN))
+        self.assertEqual(caught.exception.argv, [str(AGY_BIN), *argv])
+
+    def test_a_single_account_gains_nothing_from_supervision(self) -> None:
+        self.assert_becomes_agy([], accounts=["a@x.com"])
+
+    def test_no_accounts_file_means_plain_agy(self) -> None:
+        self.assert_becomes_agy(["--model", "m"], accounts=[])
+
+    def test_a_session_without_a_full_terminal_is_never_supervised(self) -> None:
+        for stdin_tty, stdout_tty in ((False, False), (True, False), (False, True)):
+            with self.subTest(stdin_tty=stdin_tty, stdout_tty=stdout_tty):
+                self.assert_becomes_agy([], stdin_tty, stdout_tty)
+
+    def test_print_mode_and_subcommands_are_never_supervised(self) -> None:
+        for argv in (["-p", "hello"], ["--version"], ["mcp", "list"], ["--help"]):
+            with self.subTest(argv=argv):
+                self.assert_becomes_agy(argv)
+
+    def test_an_unlaunchable_agy_exits_127_with_the_reason(self) -> None:
+        broken = mock.Mock(side_effect=OSError("no such file"))
+        outcome = run_main([], accounts=["a@x.com"], execv=broken)
+        self.assertEqual(outcome.code, 127)
+        self.assertIn("no such file", outcome.err)
+
+
+class SupervisedTest(unittest.TestCase):
+    def supervised(
+        self, args: list[str], problem: str | None = None, hint: str | None = None
+    ) -> tuple[Outcome, mock.MagicMock]:
+        with (
+            mock.patch("agylib.cli_auto.Supervisor") as supervisor,
+            mock.patch("agylib.cli_auto.hooks.problem", return_value=problem),
+            mock.patch("agylib.cli_auto.selftest.unverified_hint", return_value=hint),
+        ):
+            supervisor.return_value.run.return_value = 5
+            return run_main(args), supervisor
+
+    def test_interactive_sessions_run_under_the_supervisor(self) -> None:
+        outcome, supervisor = self.supervised(["--model", "m"])
+        self.assertEqual((outcome.code, outcome.err), (5, ""))
+        kwargs = supervisor.call_args.kwargs
+        self.assertEqual((kwargs["agy_bin"], kwargs["accounts"]), (AGY_BIN, ACCOUNTS))
+        self.assertEqual(kwargs["events_dir"], EVENTS_DIR)
+        supervisor.return_value.run.assert_called_once_with(["--model", "m"])
+
+    def test_preflight_problems_are_shown_before_agy_starts(self) -> None:
+        outcome, supervisor = self.supervised([], problem="钩子缺失", hint="版本未自检")
+        self.assertEqual(outcome.err, "[agy-auto] 钩子缺失\n[agy-auto] 版本未自检\n")
+        supervisor.return_value.run.assert_called_once()
+
+
+class HookCommandsTest(unittest.TestCase):
+    def test_install_reports_what_changed(self) -> None:
+        for changed, expected in ((True, "已安装"), (False, "已是最新")):
+            with (
+                self.subTest(changed=changed),
+                mock.patch("agylib.cli_auto.hooks.install", return_value=changed),
+                mock.patch("agylib.cli_auto.HOOK_BIN", Path(__file__)),
+            ):
+                outcome = run_main(["--install-hook"])
+                self.assertEqual((outcome.code, outcome.err), (0, ""))
+                self.assertIn(expected, outcome.out)
+
+    def test_install_warns_when_the_hook_script_is_missing(self) -> None:
+        with (
+            mock.patch("agylib.cli_auto.hooks.install", return_value=True),
+            mock.patch("agylib.cli_auto.HOOK_BIN", Path("/nonexistent/agy-auto-hook")),
+        ):
+            outcome = run_main(["--install-hook"])
+        self.assertEqual(outcome.code, 0)
+        self.assertIn("不存在", outcome.err)
+
+    def test_a_hooks_file_that_cannot_be_edited_is_reported_not_overwritten(self) -> None:
+        for flag, target in (("--install-hook", "install"), ("--uninstall-hook", "uninstall")):
+            error = HookConfigError("坏文件")
+            with (
+                self.subTest(flag=flag),
+                mock.patch(f"agylib.cli_auto.hooks.{target}", side_effect=error),
+            ):
+                outcome = run_main([flag])
+                self.assertEqual((outcome.code, outcome.err), (1, "坏文件\n"))
+
+    def test_uninstall_succeeds_whether_or_not_a_hook_was_present(self) -> None:
+        for changed, expected in ((True, "已移除"), (False, "没有需要移除")):
+            with (
+                self.subTest(changed=changed),
+                mock.patch("agylib.cli_auto.hooks.uninstall", return_value=changed),
+            ):
+                outcome = run_main(["--uninstall-hook"])
+                self.assertEqual((outcome.code, outcome.err), (0, ""))
+                self.assertIn(expected, outcome.out)
+
+    def test_selftest_status_is_the_exit_status(self) -> None:
+        with mock.patch("agylib.cli_auto.selftest.run", return_value=3):
+            self.assertEqual(run_main(["--selftest"]).code, 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
