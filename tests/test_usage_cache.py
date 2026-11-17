@@ -84,6 +84,10 @@ class NeedsProbeTest(unittest.TestCase):
         self.assertFalse(self._needs(entry, requested_at=NOW - 2, force=True))
         self.assertTrue(self._needs(entry, requested_at=NOW, force=True))
 
+    def test_a_probe_finished_exactly_at_the_request_counts_as_after_it(self) -> None:
+        entry = advance(None, TIMEOUT, NOW - 5)
+        self.assertFalse(self._needs(entry, requested_at=NOW - 5, force=True))
+
     def test_entry_dated_in_the_future_is_distrusted(self) -> None:
         self.assertTrue(self._needs(advance(None, OK, NOW + 3600)))
         self.assertTrue(self._needs(advance(None, OK, NOW + 3600), requested_at=NOW - 5000))
@@ -181,7 +185,9 @@ class PersistenceTest(unittest.TestCase):
         accounts["no-time@x.com"] = {"result": {"status": "ok"}}
         accounts["bool-time@x.com"] = {"at": True, "result": {"status": "ok"}}
         accounts["bad-status@x.com"] = {"at": 1, "result": {"status": "weird"}}
-        accounts["bad-count@x.com"] = {"at": 1, "result": {"status": "timeout"}, "failures": -1}
+        for name, failures in (("negative", -1), ("bool", True), ("text", "2")):
+            result = {"status": "timeout"}
+            accounts[f"{name}-count@x.com"] = {"at": 1, "result": result, "failures": failures}
         accounts["not-a-dict@x.com"] = 7
         self.path.write_text(json.dumps(content), encoding="utf-8")
         self.assertEqual(sorted(UsageCache.load(self.path).last_known()), sorted(self._entries()))

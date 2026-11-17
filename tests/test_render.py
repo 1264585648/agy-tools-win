@@ -1,9 +1,8 @@
 """Rendering is pinned byte for byte by the golden files in tests/golden.
 
-`single_*.bin` were captured from the original agyq (git 57f16e8). `matrix_*.bin` match it for
-every row except failures, which now say what went wrong. Reset strings in the fixtures are
-plain text, so no wall-clock value leaks into the output. After an intended change to the
-rendering, review the diff of the golden files and regenerate them with UPDATE_GOLDEN=1.
+Reset strings in the fixtures are plain text, so no wall-clock value leaks into the output.
+After an intended change to the rendering, review the diff of the golden files and regenerate
+them with UPDATE_GOLDEN=1.
 """
 
 from __future__ import annotations
@@ -17,7 +16,7 @@ from datetime import datetime
 from unittest import mock
 
 from agylib import render
-from agylib.quota import AccountQuota, Bucket
+from agylib.quota import AccountQuota, Bucket, Status
 from agylib.usage_cache import AccountView
 from tests.support import FIXTURES
 
@@ -49,9 +48,8 @@ def _matrix_data() -> dict[str, AccountView]:
     return {email: AccountView(quota) for email, quota in parsed.items() if quota is not None}
 
 
-def _stale_matrix() -> dict[str, AccountView]:
-    """Every way a row can show old data or a failure, next to a live row for contrast."""
-    last_good = AccountQuota(
+def _last_good() -> AccountQuota:
+    return AccountQuota(
         "ok",
         {
             "gw": Bucket(5, "2026-11-16T03:00:00Z"),  # already reset at FROZEN_NOW
@@ -60,6 +58,11 @@ def _stale_matrix() -> dict[str, AccountView]:
             "c5": Bucket(8, "2026-11-16T07:00:00Z"),
         },
     )
+
+
+def _stale_matrix() -> dict[str, AccountView]:
+    """Every way a row can show old data or a failure, next to a live row for contrast."""
+    last_good = _last_good()
     live = AccountQuota(
         "ok",
         {
@@ -153,10 +156,38 @@ class StaleAndFailureTest(unittest.TestCase):
             notes,
             [
                 "ℹ️  slow@x.com: 最新一次查询失败（查询超时），显示的是12分钟前的数据。",
-                "ℹ️  login@x.com: 最新一次查询失败（登录刷新失败），显示的是2小时3分前的数据。",
+                "ℹ️  login@x.com: 最新一次查询失败（刷新反复失败，请检查网络或重新登录），"
+                "显示的是2小时3分前的数据。",
                 f"ℹ️  boom@x.com: 查询出错：{cause}",
             ],
         )
+
+    def test_old_data_asks_for_a_login_check_only_once_the_failure_repeats(self) -> None:
+        for failures, reason in ((1, "登录刷新失败"), (2, "刷新反复失败，请检查网络或重新登录")):
+            view = AccountView(
+                _last_good(), stale_for=60.0, failure=AccountQuota("auth_failed"), failures=failures
+            )
+            lines = _render_matrix({"x@x.com": view}, False).decode("utf-8").split("\r\n")
+            notes = [line for line in lines if line.startswith("ℹ️")]
+            self.assertEqual(
+                notes, [f"ℹ️  x@x.com: 最新一次查询失败（{reason}），显示的是1分钟前的数据。"]
+            )
+
+    def test_repeated_failures_other_than_the_login_keep_their_own_wording(self) -> None:
+        cases: tuple[tuple[Status, str, str], ...] = (
+            ("timeout", "查询超时", "查询超时，稍后自动重试"),
+            ("parse_err", "结果无法解析", "无法解析查询结果，稍后自动重试"),
+            ("error", "查询出错", "查询失败，稍后自动重试"),
+        )
+        for status, reason, message in cases:
+            with self.subTest(status=status):
+                old = AccountView(
+                    _last_good(), stale_for=60.0, failure=AccountQuota(status), failures=5
+                )
+                note = f"ℹ️  x@x.com: 最新一次查询失败（{reason}），显示的是1分钟前的数据。"
+                self.assertIn(note, _render_matrix({"x@x.com": old}, False).decode().split("\r\n"))
+                bare = AccountView(AccountQuota(status), failures=5)
+                self.assertIn(f"[ {message} ]", _render_matrix({"y@x.com": bare}, False).decode())
 
     def test_failure_messages_name_the_problem_and_the_next_step(self) -> None:
         self.assertIn("[ 登录刷新失败，稍后自动重试 ]", self._row(self.plain, "first"))

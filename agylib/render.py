@@ -146,13 +146,19 @@ def _tail(text: str, max_width: int) -> str:
     return "…" + fragment
 
 
+def _login_keeps_failing(failure: AccountQuota, failures: int) -> bool:
+    return failure.status == "auth_failed" and failures >= 2
+
+
 def _failure_message(quota: AccountQuota, failures: int) -> str:
-    if quota.status == "auth_failed" and failures >= 2:
+    if _login_keeps_failing(quota, failures):
         return _REPEATED_AUTH_FAILURE
     return _FAILURES[quota.status][1]
 
 
-def _failure_reason(failure: AccountQuota) -> str:
+def _failure_reason(failure: AccountQuota, failures: int) -> str:
+    if _login_keeps_failing(failure, failures):
+        return _REPEATED_AUTH_FAILURE
     reason = _FAILURES[failure.status][0]
     if failure.message:
         reason += f"：{_tail(failure.message, _NOTE_DETAIL_WIDTH)}"
@@ -276,13 +282,13 @@ def render_matrix_view(
         elif quota.failed:
             span_text = f"{dim}[ {_failure_message(quota, view.failures)} ]{reset}"
             if quota.message:
-                special_notes.append(f"{acc}: {_failure_reason(quota)}")
+                special_notes.append(f"{acc}: {_failure_reason(quota, view.failures)}")
         if span_text:
             print_line(f"│ {pad_to(acc_label, 16)} │ {pad_to(span_text, span_width, 'center')} │")
             continue
         if view.stale_for is not None and view.failure is not None:
             special_notes.append(
-                f"{acc}: 最新一次查询失败（{_failure_reason(view.failure)}），"
+                f"{acc}: 最新一次查询失败（{_failure_reason(view.failure, view.failures)}），"
                 f"显示的是{format_age(view.stale_for)}的数据。"
             )
 

@@ -2,7 +2,7 @@
 """A stand-in for `agy -p /usage`, steered by FAKE_USAGE_MODE.
 
   table       print a usage table and exit
-  other_open  call `open` on an unrelated URL, then print the table
+  other_open  call `open` on an unrelated URL, keep working for a moment, print the table
   oauth       call `open` on a Google login URL (agy's browser fallback), then wait forever
   hang        wait forever
   error       fail with a message on stderr
@@ -42,6 +42,8 @@ def main() -> None:
     if mode in ("table", "other_open"):
         if mode == "other_open":
             subprocess.run(["open", "https://example.com/docs"], check=False)
+            # Still running when the probe next looks for the login marker.
+            time.sleep(1)
         sys.stdout.write(USAGE_TABLE.read_text(encoding="utf-8"))
     elif mode == "error":
         sys.stderr.write("boom\n")
