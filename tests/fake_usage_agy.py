@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""A stand-in for `agy -p /usage`, steered by FAKE_USAGE_MODE.
+
+  table       print a usage table and exit
+  other_open  call `open` on an unrelated URL, then print the table
+  oauth       call `open` on a Google login URL (agy's browser fallback), then wait forever
+  hang        wait forever
+  error       fail with a message on stderr
+
+FAKE_USAGE_HELPER=1 also starts a long-lived child, as agy's helpers would be.
+At start it writes {"argv", "term", "path", "open", "pid", "helper_pid"} to
+FAKE_USAGE_RECORD, so tests can check how it was launched and whether it was cleaned up.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+USAGE_TABLE = Path(__file__).parent / "fixtures" / "usage_real.txt"
+LOGIN_URL = "https://accounts.google.com/o/oauth2/auth?client_id=fake"
+
+
+def main() -> None:
+    mode = os.environ["FAKE_USAGE_MODE"]
+    helper = subprocess.Popen(["sleep", "60"]) if os.environ.get("FAKE_USAGE_HELPER") else None
+    record = {
+        "argv": sys.argv[1:],
+        "term": os.environ.get("TERM"),
+        "path": os.environ.get("PATH"),
+        "open": shutil.which("open"),
+        "pid": os.getpid(),
+        "helper_pid": helper.pid if helper else None,
+    }
+    Path(os.environ["FAKE_USAGE_RECORD"]).write_text(json.dumps(record), encoding="utf-8")
+
+    if mode in ("table", "other_open"):
+        if mode == "other_open":
+            subprocess.run(["open", "https://example.com/docs"], check=False)
+        sys.stdout.write(USAGE_TABLE.read_text(encoding="utf-8"))
+    elif mode == "error":
+        sys.stderr.write("boom\n")
+        sys.exit(3)
+    else:
+        if mode == "oauth":
+            subprocess.run(["open", LOGIN_URL], check=False)
+        time.sleep(60)
+
+
+if __name__ == "__main__":
+    main()

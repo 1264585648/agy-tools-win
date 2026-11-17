@@ -9,9 +9,17 @@ from agylib import selection
 from agylib.accounts import AccountStore
 from agylib.quota import AccountQuota, Bucket, Status
 from agylib.selection import Choice, Family, family_of, pick_account, rank, score
+from agylib.usage_cache import UsageCache, advance
 from tests.support import FakeKeychain
 
-UNUSABLE: tuple[Status, ...] = ("error", "no_keychain", "ineligible", "parse_err")
+UNUSABLE: tuple[Status, ...] = (
+    "error",
+    "no_keychain",
+    "ineligible",
+    "parse_err",
+    "auth_failed",
+    "timeout",
+)
 
 
 def ok(gw: int = 100, g5: int = 100, cw: int = 100, c5: int = 100) -> AccountQuota:
@@ -84,7 +92,7 @@ class PickTest(unittest.TestCase):
     def _pick(
         self,
         live: dict[str, AccountQuota],
-        cached: dict[str, AccountQuota],
+        cached: dict[str, AccountQuota] | UsageCache,
         family: Family | None = "gemini",
     ) -> Choice | None:
         def probe(_store: AccountStore, token: str | None) -> AccountQuota:
@@ -92,12 +100,15 @@ class PickTest(unittest.TestCase):
             self.probed.append(token)
             return live[token]
 
+        known = (
+            cached
+            if isinstance(cached, UsageCache)
+            else UsageCache({email: advance(None, quota, 0.0) for email, quota in cached.items()})
+        )
         # The fake backup token is just the account name.
         with (
             mock.patch.object(selection, "probe_token", side_effect=probe),
-            mock.patch.object(
-                selection, "read_cache", return_value=(0.0, cached) if cached else None
-            ),
+            mock.patch.object(UsageCache, "load", return_value=known),
             mock.patch.object(AccountStore, "backup_raw", side_effect=lambda email: email),
         ):
             return pick_account(self.store, [*live, "cur"], "cur", family)
@@ -113,6 +124,18 @@ class PickTest(unittest.TestCase):
         cached = {"a": ok(gw=100), "b": ok(gw=50)}
         self.assertEqual(self._pick(live, cached), Choice("b", 70))
         self.assertEqual(self.probed, ["a", "b"])
+
+    def test_a_failed_probe_does_not_hide_what_was_known_before(self) -> None:
+        # a's latest probe failed but it was nearly full before, so it is still tried first.
+        known = UsageCache(
+            {
+                "a": advance(advance(None, ok(gw=95), 1.0), AccountQuota("timeout"), 2.0),
+                "b": advance(None, ok(gw=60), 2.0),
+            }
+        )
+        live = {"a": ok(gw=90), "b": ok(gw=60)}
+        self.assertEqual(self._pick(live, known), Choice("a", 90))
+        self.assertEqual(self.probed, ["a"])
 
     def test_falls_back_to_the_best_account_with_any_quota(self) -> None:
         live = {"a": ok(gw=5), "b": ok(gw=15), "c": ok(gw=0), "d": AccountQuota("error")}

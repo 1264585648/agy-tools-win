@@ -1,0 +1,128 @@
+"""Running `agy -p /usage` for whichever login is in the keychain slot, and judging how it ends."""
+
+from __future__ import annotations
+
+import contextlib
+import os
+import shutil
+import signal
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from typing import Literal, NamedTuple
+
+from agylib.paths import AGY_BIN, PROBE_BIN_DIR, QUOTA_GEMINI_DIR, REAL_GEMINI_DIR
+
+PROBE_TIMEOUT_SECONDS = 25
+OAUTH_MARKER_ENV = "AGYQ_OAUTH_MARKER"
+_POLL_SECONDS = 0.25
+
+# When agy cannot refresh its token it falls back to a browser login and then waits for that
+# browser indefinitely; `--print-timeout` does not cover this phase. Putting this `open` first
+# on PATH keeps the browser shut and turns the fallback into an instant signal that the probe
+# cannot succeed. Anything else agy might open is ignored.
+_OPEN_STUB = f"""#!/bin/sh
+case "$*" in
+  *accounts.google.com*) : > "${OAUTH_MARKER_ENV}" ;;
+esac
+exit 0
+"""
+
+Outcome = Literal["exited", "oauth_prompt", "timeout"]
+
+
+class UsageResult(NamedTuple):
+    code: int
+    stdout: str
+    stderr: str
+    outcome: Outcome = "exited"
+
+
+def prepare_quota_dir() -> None:
+    """Create the probe's private gemini dir and reuse the real installation id there."""
+    target = QUOTA_GEMINI_DIR / "antigravity-cli"
+    target.mkdir(parents=True, exist_ok=True)
+    installation_id = target / "installation_id"
+    if not installation_id.exists():
+        with contextlib.suppress(OSError):
+            shutil.copyfile(REAL_GEMINI_DIR / "antigravity-cli/installation_id", installation_id)
+
+
+def _install_open_stub() -> Path:
+    """Directory holding the `open` stub; rewritten only when it is missing or out of date."""
+    stub = PROBE_BIN_DIR / "open"
+    with contextlib.suppress(OSError):
+        if stub.read_text(encoding="utf-8") == _OPEN_STUB and os.access(stub, os.X_OK):
+            return PROBE_BIN_DIR
+    PROBE_BIN_DIR.mkdir(parents=True, exist_ok=True)
+    # Replace atomically: another agyq may be about to run the stub.
+    staged = stub.with_name(f"open.{os.getpid()}.tmp")
+    staged.write_text(_OPEN_STUB, encoding="utf-8")
+    staged.chmod(0o755)
+    staged.replace(stub)
+    return PROBE_BIN_DIR
+
+
+def _wait(proc: subprocess.Popen[str], marker: Path, timeout_sec: float) -> UsageResult:
+    """Output of `proc`, cut short as soon as agy asks for a browser login or time is up."""
+    deadline = time.monotonic() + timeout_sec
+    while True:
+        try:
+            stdout, stderr = proc.communicate(timeout=_POLL_SECONDS)
+        except subprocess.TimeoutExpired:
+            if marker.exists():
+                message = "登录刷新失败：网络异常或登录已失效"
+                return UsageResult(-1, "", message, "oauth_prompt")
+            if time.monotonic() >= deadline:
+                return UsageResult(-1, "", "查询超时", "timeout")
+        else:
+            return UsageResult(proc.returncode, stdout, stderr)
+
+
+def _kill_group(proc: subprocess.Popen[str]) -> None:
+    if proc.poll() is None:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGKILL)
+
+
+def query_usage(timeout_sec: int = PROBE_TIMEOUT_SECONDS) -> UsageResult:
+    """Run `agy -p /usage` for whichever account is in the slot."""
+    prepare_quota_dir()
+    stub_dir = _install_open_stub()
+    cmd = [
+        str(AGY_BIN),
+        "--gemini_dir",
+        str(QUOTA_GEMINI_DIR),
+        "-p",
+        "/usage",
+        "--print-timeout",
+        f"{timeout_sec}s",
+    ]
+    with tempfile.TemporaryDirectory(prefix="agyq-") as scratch:
+        marker = Path(scratch) / "oauth-prompt"
+        env = {
+            **os.environ,
+            # TERM=dumb keeps agy away from the controlling terminal's settings.
+            "TERM": "dumb",
+            "PATH": os.pathsep.join([str(stub_dir), os.environ.get("PATH", "")]),
+            OAUTH_MARKER_ENV: str(marker),
+        }
+        try:
+            # Own session: a terminal's Ctrl-C or hang-up must reach agyq, which cleans up,
+            # rather than agy; the group kill below also takes any helper agy spawned.
+            with subprocess.Popen(
+                cmd,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                env=env,
+                text=True,
+                start_new_session=True,
+            ) as proc:
+                try:
+                    return _wait(proc, marker, timeout_sec)
+                finally:
+                    _kill_group(proc)
+        except (OSError, UnicodeDecodeError) as exc:
+            return UsageResult(-1, "", str(exc))

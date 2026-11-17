@@ -1,8 +1,9 @@
-"""Rendering must stay byte-identical to the original agyq.
+"""Rendering is pinned byte for byte by the golden files in tests/golden.
 
-The golden files were captured by running the original `agyq` (git 57f16e8) against
-tests/fixtures with its collaborators stubbed; reset strings are plain text so no
-wall-clock value leaks into the output.
+`single_*.bin` were captured from the original agyq (git 57f16e8). `matrix_*.bin` match it for
+every row except failures, which now say what went wrong. Reset strings in the fixtures are
+plain text, so no wall-clock value leaks into the output. After an intended change to the
+rendering, review the diff of the golden files and regenerate them with UPDATE_GOLDEN=1.
 """
 
 from __future__ import annotations
@@ -10,17 +11,20 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import unittest
 from datetime import datetime
 from unittest import mock
 
 from agylib import render
-from agylib.quota import AccountQuota
+from agylib.quota import AccountQuota, Bucket
+from agylib.usage_cache import AccountView
 from tests.support import FIXTURES
 
 GOLDEN = FIXTURES.parent / "golden"
 CURRENT = "b@x.com"
 CACHE_AGE_SECONDS = 125
+FROZEN_NOW = datetime.fromisoformat("2026-11-16T12:00:00+08:00")
 
 
 def _capture(func: object, *args: object, **kwargs: object) -> bytes:
@@ -31,21 +35,72 @@ def _capture(func: object, *args: object, **kwargs: object) -> bytes:
     return buffer.getvalue().encode("utf-8")
 
 
-def _matrix_data() -> dict[str, AccountQuota]:
-    raw = json.loads((FIXTURES / "matrix_cache.json").read_text(encoding="utf-8"))
-    parsed = {email: AccountQuota.from_json(entry) for email, entry in raw["data"].items()}
-    return {email: quota for email, quota in parsed.items() if quota is not None}
+def _render_matrix(data: dict[str, AccountView], is_tty: bool) -> bytes:
+    with mock.patch.object(render, "datetime", wraps=datetime) as fake:
+        fake.now.return_value = FROZEN_NOW
+        return _capture(
+            render.render_matrix_view, data, CURRENT, is_tty, cache_age_sec=CACHE_AGE_SECONDS
+        )
+
+
+def _matrix_data() -> dict[str, AccountView]:
+    raw = json.loads((FIXTURES / "matrix_quotas.json").read_text(encoding="utf-8"))
+    parsed = {email: AccountQuota.from_json(entry) for email, entry in raw.items()}
+    return {email: AccountView(quota) for email, quota in parsed.items() if quota is not None}
+
+
+def _stale_matrix() -> dict[str, AccountView]:
+    """Every way a row can show old data or a failure, next to a live row for contrast."""
+    last_good = AccountQuota(
+        "ok",
+        {
+            "gw": Bucket(5, "2026-11-16T03:00:00Z"),  # already reset at FROZEN_NOW
+            "g5": Bucket(63, "2026-11-16T06:59:37Z"),
+            "cw": Bucket(100, "2026-11-23T03:07:57Z"),
+            "c5": Bucket(8, "2026-11-16T07:00:00Z"),
+        },
+    )
+    live = AccountQuota(
+        "ok",
+        {
+            "gw": Bucket(5, "2026-11-16T09:00:00Z"),
+            "g5": Bucket(63, "2026-11-16T06:59:37Z"),
+            "cw": Bucket(100, "2026-11-23T03:07:57Z"),
+            "c5": Bucket(8, "2026-11-16T07:00:00Z"),
+        },
+    )
+    refused = "proxyconnect tcp: dial tcp 127.0.0.1:7890: connect: connection refused"
+    return {
+        "live@x.com": AccountView(live),
+        "slow@x.com": AccountView(
+            last_good, stale_for=725.0, failure=AccountQuota("timeout"), failures=1
+        ),
+        "login@x.com": AccountView(
+            last_good, stale_for=7380.0, failure=AccountQuota("auth_failed"), failures=3
+        ),
+        "first@x.com": AccountView(AccountQuota("auth_failed"), failures=1),
+        "again@x.com": AccountView(AccountQuota("auth_failed"), failures=2),
+        "late@x.com": AccountView(AccountQuota("timeout"), failures=1),
+        "odd@x.com": AccountView(AccountQuota("parse_err"), failures=1),
+        "boom@x.com": AccountView(AccountQuota("error", message=refused), failures=1),
+    }
 
 
 class GoldenTest(unittest.TestCase):
-    def test_matrix_matches_original(self) -> None:
+    def _assert_golden(self, actual: bytes, name: str) -> None:
+        if os.environ.get("UPDATE_GOLDEN"):
+            (GOLDEN / name).write_bytes(actual)
+        self.assertEqual(actual, (GOLDEN / name).read_bytes(), name)
+
+    def test_matrix_matches_golden(self) -> None:
         data = _matrix_data()
         self.assertEqual(len(data), 8)
         for is_tty, name in ((True, "matrix_color.bin"), (False, "matrix_plain.bin")):
-            actual = _capture(
-                render.render_matrix_view, data, CURRENT, is_tty, cache_age_sec=CACHE_AGE_SECONDS
-            )
-            self.assertEqual(actual, (GOLDEN / name).read_bytes(), name)
+            self._assert_golden(_render_matrix(data, is_tty), name)
+
+    def test_stale_and_failed_rows_match_golden(self) -> None:
+        for is_tty, name in ((True, "stale_color.bin"), (False, "stale_plain.bin")):
+            self._assert_golden(_render_matrix(_stale_matrix(), is_tty), name)
 
     def test_single_view_matches_original(self) -> None:
         text = (FIXTURES / "usage.txt").read_text(encoding="utf-8")
@@ -57,8 +112,97 @@ class GoldenTest(unittest.TestCase):
         self.assertEqual(_capture(render.render_single_view, "boom", False, ""), b"boom\r\n")
 
 
+class StaleAndFailureTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.plain = _render_matrix(_stale_matrix(), False).decode("utf-8").split("\r\n")
+        self.color = _render_matrix(_stale_matrix(), True).decode("utf-8").split("\r\n")
+
+    def _row(self, lines: list[str], name: str) -> str:
+        (row,) = [line for line in lines if line.startswith("│") and f" {name} " in line]
+        return row
+
+    def test_every_row_has_the_width_of_the_border(self) -> None:
+        table = [line for line in self.plain if line.startswith(("┌", "│", "├", "└"))]
+        self.assertEqual(len(table), 12)
+        self.assertEqual({render.display_width(line) for line in table}, {76})
+
+    def test_old_data_is_dimmed_not_colour_coded(self) -> None:
+        row = self._row(self.color, "slow")
+        self.assertIn("\033[2m", row)
+        for colour in ("\033[32m", "\033[33m", "\033[1;31m"):
+            self.assertNotIn(colour, row)
+        # The live row keeps its colours.
+        self.assertIn("\033[1;31m", self._row(self.color, "live"))
+
+    def test_a_bucket_that_has_reset_since_is_not_shown_as_nearly_empty(self) -> None:
+        row = self._row(self.plain, "slow")
+        self.assertIn("已重置", row)
+        self.assertNotIn("5%", row)
+        self.assertIn(" 63%", row)
+
+    def test_only_live_data_raises_warnings(self) -> None:
+        warnings = [line for line in self.plain if line.startswith("⚠️")]
+        self.assertEqual(
+            [line.split(" 的 ")[0] for line in warnings], ["⚠️  live@x.com", "⚠️  live@x.com"]
+        )
+
+    def test_notes_say_why_data_is_old_and_how_old(self) -> None:
+        notes = [line for line in self.plain if line.startswith("ℹ️")]
+        cause = "…tcp: dial tcp 127.0.0.1:7890: connect: connection refused"
+        self.assertEqual(
+            notes,
+            [
+                "ℹ️  slow@x.com: 最新一次查询失败（查询超时），显示的是12分钟前的数据。",
+                "ℹ️  login@x.com: 最新一次查询失败（登录刷新失败），显示的是2小时3分前的数据。",
+                f"ℹ️  boom@x.com: 查询出错：{cause}",
+            ],
+        )
+
+    def test_failure_messages_name_the_problem_and_the_next_step(self) -> None:
+        self.assertIn("[ 登录刷新失败，稍后自动重试 ]", self._row(self.plain, "first"))
+        self.assertIn("[ 刷新反复失败，请检查网络或重新登录 ]", self._row(self.plain, "again"))
+        self.assertIn("[ 查询超时，稍后自动重试 ]", self._row(self.plain, "late"))
+        self.assertIn("[ 无法解析查询结果，稍后自动重试 ]", self._row(self.plain, "odd"))
+        self.assertIn("[ 查询失败，稍后自动重试 ]", self._row(self.plain, "boom"))
+
+
+class TailTest(unittest.TestCase):
+    def test_short_text_is_kept_whole(self) -> None:
+        self.assertEqual(render._tail("short", 60), "short")
+        self.assertEqual(render._tail("a" * 60, 60), "a" * 60)
+
+    def test_long_text_keeps_its_end_from_a_word_boundary(self) -> None:
+        self.assertEqual(render._tail("alpha beta gamma delta", 14), "…gamma delta")
+        self.assertEqual(render._tail("aaa bbb", 4), "…bbb")
+        self.assertEqual(render._tail("aaa bbb", 5), "…bbb")
+
+    def test_text_without_spaces_is_cut_by_columns(self) -> None:
+        # Wide characters take two columns each.
+        tail = render._tail("写入钥匙串失败详细原因在这里", 11)
+        self.assertEqual(tail, "…原因在这里")
+        self.assertLessEqual(render.display_width(tail), 11)
+
+
+class FormatAgeTest(unittest.TestCase):
+    def test_units(self) -> None:
+        cases = {
+            0: "刚刚",
+            59: "刚刚",
+            60: "1分钟前",
+            725: "12分钟前",
+            3599: "59分钟前",
+            3600: "1小时0分前",
+            7380: "2小时3分前",
+            86399: "23小时59分前",
+            86400: "1天0时前",
+            200_000: "2天7时前",
+        }
+        for seconds, expected in cases.items():
+            self.assertEqual(render.format_age(seconds), expected, seconds)
+
+
 class FormatResetTimeTest(unittest.TestCase):
-    NOW = datetime.fromisoformat("2026-11-16T12:00:00+08:00")
+    NOW = FROZEN_NOW
 
     def _format(self, text: str, is_tty: bool = False) -> str:
         with mock.patch.object(render, "datetime", wraps=datetime) as fake:

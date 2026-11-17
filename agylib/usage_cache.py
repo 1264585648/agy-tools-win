@@ -1,0 +1,200 @@
+"""Per-account quota cache: what each probe found, how fresh it is, what to show when one fails."""
+
+from __future__ import annotations
+
+import contextlib
+import json
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from agylib.paths import QUOTA_CACHE
+from agylib.quota import AccountQuota
+
+# Settled answers (quota, ineligible, no credentials) are reused for this long.
+CACHE_TTL_SECONDS = 600
+# A failed probe says little about the account, so the next call tries again soon, but not so
+# soon that repeated calls hammer a network that is down.
+RETRY_AFTER_SECONDS = 60
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    """One probe outcome and when it finished."""
+
+    quota: AccountQuota
+    at: float
+
+
+@dataclass(frozen=True)
+class Entry:
+    latest: Snapshot  # newest probe, whatever its outcome
+    good: Snapshot | None = None  # newest successful probe, kept while later ones fail
+    failures: int = 0  # consecutive failed probes, latest included
+
+
+@dataclass(frozen=True)
+class AccountView:
+    """What agyq draws for one account.
+
+    `quota` is the newest probe, or the last good one when newer probes failed; in that case
+    `stale_for` is its age and `failure` is the newest probe's failure.
+    """
+
+    quota: AccountQuota
+    stale_for: float | None = None
+    failure: AccountQuota | None = None
+    failures: int = 0
+
+
+def advance(previous: Entry | None, quota: AccountQuota, at: float) -> Entry:
+    """The entry after a probe finished with `quota`."""
+    snapshot = Snapshot(quota, at)
+    if quota.status == "ok":
+        return Entry(snapshot, good=snapshot)
+    if not quota.failed:
+        # A settled answer (ineligible, no credentials) supersedes whatever was known before.
+        return Entry(snapshot)
+    return Entry(
+        snapshot,
+        good=previous.good if previous else None,
+        failures=(previous.failures if previous else 0) + 1,
+    )
+
+
+def needs_probe(entry: Entry | None, now: float, requested_at: float, force: bool) -> bool:
+    """Whether a refresh requested at `requested_at` has to probe this account.
+
+    A probe finished after the request already answers it, which is how refreshes running in
+    parallel avoid repeating each other's work.
+    """
+    if entry is None:
+        return True
+    checked = entry.latest.at
+    if checked > now:
+        return True  # dated in the future: the clock was set back, so the age is meaningless
+    if checked >= requested_at:
+        return False
+    if force:
+        return True
+    lifetime = RETRY_AFTER_SECONDS if entry.latest.quota.failed else CACHE_TTL_SECONDS
+    return now - checked >= lifetime
+
+
+def _view_of(entry: Entry, now: float) -> AccountView:
+    latest = entry.latest.quota
+    if not latest.failed or entry.good is None:
+        return AccountView(latest, failures=entry.failures)
+    return AccountView(
+        entry.good.quota,
+        stale_for=max(0.0, now - entry.good.at),
+        failure=latest,
+        failures=entry.failures,
+    )
+
+
+def _best_known(entry: Entry) -> AccountQuota:
+    latest = entry.latest.quota
+    return entry.good.quota if latest.failed and entry.good else latest
+
+
+def _snapshot_to_json(snapshot: Snapshot) -> dict[str, object]:
+    return {"at": snapshot.at, "result": snapshot.quota.to_json()}
+
+
+def _entry_to_json(entry: Entry) -> dict[str, object]:
+    data = _snapshot_to_json(entry.latest)
+    if entry.failures:
+        data["failures"] = entry.failures
+    # A successful latest probe is its own good snapshot, so only an older one is stored.
+    if entry.latest.quota.failed and entry.good is not None:
+        data["good"] = _snapshot_to_json(entry.good)
+    return data
+
+
+def _snapshot_from_json(obj: object) -> Snapshot | None:
+    if not isinstance(obj, dict):
+        return None
+    at, quota = obj.get("at"), AccountQuota.from_json(obj.get("result"))
+    if isinstance(at, bool) or not isinstance(at, int | float) or quota is None:
+        return None
+    return Snapshot(quota, float(at))
+
+
+def _entry_from_json(obj: object) -> Entry | None:
+    latest = _snapshot_from_json(obj)
+    if latest is None or not isinstance(obj, dict):
+        return None
+    failures = obj.get("failures", 0)
+    if isinstance(failures, bool) or not isinstance(failures, int) or failures < 0:
+        return None
+    good = latest if latest.quota.status == "ok" else _snapshot_from_json(obj.get("good"))
+    return Entry(latest, good, failures)
+
+
+class UsageCache:
+    """Entries by account email, persisted as one JSON file.
+
+    Writers hold the keychain slot lock, so there is at most one at a time.
+    """
+
+    def __init__(
+        self, entries: Mapping[str, Entry] | None = None, path: Path = QUOTA_CACHE
+    ) -> None:
+        self._entries = dict(entries or {})
+        self._path = path
+
+    @classmethod
+    def load(cls, path: Path = QUOTA_CACHE) -> UsageCache:
+        """The saved cache; a missing or unreadable file gives an empty one.
+
+        Entries that fail validation are dropped one by one, not the whole file.
+        """
+        try:
+            content: object = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return cls(path=path)
+        raw = content.get("accounts") if isinstance(content, dict) else None
+        entries: dict[str, Entry] = {}
+        if isinstance(raw, dict):
+            for email, item in raw.items():
+                entry = _entry_from_json(item)
+                if isinstance(email, str) and entry is not None:
+                    entries[email] = entry
+        return cls(entries, path)
+
+    def get(self, email: str) -> Entry | None:
+        return self._entries.get(email)
+
+    def record(self, email: str, quota: AccountQuota, at: float) -> None:
+        self._entries[email] = advance(self._entries.get(email), quota, at)
+
+    def retain(self, accounts: Iterable[str]) -> None:
+        """Forget accounts that are no longer configured."""
+        keep = set(accounts)
+        self._entries = {email: entry for email, entry in self._entries.items() if email in keep}
+
+    def save(self) -> None:
+        """Atomic replace, so a concurrent reader never sees a half-written file.
+
+        A cache that cannot be written only costs the next run a refresh, so errors are dropped.
+        """
+        payload = {"accounts": {email: _entry_to_json(e) for email, e in self._entries.items()}}
+        with contextlib.suppress(OSError):
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            temp = self._path.with_suffix(".tmp")
+            temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+            temp.replace(self._path)
+
+    def views(self, accounts: Sequence[str], now: float) -> dict[str, AccountView]:
+        """Display state of each account; every one of them must have been probed."""
+        return {email: _view_of(self._entries[email], now) for email in accounts}
+
+    def age_seconds(self, accounts: Sequence[str], now: float) -> int:
+        """Age of the oldest probe among `accounts`."""
+        oldest = min((self._entries[email].latest.at for email in accounts), default=now)
+        return int(max(0.0, now - oldest))
+
+    def last_known(self) -> dict[str, AccountQuota]:
+        """Best known quota per account, for ranking: a failed probe keeps older data usable."""
+        return {email: _best_known(entry) for email, entry in self._entries.items()}

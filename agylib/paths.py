@@ -16,6 +16,7 @@ REAL_GEMINI_DIR = _HOME / ".gemini"
 HOOKS_FILE = REAL_GEMINI_DIR / "config/hooks.json"
 
 STATE_DIR = _HOME / ".cache/agy-tools"
+PROBE_BIN_DIR = STATE_DIR / "probe-bin"
 LOCK_FILE = STATE_DIR / "slot.lock"
 QUOTA_CACHE = STATE_DIR / "quota_cache.json"
 EVENTS_DIR = STATE_DIR / "events"

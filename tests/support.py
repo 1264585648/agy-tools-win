@@ -16,6 +16,7 @@ from agylib.supervisor import Picker, Settings, Supervisor
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FAKE_AGY = Path(__file__).parent / "fake_agy.py"
+FAKE_USAGE_AGY = Path(__file__).parent / "fake_usage_agy.py"
 ACCOUNTS = ["a@x.com", "b@x.com", "c@x.com"]
 # Short timings so scenarios run in a second or two; behaviour is identical.
 TEST_SETTINGS = Settings(

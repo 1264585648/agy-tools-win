@@ -8,12 +8,25 @@ import unicodedata
 from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
 
-from agylib.quota import AccountQuota, parse_usage
+from agylib.quota import AccountQuota, Bucket, parse_usage
+from agylib.usage_cache import AccountView
 
 # Quota below this share is shown as "low" (red bar, urgent warning).
 LOW_PCT = 20
 _CST = timezone(timedelta(hours=8))
 _ANSI = re.compile(r"\033\[[0-9;]*m")
+_NOTE_DETAIL_WIDTH = 60
+
+# Failed statuses: short reason for the notes, and the message that replaces the bars.
+_FAILURES: dict[str, tuple[str, str]] = {
+    "auth_failed": ("登录刷新失败", "登录刷新失败，稍后自动重试"),
+    "timeout": ("查询超时", "查询超时，稍后自动重试"),
+    "parse_err": ("结果无法解析", "无法解析查询结果，稍后自动重试"),
+    "error": ("查询出错", "查询失败，稍后自动重试"),
+}
+# A failed login refresh is a network blip or a revoked login; only repetition tells them apart,
+# and even then the network could be the cause, so both are named.
+_REPEATED_AUTH_FAILURE = "刷新反复失败，请检查网络或重新登录"
 
 
 def print_line(text: str = "") -> None:
@@ -92,6 +105,71 @@ def format_reset_time(t_str: str, is_tty: bool) -> str:
     return f"{time_display} \033[2m({rel})\033[0m" if is_tty else f"{time_display} ({rel})"
 
 
+def _reset_passed(reset_text: str) -> bool:
+    parsed = _parse_reset(reset_text.strip())
+    if parsed is None:
+        return False
+    try:
+        return parsed.astimezone(_CST) <= datetime.now(_CST)
+    except (ValueError, OverflowError, OSError):
+        return False
+
+
+def format_age(seconds: float) -> str:
+    """How long ago something happened, e.g. "5分钟前"."""
+    minutes = int(seconds // 60)
+    if minutes < 1:
+        return "刚刚"
+    if minutes < 60:
+        return f"{minutes}分钟前"
+    hours = minutes // 60
+    if hours < 24:
+        return f"{hours}小时{minutes % 60}分前"
+    return f"{hours // 24}天{hours % 24}时前"
+
+
+def _tail(text: str, max_width: int) -> str:
+    """The end of `text` that fits `max_width` columns: an error chain names its cause last."""
+    if display_width(text) <= max_width:
+        return text
+    kept: list[str] = []
+    width = 1  # one column is reserved for the ellipsis
+    for ch in reversed(text):
+        width += display_width(ch)
+        if width > max_width:
+            break
+        kept.append(ch)
+    fragment = "".join(reversed(kept))
+    # Start at a word boundary so the fragment reads as a phrase.
+    if not text[len(text) - len(kept) - 1].isspace():
+        fragment = fragment.partition(" ")[2] or fragment
+    return "…" + fragment
+
+
+def _failure_message(quota: AccountQuota, failures: int) -> str:
+    if quota.status == "auth_failed" and failures >= 2:
+        return _REPEATED_AUTH_FAILURE
+    return _FAILURES[quota.status][1]
+
+
+def _failure_reason(failure: AccountQuota) -> str:
+    reason = _FAILURES[failure.status][0]
+    if failure.message:
+        reason += f"：{_tail(failure.message, _NOTE_DETAIL_WIDTH)}"
+    return reason
+
+
+def _bucket_cell(bucket: Bucket | None, is_tty: bool, stale: bool, dim: str, reset: str) -> str:
+    if bucket is None or bucket.pct < 0:
+        return pad_to(f"{dim}未获取{reset}", 11, "center")
+    if not stale:
+        return render_bar(bucket.pct, is_tty, 4)
+    # Old data is not colour-coded: a red or green bar would claim a state that may have ended.
+    if _reset_passed(bucket.reset):
+        return pad_to(f"{dim}已重置{reset}", 11, "center")
+    return f"{dim}{render_bar(bucket.pct, False, 4)}{reset}"
+
+
 def _borders(widths: list[int]) -> tuple[str, str, str]:
     cells = ["─" * (w + 2) for w in widths]
     return "┌" + "┬".join(cells) + "┐", "├" + "┼".join(cells) + "┤", "└" + "┴".join(cells) + "┘"
@@ -145,7 +223,7 @@ def render_single_view(raw_text: str, is_tty: bool, user: str) -> None:
 
 
 def render_matrix_view(
-    data: Mapping[str, AccountQuota],
+    data: Mapping[str, AccountView],
     current_user: str,
     is_tty: bool,
     cache_age_sec: int | None = None,
@@ -180,7 +258,9 @@ def render_matrix_view(
         ("c5", "Claude 5小时"),
     ]
 
-    for acc, quota in data.items():
+    for acc, view in data.items():
+        quota = view.quota
+        stale = view.stale_for is not None
         is_active = acc == current_user
         short_name = acc.split("@")[0]
         acc_label = f"● {short_name}" if is_active else f"  {short_name}"
@@ -193,20 +273,25 @@ def render_matrix_view(
             special_notes.append(f"{acc}: 账号当前地区未开通 Antigravity 资格。")
         elif quota.status == "no_keychain":
             span_text = f"{dim}[ 未在钥匙串配置备份凭据 ]{reset}"
-        elif quota.status != "ok":
-            span_text = f"{dim}[ 查询超时或临时网络异常 ]{reset}"
+        elif quota.failed:
+            span_text = f"{dim}[ {_failure_message(quota, view.failures)} ]{reset}"
+            if quota.message:
+                special_notes.append(f"{acc}: {_failure_reason(quota)}")
         if span_text:
             print_line(f"│ {pad_to(acc_label, 16)} │ {pad_to(span_text, span_width, 'center')} │")
             continue
+        if view.stale_for is not None and view.failure is not None:
+            special_notes.append(
+                f"{acc}: 最新一次查询失败（{_failure_reason(view.failure)}），"
+                f"显示的是{format_age(view.stale_for)}的数据。"
+            )
 
         cells = [acc_label]
         for key, name in bucket_names:
             bucket = quota.buckets.get(key)
-            if bucket is None or bucket.pct < 0:
-                cells.append(pad_to(f"{dim}未获取{reset}", 11, "center"))
-                continue
-            cells.append(render_bar(bucket.pct, is_tty, 4))
-            if bucket.pct < LOW_PCT and bucket.reset:
+            cells.append(_bucket_cell(bucket, is_tty, stale, dim, reset))
+            # Warnings are for live data: old data cannot say how much is left now.
+            if bucket and not stale and 0 <= bucket.pct < LOW_PCT and bucket.reset:
                 reset_text = format_reset_time(bucket.reset, is_tty)
                 urgent_warnings.append(
                     f"{acc} 的 {name} 仅剩 {bucket.pct}%，将于 {reset_text} 重置"

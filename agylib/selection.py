@@ -6,7 +6,9 @@ from collections.abc import Mapping, Sequence
 from typing import Literal, NamedTuple
 
 from agylib.accounts import AccountStore
-from agylib.quota import BUCKET_KEYS, AccountQuota, probe_token, read_cache
+from agylib.quota import BUCKET_KEYS, AccountQuota
+from agylib.refresh import probe_token
+from agylib.usage_cache import UsageCache
 
 Family = Literal["gemini", "claude"]
 
@@ -66,9 +68,9 @@ def pick_account(
 
     Caller holds the slot lock; the slot is left at the last probed account.
     """
-    cache = read_cache()
+    known = UsageCache.load().last_known()
     best: Choice | None = None
-    for email in rank(accounts, current, cache[1] if cache else {}, family):
+    for email in rank(accounts, current, known, family):
         pct = score(probe_token(store, store.backup_raw(email)), family)
         if pct >= MIN_GOOD_PCT:
             return Choice(email, pct)
