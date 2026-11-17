@@ -1,7 +1,8 @@
-"""The agy lifecycle hook that forwards Stop events to the supervising agy-auto.
+"""The agy lifecycle hooks agy-auto installs: Stop events for the supervisor, a guard warning.
 
-agy runs the hook as `sh -c` with the event payload on stdin; the hook script appends
-it to the file named by AGY_AUTO_EVENTS, which only a supervising agy-auto sets.
+agy runs each hook as `sh -c` with the event payload on stdin. The Stop hook appends the
+payload to the file named by AGY_AUTO_EVENTS, which only a supervising agy-auto sets. The
+PreInvocation hook warns, once, in an agy that no agy-auto supervises.
 """
 
 from __future__ import annotations
@@ -12,10 +13,15 @@ from pathlib import Path
 from agylib.paths import HOOK_BIN, HOOKS_FILE
 
 HOOK_NAME = "agy-auto"
+# Set by a supervising agy-auto: its agy reports quota errors through this file.
 EVENTS_ENV = "AGY_AUTO_EVENTS"
+# Set by agy-auto for an agy it deliberately leaves alone (print mode, a manual-only
+# account, too few accounts to rotate): that session needs no warning.
+PASSTHROUGH_ENV = "AGY_AUTO_PASSTHROUGH"
 HOOK_TIMEOUT_SECONDS = 10
 # Fail open: a missing script must never break agy, so fall back to an empty reply.
 _HOOK_COMMAND = "[ -x ~/.local/bin/agy-auto-hook ] && ~/.local/bin/agy-auto-hook || echo '{}'"
+_GUARD_COMMAND = "[ -x ~/.local/bin/agy-auto-guard ] && ~/.local/bin/agy-auto-guard || echo '{}'"
 
 
 class HookConfigError(RuntimeError):
@@ -23,9 +29,10 @@ class HookConfigError(RuntimeError):
 
 
 def hook_entry() -> dict[str, object]:
-    return {
-        "Stop": [{"type": "command", "command": _HOOK_COMMAND, "timeout": HOOK_TIMEOUT_SECONDS}]
-    }
+    def handler(command: str) -> list[dict[str, object]]:
+        return [{"type": "command", "command": command, "timeout": HOOK_TIMEOUT_SECONDS}]
+
+    return {"Stop": handler(_HOOK_COMMAND), "PreInvocation": handler(_GUARD_COMMAND)}
 
 
 def _read(path: Path) -> dict[str, object]:
@@ -74,11 +81,13 @@ def uninstall(path: Path = HOOKS_FILE) -> bool:
 def problem(path: Path = HOOKS_FILE, hook_bin: Path = HOOK_BIN) -> str | None:
     """Why automatic switching cannot work right now; None when the hook is in place."""
     try:
-        installed = _read(path).get(HOOK_NAME) == hook_entry()
+        installed = _read(path).get(HOOK_NAME)
     except HookConfigError as exc:
         return str(exc)
-    if not installed:
+    if installed is None:
         return "未安装 agy 钩子，自动切换不会生效（运行 agy-auto --install-hook）"
+    if installed != hook_entry():
+        return "agy 钩子已过期，自动切换或未监管提示可能失效（运行 agy-auto --install-hook）"
     if not hook_bin.is_file():
         return f"钩子脚本 {hook_bin} 不存在，自动切换不会生效"
     return None

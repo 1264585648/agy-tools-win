@@ -5,29 +5,29 @@ from __future__ import annotations
 import contextlib
 import io
 import unittest
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from unittest import mock
 
 from agylib import cli_auto
-from agylib.hooks import HookConfigError
+from agylib.hooks import PASSTHROUGH_ENV, HookConfigError
 from agylib.paths import ACCOUNTS_FILE, AGY_BIN, EVENTS_DIR, MANUAL_ONLY_FILE
 
 ACCOUNTS = ["a@x.com", "b@x.com", "c@x.com"]
-Execv = Callable[[str, list[str]], None]
+Execve = Callable[[str, list[str], Mapping[str, str]], None]
 
 
 class ExecError(Exception):
-    """Raised by the execv stand-in, which (like the real one) never returns."""
+    """Raised by the execve stand-in, which (like the real one) never returns."""
 
-    def __init__(self, path: str, argv: list[str]) -> None:
+    def __init__(self, path: str, argv: list[str], env: Mapping[str, str]) -> None:
         super().__init__(path)
-        self.path, self.argv = path, argv
+        self.path, self.argv, self.env = path, argv, env
 
 
-def fake_execv(path: str, argv: list[str]) -> None:
-    raise ExecError(path, argv)
+def fake_execve(path: str, argv: list[str], env: Mapping[str, str]) -> None:
+    raise ExecError(path, argv, env)
 
 
 class Terminal(io.StringIO):
@@ -66,7 +66,7 @@ def session(
     stdin_tty: bool,
     stdout_tty: bool,
     accounts: Sequence[str],
-    execv: Execv,
+    execve: Execve,
     manual_only: Sequence[str] = (),
     supervisor: mock.Mock | None = None,
 ) -> Iterator[tuple[Terminal, Terminal]]:
@@ -78,7 +78,7 @@ def session(
     with (
         mock.patch("agylib.accounts.load_accounts", side_effect=listed),
         mock.patch("agylib.cli_auto.Supervisor", supervisor or refused_supervisor()),
-        mock.patch("agylib.cli_auto.os.execv", execv),
+        mock.patch("agylib.cli_auto.os.execve", execve),
         mock.patch("sys.stdin", Terminal(stdin_tty)),
         contextlib.redirect_stdout(out),
         contextlib.redirect_stderr(err),
@@ -91,11 +91,11 @@ def run_main(
     stdin_tty: bool = True,
     stdout_tty: bool = True,
     accounts: Sequence[str] = ACCOUNTS,
-    execv: Execv = fake_execv,
+    execve: Execve = fake_execve,
     manual_only: Sequence[str] = (),
     supervisor: mock.Mock | None = None,
 ) -> Outcome:
-    with session(stdin_tty, stdout_tty, accounts, execv, manual_only, supervisor) as (out, err):
+    with session(stdin_tty, stdout_tty, accounts, execve, manual_only, supervisor) as (out, err):
         try:
             code: int | None = cli_auto.main(argv)
         except SystemExit as request:
@@ -116,6 +116,8 @@ class PassThroughTest(unittest.TestCase):
             run_main(argv, stdin_tty, stdout_tty, accounts, manual_only=manual_only)
         self.assertEqual(caught.exception.path, str(AGY_BIN))
         self.assertEqual(caught.exception.argv, [str(AGY_BIN), *argv])
+        # Left alone on purpose: the guard hook must know not to warn about this session.
+        self.assertEqual(caught.exception.env.get(PASSTHROUGH_ENV), "1")
 
     def test_a_single_account_gains_nothing_from_supervision(self) -> None:
         self.assert_becomes_agy([], accounts=["a@x.com"])
@@ -129,7 +131,7 @@ class PassThroughTest(unittest.TestCase):
     def test_a_session_on_a_manual_only_account_is_plain_agy_and_says_so(self) -> None:
         supervisor = supervisor_on("c@x.com")
         with (
-            session(True, True, ACCOUNTS, fake_execv, ["c@x.com"], supervisor) as (_, err),
+            session(True, True, ACCOUNTS, fake_execve, ["c@x.com"], supervisor) as (_, err),
             self.assertRaises(ExecError) as caught,
         ):
             cli_auto.main(["--model", "m"])
@@ -149,7 +151,7 @@ class PassThroughTest(unittest.TestCase):
 
     def test_an_unlaunchable_agy_exits_127_with_the_reason(self) -> None:
         broken = mock.Mock(side_effect=OSError("no such file"))
-        outcome = run_main([], accounts=["a@x.com"], execv=broken)
+        outcome = run_main([], accounts=["a@x.com"], execve=broken)
         self.assertEqual(outcome.code, 127)
         self.assertIn("no such file", outcome.err)
 
@@ -206,19 +208,25 @@ class HookCommandsTest(unittest.TestCase):
                 self.subTest(changed=changed),
                 mock.patch("agylib.cli_auto.hooks.install", return_value=changed),
                 mock.patch("agylib.cli_auto.HOOK_BIN", Path(__file__)),
+                mock.patch("agylib.cli_auto.GUARD_BIN", Path(__file__)),
             ):
                 outcome = run_main(["--install-hook"])
                 self.assertEqual((outcome.code, outcome.err), (0, ""))
                 self.assertIn(expected, outcome.out)
 
-    def test_install_warns_when_the_hook_script_is_missing(self) -> None:
-        with (
-            mock.patch("agylib.cli_auto.hooks.install", return_value=True),
-            mock.patch("agylib.cli_auto.HOOK_BIN", Path("/nonexistent/agy-auto-hook")),
-        ):
-            outcome = run_main(["--install-hook"])
-        self.assertEqual(outcome.code, 0)
-        self.assertIn("不存在", outcome.err)
+    def test_install_warns_about_each_missing_hook_script_and_what_it_costs(self) -> None:
+        missing = Path("/nonexistent/script")
+        for name, effect in (("HOOK_BIN", "自动切换"), ("GUARD_BIN", "未监管会话的提示")):
+            with (
+                self.subTest(script=name),
+                mock.patch("agylib.cli_auto.hooks.install", return_value=True),
+                mock.patch("agylib.cli_auto.HOOK_BIN", Path(__file__)),
+                mock.patch("agylib.cli_auto.GUARD_BIN", Path(__file__)),
+                mock.patch(f"agylib.cli_auto.{name}", missing),
+            ):
+                outcome = run_main(["--install-hook"])
+            self.assertEqual(outcome.code, 0)
+            self.assertIn(f"{missing} 不存在，{effect}暂不会生效", outcome.err)
 
     def test_a_hooks_file_that_cannot_be_edited_is_reported_not_overwritten(self) -> None:
         for flag, target in (("--install-hook", "install"), ("--uninstall-hook", "uninstall")):

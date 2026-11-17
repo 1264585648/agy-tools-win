@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,7 +12,9 @@ from pathlib import Path
 from agylib import hooks
 from agylib.hooks import HookConfigError
 
-HOOK_SCRIPT = Path(__file__).resolve().parent.parent / "bin" / "agy-auto-hook"
+BIN_DIR = Path(__file__).resolve().parent.parent / "bin"
+HOOK_SCRIPT = BIN_DIR / "agy-auto-hook"
+GUARD_SCRIPT = BIN_DIR / "agy-auto-guard"
 
 
 class HookConfigTest(unittest.TestCase):
@@ -71,6 +75,25 @@ class HookConfigTest(unittest.TestCase):
         self.path.write_text("{oops", encoding="utf-8")
         self.assertIn("无法读取", hooks.problem(self.path, script) or "")
 
+    def test_an_entry_from_an_older_install_is_reported_as_outdated_not_missing(self) -> None:
+        script = Path(self._tmp.name) / "agy-auto-hook"
+        script.write_text("#!/bin/sh\n", encoding="utf-8")
+        self.path.parent.mkdir(parents=True)
+        older = {"agy-auto": {"Stop": hooks.hook_entry()["Stop"]}}
+        self.path.write_text(json.dumps(older), encoding="utf-8")
+        message = hooks.problem(self.path, script) or ""
+        self.assertIn("已过期", message)
+        self.assertNotIn("未安装", message)
+
+    def test_the_entry_covers_stop_and_the_guard_and_each_command_fails_open(self) -> None:
+        entry = hooks.hook_entry()
+        self.assertEqual(sorted(entry), ["PreInvocation", "Stop"])
+        for event, script in (("Stop", "agy-auto-hook"), ("PreInvocation", "agy-auto-guard")):
+            with self.subTest(event=event):
+                command = json.dumps(entry[event])
+                self.assertIn(f"[ -x ~/.local/bin/{script} ]", command)
+                self.assertIn("|| echo '{}'", command)
+
 
 class HookScriptTest(unittest.TestCase):
     def _run(self, payload: str, events_file: Path | None) -> subprocess.CompletedProcess[str]:
@@ -107,6 +130,74 @@ class HookScriptTest(unittest.TestCase):
             check=False,
         )
         self.assertEqual(result.stdout.strip().splitlines()[-1], "{}")
+
+
+class GuardScriptTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.home = Path(self._tmp.name) / "home"
+        self.home.mkdir()
+
+    def _run(self, env: dict[str, str], path: str) -> subprocess.CompletedProcess[str]:
+        inherited = {
+            key: value
+            for key, value in os.environ.items()
+            if key not in (hooks.EVENTS_ENV, hooks.PASSTHROUGH_ENV)
+        }
+        return subprocess.run(
+            [str(GUARD_SCRIPT)],
+            input='{"hookEventName": "PreInvocation", "conversationId": "c1"}',
+            # A private HOME keeps any journal or marker the guard writes out of the real state.
+            env={**inherited, **env, "HOME": str(self.home), "PATH": path},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_supervised_and_deliberately_unsupervised_sessions_are_answered_without_python(
+        self,
+    ) -> None:
+        cat = shutil.which("cat")
+        self.assertIsNotNone(cat)
+        tools = Path(self._tmp.name) / "tools"
+        tools.mkdir()
+        (tools / "cat").symlink_to(str(cat))
+        # Only `cat` is reachable, so any attempt to start the guard's Python would fail.
+        for name in (hooks.EVENTS_ENV, hooks.PASSTHROUGH_ENV):
+            with self.subTest(env=name):
+                result = self._run({name: "x"}, str(tools))
+                self.assertEqual(
+                    (result.returncode, result.stdout.strip(), result.stderr), (0, "{}", "")
+                )
+
+    def test_a_plain_session_is_handed_to_the_guard_which_answers_a_json_object(self) -> None:
+        result = self._run({}, os.environ["PATH"])
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertIsInstance(json.loads(result.stdout), dict)
+
+    def test_the_guard_does_not_load_the_supervisor(self) -> None:
+        # Every model call of a plain session runs the guard; importing the supervisor's
+        # modules there costs about as much as the rest of the hook together.
+        code = (
+            "import runpy, sys\n"
+            "sys.argv = ['agy-auto', '--guard']\n"
+            "try:\n"
+            f"    runpy.run_path({str(BIN_DIR / 'agy-auto')!r}, run_name='__main__')\n"
+            "except SystemExit:\n"
+            "    pass\n"
+            "print('agylib.cli_auto' in sys.modules, file=sys.stderr)\n"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            input="{}",
+            env={**os.environ, "HOME": str(self.home)},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.stderr.strip(), "False")
+        self.assertIsInstance(json.loads(result.stdout), dict)
 
 
 if __name__ == "__main__":

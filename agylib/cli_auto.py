@@ -11,7 +11,7 @@ from agylib import hooks, selftest, status
 from agylib.accounts import AccountStore, load_rotation_pool
 from agylib.argv import should_supervise
 from agylib.journal import Journal
-from agylib.paths import AGY_BIN, EVENTS_DIR, HOOK_BIN, HOOKS_FILE
+from agylib.paths import AGY_BIN, EVENTS_DIR, GUARD_BIN, HOOK_BIN, HOOKS_FILE
 from agylib.selection import pick_account
 from agylib.supervisor import Supervisor
 
@@ -20,10 +20,14 @@ _EXIT_INTERRUPTED = 130
 
 
 def _exec_agy(args: Sequence[str]) -> NoReturn:
-    """Become agy itself: used whenever supervision would add nothing."""
+    """Become agy itself: used whenever supervision would add nothing.
+
+    The environment says so, so the guard hook does not warn about a session left alone
+    on purpose.
+    """
     agy = str(AGY_BIN)
     try:
-        os.execv(agy, [agy, *args])
+        os.execve(agy, [agy, *args], {**os.environ, hooks.PASSTHROUGH_ENV: "1"})
     except OSError as exc:
         print(f"agy-auto: 无法启动 {AGY_BIN}: {exc}", file=sys.stderr)
         sys.exit(127)
@@ -36,8 +40,9 @@ def _install_hook() -> int:
         print(exc, file=sys.stderr)
         return 1
     print(f"已安装 agy 钩子: {HOOKS_FILE}" if changed else f"agy 钩子已是最新: {HOOKS_FILE}")
-    if not HOOK_BIN.is_file():
-        print(f"注意: 钩子脚本 {HOOK_BIN} 不存在，自动切换暂不会生效", file=sys.stderr)
+    for script, effect in ((HOOK_BIN, "自动切换"), (GUARD_BIN, "未监管会话的提示")):
+        if not script.is_file():
+            print(f"注意: 钩子脚本 {script} 不存在，{effect}暂不会生效", file=sys.stderr)
     return 0
 
 

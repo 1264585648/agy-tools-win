@@ -1,0 +1,9 @@
+#!/bin/sh
+# agy PreInvocation hook: warn once in an agy session that no agy-auto supervises.
+# A supervised session (AGY_AUTO_EVENTS) and one agy-auto deliberately left alone
+# (AGY_AUTO_PASSTHROUGH) are answered here, so Python does not start on every model call.
+if [ -z "${AGY_AUTO_EVENTS:-}${AGY_AUTO_PASSTHROUGH:-}" ]; then
+  exec "$(dirname "$0")/agy-auto" --guard
+fi
+cat > /dev/null
+echo '{}'
