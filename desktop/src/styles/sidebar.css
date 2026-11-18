@@ -83,6 +83,13 @@
   font-size: 11px;
 }
 
+.panel__members {
+  margin: 0 8px 8px;
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
 .segmented {
   display: flex;
   margin: 2px 8px 6px;

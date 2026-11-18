@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { familyOf, autoPick, selectable } from '../../domain/quota';
+import { familyOf, autoPick, selectable, sharedModels } from '../../domain/quota';
 import { currentAccount } from '../../domain/session';
 import { AUTO } from '../../domain/types';
 import type { Account, Family } from '../../domain/types';
@@ -44,6 +44,7 @@ export function NewSessionDialog({ preset, inert }: { preset?: SessionPreset; in
   const close = useUi((state) => state.close);
   const home = useUi((state) => state.home);
   const accounts = useAccounts((state) => state.snapshot?.accounts ?? []);
+  const groups = useAccounts((state) => state.snapshot?.groups);
   const models = useAccounts((state) => state.models);
   const openDialog = useUi((state) => state.open);
   const resume = preset?.resume;
@@ -94,6 +95,10 @@ export function NewSessionDialog({ preset, inert }: { preset?: SessionPreset; in
   let modelHint = '';
   if (models.length === 0) modelHint = '正在读取可用模型…';
   else if (family === null) modelHint = '选「默认模型」时，账号旁显示的是各类模型里剩余最少的一项。';
+  else {
+    const members = sharedModels(groups ?? {}, family);
+    if (members !== '') modelHint = `共用额度的模型：${members}`;
+  }
 
   return (
     <Dialog

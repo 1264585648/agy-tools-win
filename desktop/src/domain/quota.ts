@@ -2,7 +2,7 @@
 // rotation would start on.
 
 import { resetPassed } from './format';
-import type { Account, Bucket, Family, Quota, QuotaKey } from './types';
+import type { Account, Bucket, Family, ModelGroups, Quota, QuotaKey } from './types';
 
 /** A family's quota windows, the 5-hour one first and the weekly one second (see WINDOW_LABELS). */
 const FAMILY_KEYS: Record<Family, readonly [QuotaKey, QuotaKey]> = {
@@ -25,6 +25,11 @@ export function familyOf(model: string): Family | null {
   if (name.includes('gemini')) return 'gemini';
   if (name.includes('claude') || name.includes('gpt')) return 'claude';
   return null;
+}
+
+/** The models sharing a family's quota, as agy names them; empty until it has said. */
+export function sharedModels(groups: ModelGroups, family: Family): string {
+  return (groups[family] ?? []).join('、');
 }
 
 export function familyKeys(family: Family): readonly [QuotaKey, QuotaKey] {

@@ -40,9 +40,13 @@ export interface Account {
   quota: Quota;
 }
 
+/** The models drawing from each family's quota, by their names in agy's own usage report. */
+export type ModelGroups = Partial<Record<Family, string[]>>;
+
 export interface AccountsSnapshot {
   slot_email: string | null;
   accounts: Account[];
+  groups: ModelGroups;
 }
 
 export interface Model {

@@ -7,9 +7,10 @@ import {
   bucketPct,
   familyKeys,
   healthOf,
+  sharedModels,
   toneOf,
 } from '../../domain/quota';
-import type { Account, Family } from '../../domain/types';
+import type { Account, Family, ModelGroups } from '../../domain/types';
 import { useAccounts } from '../../state/accounts';
 import { useUi } from '../../state/ui';
 import { Avatar } from '../ui/Avatar';
@@ -44,21 +45,33 @@ function QuotaRow({
   );
 }
 
-function Quotas({ account, now }: { account: Account; now: number }) {
+function Quotas({ account, groups, now }: { account: Account; groups: ModelGroups; now: number }) {
   return (
     <div className="quotas">
-      {FAMILIES.map((family) => (
-        <div key={family} className="quotas__family">
-          <span className="quotas__name">{FAMILY_LABEL[family]}</span>
-          <QuotaRow account={account} family={family} index={0} now={now} />
-          <QuotaRow account={account} family={family} index={1} now={now} />
-        </div>
-      ))}
+      {FAMILIES.map((family) => {
+        const members = sharedModels(groups, family);
+        return (
+          <div key={family} className="quotas__family">
+            <span className="quotas__name">{FAMILY_LABEL[family]}</span>
+            {members !== '' && <span className="quotas__members">{members}</span>}
+            <QuotaRow account={account} family={family} index={0} now={now} />
+            <QuotaRow account={account} family={family} index={1} now={now} />
+          </div>
+        );
+      })}
     </div>
   );
 }
 
-export function AccountCard({ account, now }: { account: Account; now: number }) {
+export function AccountCard({
+  account,
+  groups,
+  now,
+}: {
+  account: Account;
+  groups: ModelGroups;
+  now: number;
+}) {
   const setRotation = useAccounts((state) => state.setRotation);
   const remove = useAccounts((state) => state.remove);
   const openDialog = useUi((state) => state.open);
@@ -88,7 +101,7 @@ export function AccountCard({ account, now }: { account: Account; now: number })
       </div>
 
       {showQuota ? (
-        <Quotas account={account} now={now} />
+        <Quotas account={account} groups={groups} now={now} />
       ) : (
         <p className="account-card__note">
           <Icon name="alert" size={14} />

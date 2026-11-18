@@ -1,6 +1,6 @@
 // Sample data for the simulated bridge: shaped like the core's answers.
 
-import type { Account, AccountsSnapshot, Model, Quota, QuotaKey } from '../domain/types';
+import type { Account, AccountsSnapshot, Model, ModelGroups, Quota, QuotaKey } from '../domain/types';
 
 const HOUR = 3_600_000;
 
@@ -35,6 +35,11 @@ export function account(email: string, overrides: Partial<Account> = {}): Accoun
   };
 }
 
+const SAMPLE_GROUPS: ModelGroups = {
+  gemini: ['Gemini 3.8 Flash'],
+  claude: ['Claude Sonnet 4.6', 'Claude Opus 4.6', 'GPT-OSS 120B'],
+};
+
 export function sampleSnapshot(): AccountsSnapshot {
   return {
     slot_email: 'alice@gmail.com',
@@ -47,6 +52,7 @@ export function sampleSnapshot(): AccountsSnapshot {
       }),
       account('dave@gmail.com', { quota: { state: 'auth_failed' } }),
     ],
+    groups: SAMPLE_GROUPS,
   };
 }
 

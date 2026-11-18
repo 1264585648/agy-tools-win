@@ -46,6 +46,14 @@ describe('AccountsDialog', () => {
     expect(bob.getByRole('progressbar', { name: 'Claude · GPT 每周额度' })).toHaveAttribute('aria-valuenow', '66');
   });
 
+  it('names the models behind each quota group', async () => {
+    await openDialog();
+
+    const alice = within(card('alice@gmail.com'));
+    expect(alice.getByText('Gemini 3.8 Flash')).toBeInTheDocument();
+    expect(alice.getByText('Claude Sonnet 4.6、Claude Opus 4.6、GPT-OSS 120B')).toBeInTheDocument();
+  });
+
   it('says what is wrong with an account that cannot be used, and offers to sign in again', async () => {
     const { user } = await openDialog();
 

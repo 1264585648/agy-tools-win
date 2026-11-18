@@ -82,6 +82,12 @@
   font-size: 12px;
   font-weight: 650;
 }
+.quotas__members {
+  margin-top: -4px;
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 1.35;
+}
 .quota-row {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) 36px;

@@ -10,6 +10,7 @@ export function AccountsDialog({ inert }: { inert: boolean }) {
   const close = useUi((state) => state.close);
   const openDialog = useUi((state) => state.open);
   const accounts = useAccounts((state) => state.snapshot?.accounts ?? []);
+  const groups = useAccounts((state) => state.snapshot?.groups);
   const refreshing = useAccounts((state) => state.refresh !== null);
   const refreshQuota = useAccounts((state) => state.refreshQuota);
   const now = useNow(30_000);
@@ -55,7 +56,7 @@ export function AccountsDialog({ inert }: { inert: boolean }) {
       ) : (
         <ul className="account-cards">
           {accounts.map((account) => (
-            <AccountCard key={account.email} account={account} now={now} />
+            <AccountCard key={account.email} account={account} groups={groups ?? {}} now={now} />
           ))}
         </ul>
       )}

@@ -1,6 +1,13 @@
-import { HEALTH_TEXT, FAMILY_LABEL, healthOf, remaining, toneOf } from '../domain/quota';
+import {
+  HEALTH_TEXT,
+  FAMILY_LABEL,
+  healthOf,
+  remaining,
+  sharedModels,
+  toneOf,
+} from '../domain/quota';
 import { ageLabel, localPart } from '../domain/format';
-import type { Account, Family } from '../domain/types';
+import type { Account, Family, ModelGroups } from '../domain/types';
 import { useAccounts } from '../state/accounts';
 import { openAccounts } from '../state/commands';
 import { useNow } from '../state/useNow';
@@ -46,24 +53,28 @@ function AccountRow({ account, family, now }: { account: Account; family: Family
   );
 }
 
-function FamilyToggle() {
+function FamilyToggle({ groups }: { groups: ModelGroups }) {
   const family = useUi((state) => state.family);
   const setFamily = useUi((state) => state.setFamily);
+  const members = sharedModels(groups, family);
   return (
-    <div className="segmented" role="group" aria-label="查看哪类模型的额度">
-      {FAMILIES.map((item) => (
-        <button
-          key={item}
-          className={item === family ? 'is-selected' : ''}
-          aria-pressed={item === family}
-          onClick={() => {
-            setFamily(item);
-          }}
-        >
-          {FAMILY_LABEL[item]}
-        </button>
-      ))}
-    </div>
+    <>
+      <div className="segmented" role="group" aria-label="查看哪类模型的额度">
+        {FAMILIES.map((item) => (
+          <button
+            key={item}
+            className={item === family ? 'is-selected' : ''}
+            aria-pressed={item === family}
+            onClick={() => {
+              setFamily(item);
+            }}
+          >
+            {FAMILY_LABEL[item]}
+          </button>
+        ))}
+      </div>
+      {members !== '' && <p className="panel__members">共用额度的模型：{members}</p>}
+    </>
   );
 }
 
@@ -119,7 +130,7 @@ export function AccountsPanel() {
         </div>
       ) : (
         <>
-          <FamilyToggle />
+          <FamilyToggle groups={snapshot?.groups ?? {}} />
           <ul className="account-list">
             {accounts.map((account) => (
               <AccountRow key={account.email} account={account} family={family} now={now} />

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import type { MockBridge, MockOptions } from './bridge/mock';
+import { sampleSnapshot } from './bridge/mock-data';
 import { useSessions } from './state/sessions';
 import { useUi } from './state/ui';
 import { installBridge, resetApp } from './test/harness';
@@ -73,6 +74,25 @@ describe('opening the app', () => {
       expect(screen.queryByRole('button', { name: '一键启用' })).not.toBeInTheDocument();
     });
     expect(screen.getByText('已启用额度用尽提醒')).toBeInTheDocument();
+  });
+
+  it('says which models share the quota the sidebar is showing', async () => {
+    const { user } = launch();
+    await screen.findByRole('heading', { name: '开始一个新会话' });
+
+    expect(screen.getByText('共用额度的模型：Gemini 3.8 Flash')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Claude · GPT' }));
+    expect(
+      screen.getByText('共用额度的模型：Claude Sonnet 4.6、Claude Opus 4.6、GPT-OSS 120B'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/共用额度的模型：Gemini/)).not.toBeInTheDocument();
+  });
+
+  it('says nothing about shared models before agy has named them', async () => {
+    launch({ snapshot: { ...sampleSnapshot(), groups: {} } });
+    await screen.findByRole('heading', { name: '开始一个新会话' });
+
+    expect(screen.queryByText(/共用额度的模型/)).not.toBeInTheDocument();
   });
 
   it('switches which family of quota the sidebar shows', async () => {

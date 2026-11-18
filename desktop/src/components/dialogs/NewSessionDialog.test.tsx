@@ -101,6 +101,29 @@ describe('NewSessionDialog', () => {
     expect(screen.queryByText(/选「默认模型」时/)).not.toBeInTheDocument();
   });
 
+  it('says which models share the quota of the one chosen, and nothing for the default', async () => {
+    const { user } = await openDialog();
+    const choose = (id: string) => user.selectOptions(screen.getByRole('combobox', { name: '模型' }), id);
+    expect(screen.queryByText(/共用额度的模型/)).not.toBeInTheDocument();
+
+    await choose('claude-opus-4-6-thinking');
+    expect(
+      screen.getByText('共用额度的模型：Claude Sonnet 4.6、Claude Opus 4.6、GPT-OSS 120B'),
+    ).toBeInTheDocument();
+    await choose('gemini-3.8-flash-low');
+    expect(screen.getByText('共用额度的模型：Gemini 3.8 Flash')).toBeInTheDocument();
+    await choose('');
+    expect(screen.queryByText(/共用额度的模型/)).not.toBeInTheDocument();
+  });
+
+  it('does not guess the shared models before agy has named them', async () => {
+    const { user } = await openDialog(undefined, { snapshot: { ...sampleSnapshot(), groups: {} } });
+
+    await user.selectOptions(screen.getByRole('combobox', { name: '模型' }), 'claude-sonnet-4-6');
+
+    expect(screen.queryByText(/共用额度的模型/)).not.toBeInTheDocument();
+  });
+
   it('reads ~ as the home folder', async () => {
     const { user, create } = await openDialog();
 
