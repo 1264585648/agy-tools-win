@@ -78,6 +78,47 @@ describe('AddAccountDialog', () => {
     expect(open).toHaveBeenCalledWith('https://accounts.google.com/o/oauth2/auth?mock=1');
   });
 
+  describe('when the browser cannot be opened', () => {
+    const LINK = 'https://accounts.google.com/o/oauth2/auth?mock=1';
+
+    function openRefused() {
+      const bridge = installBridge();
+      const open = vi.spyOn(bridge, 'openUrl').mockRejectedValue(new Error('not allowed'));
+      const user = userEvent.setup();
+      render(<AddAccountDialog inert={false} />);
+      return { open, user };
+    }
+
+    it('says so, shows the link, and still takes the code', async () => {
+      openRefused();
+
+      expect(await screen.findByLabelText('登录链接')).toHaveValue(LINK);
+      expect(screen.getByText(/没能自动打开浏览器/)).toBeInTheDocument();
+      expect(screen.queryByText(/已在浏览器中打开/)).not.toBeInTheDocument();
+      expect(screen.getByLabelText('授权码')).toBeInTheDocument();
+    });
+
+    it('copies the link on request', async () => {
+      const { user } = openRefused();
+
+      await user.click(await screen.findByRole('button', { name: '复制链接' }));
+
+      expect(await navigator.clipboard.readText()).toBe(LINK);
+      expect(useUi.getState().toasts.map((toast) => toast.message)).toContain('已复制链接');
+    });
+
+    it('goes back to the normal wording once reopening works', async () => {
+      const { open, user } = openRefused();
+      await screen.findByLabelText('登录链接');
+      open.mockResolvedValue(undefined);
+
+      await user.click(screen.getByRole('button', { name: '重新打开' }));
+
+      expect(await screen.findByText('已在浏览器中打开 Google 登录页。')).toBeInTheDocument();
+      expect(screen.queryByLabelText('登录链接')).not.toBeInTheDocument();
+    });
+  });
+
   describe('inside the dialog stack', () => {
     function openStacked() {
       const bridge = installBridge();

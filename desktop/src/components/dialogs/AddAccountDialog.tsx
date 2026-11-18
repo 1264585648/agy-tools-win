@@ -18,6 +18,35 @@ function Busy({ text, hint }: { text: string; hint?: string }) {
   );
 }
 
+/** The sign-in link for a browser that could not be opened for the user. */
+function LinkField({ url }: { url: string }) {
+  const notify = useUi((state) => state.notify);
+  const copy = () => {
+    navigator.clipboard.writeText(url).then(
+      () => {
+        notify('已复制链接', 'success');
+      },
+      () => {
+        notify('没能复制，请选中链接后手动复制', 'error');
+      },
+    );
+  };
+  return (
+    <div className="code-entry">
+      <input
+        className="input input--mono"
+        readOnly
+        value={url}
+        aria-label="登录链接"
+        onFocus={(event) => {
+          event.currentTarget.select();
+        }}
+      />
+      <Button onClick={copy}>复制链接</Button>
+    </div>
+  );
+}
+
 function SignIn({
   phase,
   onSubmit,
@@ -40,7 +69,11 @@ function SignIn({
     >
       <ol>
         <li>
-          <span>已在浏览器中打开 Google 登录页。</span>
+          <span>
+            {phase.opened
+              ? '已在浏览器中打开 Google 登录页。'
+              : '没能自动打开浏览器，请复制下面的链接，到浏览器中打开。'}
+          </span>
           <Button small variant="ghost" icon={<Icon name="external" size={13} />} onClick={onReopen}>
             重新打开
           </Button>
@@ -48,6 +81,7 @@ function SignIn({
         <li>选择要添加的账号，并点击允许。</li>
         <li>页面会显示一段授权码，复制后粘贴到下面。</li>
       </ol>
+      {!phase.opened && <LinkField url={phase.url} />}
       <div className="code-entry">
         <input
           className="input input--mono"

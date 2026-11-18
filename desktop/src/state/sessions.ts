@@ -64,7 +64,9 @@ export const useSessions = create<SessionsState>()((set, get) => {
           bridge.resizeSession(session.id, cols, rows);
         },
         openLink: (url) => {
-          void bridge.openUrl(url);
+          bridge.openUrl(url).catch(() => {
+            useUi.getState().notify('没能打开链接', 'error');
+          });
         },
       });
       let id: string;

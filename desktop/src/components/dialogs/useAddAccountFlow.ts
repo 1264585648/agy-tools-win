@@ -6,11 +6,21 @@ import { errorMessage } from '../../state/ui';
 export type AddAccountPhase =
   | { kind: 'starting' }
   | { kind: 'waiting' }
-  | { kind: 'sign-in'; url: string; deadline: number; checking: boolean }
+  | { kind: 'sign-in'; url: string; deadline: number; checking: boolean; opened: boolean }
   | { kind: 'added'; email: string; isNew: boolean }
   | { kind: 'failed'; message: string };
 
 const INCOMPLETE = '添加没有完成，请重试';
+
+/** Whether the browser really opened the page; the dialog says so either way. */
+function openInBrowser(url: string): Promise<boolean> {
+  return getBridge()
+    .openUrl(url)
+    .then(
+      () => true,
+      () => false,
+    );
+}
 
 /** One attempt at adding an account: start it, follow its events, cancel it when abandoned. */
 export function useAddAccountFlow() {
@@ -40,15 +50,18 @@ export function useAddAccountFlow() {
         case 'waiting':
           setPhase((current) => (current.kind === 'starting' ? { kind: 'waiting' } : current));
           break;
-        case 'url':
-          void bridge.openUrl(event.url).catch(() => undefined);
-          setPhase({
-            kind: 'sign-in',
-            url: event.url,
-            deadline: Date.now() + event.expires_in * 1000,
-            checking: false,
+        case 'url': {
+          const { url } = event;
+          const deadline = Date.now() + event.expires_in * 1000;
+          void openInBrowser(url).then((opened) => {
+            setPhase((current) =>
+              current.kind === 'starting' || current.kind === 'waiting'
+                ? { kind: 'sign-in', url, deadline, checking: false, opened }
+                : current,
+            );
           });
           break;
+        }
         case 'added':
           running.current = false;
           setPhase({ kind: 'added', email: event.email, isNew: event.is_new });
@@ -92,7 +105,9 @@ export function useAddAccountFlow() {
   }, []);
 
   const reopen = useCallback((url: string) => {
-    void getBridge().openUrl(url).catch(() => undefined);
+    void openInBrowser(url).then((opened) => {
+      setPhase((current) => (current.kind === 'sign-in' ? { ...current, opened } : current));
+    });
   }, []);
 
   return { phase, submitCode, reopen, retry };

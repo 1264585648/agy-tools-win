@@ -76,6 +76,24 @@ describe('start', () => {
   });
 });
 
+describe('links in the terminal', () => {
+  it('open in the browser, and say so when that is not possible', async () => {
+    const bridge = installBridge();
+    const open = vi.spyOn(bridge, 'openUrl');
+    await useSessions.getState().start(AUTO_OPTIONS);
+
+    created[0]?.io.openLink('https://example.com/docs');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(open).toHaveBeenCalledWith('https://example.com/docs');
+    expect(toasts()).toEqual([]);
+
+    open.mockRejectedValueOnce(new Error('not allowed'));
+    created[0]?.io.openLink('https://example.com/other');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(toasts()).toEqual(['没能打开链接']);
+  });
+});
+
 describe('close', () => {
   it('ends a running session, discards its terminal and ignores whatever it says afterwards', async () => {
     const bridge = installBridge();
