@@ -29,13 +29,13 @@ export interface MockOptions {
 }
 
 export interface MockControls {
-  emitMenu(action: MenuAction): void;
-  requestClose(): void;
+  emitMenu: (action: MenuAction) => void;
+  requestClose: () => void;
   /** Everything typed into each session, in order. */
   typed: Map<string, string[]>;
   closed: string[];
   /** Cancels whatever the simulation still has scheduled. */
-  dispose(): void;
+  dispose: () => void;
 }
 
 interface LiveSession {

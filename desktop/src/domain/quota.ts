@@ -4,14 +4,15 @@
 import { resetPassed } from './format';
 import type { Account, Bucket, Family, Quota, QuotaKey } from './types';
 
+/** A family's quota windows, the 5-hour one first and the weekly one second (see WINDOW_LABELS). */
 const FAMILY_KEYS: Record<Family, readonly [QuotaKey, QuotaKey]> = {
-  gemini: ['gw', 'g5'],
-  claude: ['cw', 'c5'],
+  gemini: ['g5', 'gw'],
+  claude: ['c5', 'cw'],
 };
-const ALL_KEYS: readonly QuotaKey[] = ['gw', 'g5', 'cw', 'c5'];
+const ALL_KEYS: readonly QuotaKey[] = ['g5', 'gw', 'c5', 'cw'];
 
 export const FAMILY_LABEL: Record<Family, string> = { gemini: 'Gemini', claude: 'Claude · GPT' };
-export const WINDOW_LABEL = { five_hours: '5 小时', weekly: '每周' } as const;
+export const WINDOW_LABELS = ['5 小时', '每周'] as const;
 
 /** Same thresholds the terminal tools use to call an account healthy, running low, or low. */
 export const LOW_PCT = 20;

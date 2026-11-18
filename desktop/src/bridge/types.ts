@@ -35,36 +35,36 @@ export type MenuAction =
   | 'refresh-quota';
 
 export interface Bridge {
-  health(): Promise<Health>;
-  installHook(): Promise<void>;
-  accounts(): Promise<AccountsSnapshot>;
-  models(): Promise<Model[]>;
-  setRotation(email: string, enabled: boolean): Promise<void>;
-  removeAccount(email: string): Promise<void>;
-  defaultDirectory(): Promise<string>;
-  pickDirectory(start: string): Promise<string | null>;
-  openUrl(url: string): Promise<void>;
+  health: () => Promise<Health>;
+  installHook: () => Promise<void>;
+  accounts: () => Promise<AccountsSnapshot>;
+  models: () => Promise<Model[]>;
+  setRotation: (email: string, enabled: boolean) => Promise<void>;
+  removeAccount: (email: string) => Promise<void>;
+  defaultDirectory: () => Promise<string>;
+  pickDirectory: (start: string) => Promise<string | null>;
+  openUrl: (url: string) => Promise<void>;
 
   /** Progress arrives through `onRefresh`; the promise settles once the run has started. */
-  startRefresh(force: boolean): Promise<void>;
+  startRefresh: (force: boolean) => Promise<void>;
   /** Progress arrives through `onAddAccount`. */
-  startAddAccount(): Promise<void>;
-  submitAuthCode(code: string): Promise<void>;
-  cancelAddAccount(): Promise<void>;
+  startAddAccount: () => Promise<void>;
+  submitAuthCode: (code: string) => Promise<void>;
+  cancelAddAccount: () => Promise<void>;
 
   /** Resolves with the session id once the terminal is running; `onOutput` gets its bytes. */
-  createSession(request: SessionRequest, onOutput: (bytes: Uint8Array) => void): Promise<string>;
-  writeSession(id: string, data: string): void;
-  resizeSession(id: string, cols: number, rows: number): void;
-  closeSession(id: string): void;
-  runningSessions(): Promise<number>;
-  quit(): Promise<void>;
+  createSession: (request: SessionRequest, onOutput: (bytes: Uint8Array) => void) => Promise<string>;
+  writeSession: (id: string, data: string) => void;
+  resizeSession: (id: string, cols: number, rows: number) => void;
+  closeSession: (id: string) => void;
+  runningSessions: () => Promise<number>;
+  quit: () => Promise<void>;
 
-  onRefresh(handler: (event: RefreshEvent) => void): Unsubscribe;
-  onAddAccount(handler: (event: AddAccountEvent) => void): Unsubscribe;
-  onSessionStatus(handler: (id: string, status: SessionStatus) => void): Unsubscribe;
-  onSessionExit(handler: (id: string, code: number | null) => void): Unsubscribe;
-  onMenu(handler: (action: MenuAction) => void): Unsubscribe;
+  onRefresh: (handler: (event: RefreshEvent) => void) => Unsubscribe;
+  onAddAccount: (handler: (event: AddAccountEvent) => void) => Unsubscribe;
+  onSessionStatus: (handler: (id: string, status: SessionStatus) => void) => Unsubscribe;
+  onSessionExit: (handler: (id: string, code: number | null) => void) => Unsubscribe;
+  onMenu: (handler: (action: MenuAction) => void) => Unsubscribe;
   /** The window (or the app) was asked to close while sessions are still running. */
-  onCloseRequested(handler: () => void): Unsubscribe;
+  onCloseRequested: (handler: () => void) => Unsubscribe;
 }

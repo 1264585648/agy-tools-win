@@ -11,7 +11,7 @@ import { Icon } from './ui/Icon';
 interface BannerContent {
   tone: 'warn' | 'low' | 'info';
   text: string;
-  actions: { label: string; run(): void }[];
+  actions: { label: string; run: () => void }[];
 }
 
 function useContent(session: Session): BannerContent | null {

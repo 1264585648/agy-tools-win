@@ -3,6 +3,7 @@ import { resetLabel, localPart } from '../../domain/format';
 import {
   FAMILY_LABEL,
   HEALTH_TEXT,
+  WINDOW_LABELS,
   bucketPct,
   familyKeys,
   healthOf,
@@ -18,7 +19,6 @@ import { QuotaBar } from '../ui/QuotaBar';
 import { Switch } from '../ui/Switch';
 
 const FAMILIES: Family[] = ['gemini', 'claude'];
-const WINDOWS = ['5 小时', '每周'] as const;
 
 function QuotaRow({
   account,
@@ -36,8 +36,8 @@ function QuotaRow({
   const tone = toneOf(pct);
   return (
     <div className="quota-row">
-      <span className="quota-row__window">{WINDOWS[index]}</span>
-      <QuotaBar pct={pct} tone={tone} label={`${FAMILY_LABEL[family]} ${WINDOWS[index]}额度`} />
+      <span className="quota-row__window">{WINDOW_LABELS[index]}</span>
+      <QuotaBar pct={pct} tone={tone} label={`${FAMILY_LABEL[family]} ${WINDOW_LABELS[index]}额度`} />
       <span className={`quota-row__pct tone-${tone}`}>{pct === null ? '—' : `${String(pct)}%`}</span>
       <span className="quota-row__reset">{bucket ? resetLabel(bucket.reset, now) : ''}</span>
     </div>

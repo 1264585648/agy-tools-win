@@ -5,7 +5,7 @@ import { Icon } from './Icon';
 
 interface DialogProps {
   title: string;
-  onClose(): void;
+  onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
   width?: number;

@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   autoPick,
   bucketPct,
+  familyKeys,
   familyOf,
   healthOf,
   remaining,
   selectable,
   toneOf,
+  WINDOW_LABELS,
 } from './quota';
 import type { Account, Quota, QuotaKey } from './types';
 
@@ -38,6 +40,14 @@ describe('familyOf', () => {
     expect(familyOf('claude-opus-4-6-thinking')).toBe('claude');
     expect(familyOf('gpt-oss-120b-medium')).toBe('claude');
     expect(familyOf('')).toBeNull();
+  });
+});
+
+describe('familyKeys', () => {
+  it('lists the 5-hour window before the weekly one, as WINDOW_LABELS does', () => {
+    expect(WINDOW_LABELS).toEqual(['5 小时', '每周']);
+    expect(familyKeys('gemini')).toEqual(['g5', 'gw']);
+    expect(familyKeys('claude')).toEqual(['c5', 'cw']);
   });
 });
 

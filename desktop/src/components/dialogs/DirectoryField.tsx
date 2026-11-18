@@ -10,7 +10,7 @@ const RECENT_SHOWN = 4;
 
 interface DirectoryFieldProps {
   value: string;
-  onChange(value: string): void;
+  onChange: (value: string) => void;
   locked?: boolean;
 }
 

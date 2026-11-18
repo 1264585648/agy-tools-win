@@ -43,16 +43,16 @@ interface UiState {
   family: Family;
   hookProblem: boolean;
   home: string;
-  setBoot(boot: Boot): void;
-  open(dialog: Dialog): void;
+  setBoot: (boot: Boot) => void;
+  open: (dialog: Dialog) => void;
   /** Closes the top dialog. */
-  close(): void;
-  notify(message: string, tone?: ToastTone): void;
-  dismiss(id: number): void;
-  setStage(stage: Box): void;
-  setFamily(family: Family): void;
-  setHookProblem(problem: boolean): void;
-  setHome(home: string): void;
+  close: () => void;
+  notify: (message: string, tone?: ToastTone) => void;
+  dismiss: (id: number) => void;
+  setStage: (stage: Box) => void;
+  setFamily: (family: Family) => void;
+  setHookProblem: (problem: boolean) => void;
+  setHome: (home: string) => void;
 }
 
 export const useUi = create<UiState>()((set) => ({

@@ -10,7 +10,7 @@ import { QuotaBar } from '../ui/QuotaBar';
 interface AccountChoiceProps {
   accounts: Account[];
   value: string;
-  onChange(value: string): void;
+  onChange: (value: string) => void;
   family: Family | null;
   now: number;
 }
@@ -39,7 +39,7 @@ function Radio({
   value: string;
   checked: boolean;
   enabled: boolean;
-  onSelect(): void;
+  onSelect: () => void;
   children: ReactNode;
 }) {
   return (

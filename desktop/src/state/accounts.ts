@@ -22,13 +22,13 @@ interface AccountsState {
   refresh: RefreshProgress | null;
   /** Epoch milliseconds of the last finished refresh. */
   refreshedAt: number;
-  load(): Promise<void>;
-  loadModels(): Promise<void>;
-  reload(): Promise<void>;
-  refreshQuota(force?: boolean): Promise<void>;
-  handleRefresh(event: RefreshEvent): void;
-  setRotation(email: string, enabled: boolean): Promise<void>;
-  remove(email: string): Promise<void>;
+  load: () => Promise<void>;
+  loadModels: () => Promise<void>;
+  reload: () => Promise<void>;
+  refreshQuota: (force?: boolean) => Promise<void>;
+  handleRefresh: (event: RefreshEvent) => void;
+  setRotation: (email: string, enabled: boolean) => Promise<void>;
+  remove: (email: string) => Promise<void>;
 }
 
 export function accountOf(snapshot: AccountsSnapshot | null, email: string): Account | undefined {

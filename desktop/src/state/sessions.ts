@@ -17,13 +17,13 @@ export interface StartOptions {
 interface SessionsState {
   sessions: Session[];
   activeId: string | null;
-  start(options: StartOptions): Promise<string>;
-  activate(id: string): void;
-  cycle(step: 1 | -1): void;
+  start: (options: StartOptions) => Promise<string>;
+  activate: (id: string) => void;
+  cycle: (step: 1 | -1) => void;
   /** Ends the session if it is still running and removes it. */
-  close(id: string): void;
-  applyStatus(id: string, status: SessionStatus): void;
-  applyExit(id: string, code: number | null): void;
+  close: (id: string) => void;
+  applyStatus: (id: string, status: SessionStatus) => void;
+  applyExit: (id: string, code: number | null) => void;
 }
 
 export const isAlive = (session: Session): boolean => session.exitCode === undefined;

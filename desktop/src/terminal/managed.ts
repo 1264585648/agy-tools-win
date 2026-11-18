@@ -13,9 +13,9 @@ import {
 } from './theme';
 
 export interface TerminalIo {
-  send(data: string): void;
-  resize(cols: number, rows: number): void;
-  openLink(url: string): void;
+  send: (data: string) => void;
+  resize: (cols: number, rows: number) => void;
+  openLink: (url: string) => void;
 }
 
 export class ManagedTerminal {

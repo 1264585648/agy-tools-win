@@ -24,8 +24,8 @@ function SignIn({
   onReopen,
 }: {
   phase: Extract<AddAccountPhase, { kind: 'sign-in' }>;
-  onSubmit(code: string): void;
-  onReopen(): void;
+  onSubmit: (code: string) => void;
+  onReopen: () => void;
 }) {
   const [code, setCode] = useState('');
   const left = Math.max(0, Math.ceil((phase.deadline - useNow(1000)) / 1000));
