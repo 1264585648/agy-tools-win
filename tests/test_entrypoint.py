@@ -1,4 +1,4 @@
-"""The `bin/agy-core` script, started as a process the way the desktop app starts it."""
+"""The `bin/agy-core` script as the desktop app runs it, and how the app bundles it."""
 
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ class EntryPointTest(TempDirTestCase):
 
     def test_bytecode_is_cached_in_the_user_cache_not_the_install_location(self) -> None:
         run_script(sys.executable, "--help", home=self.tmp)
-        cache = self.tmp / "Library/Caches/agy-tools/pycache"
+        cache = self.tmp / ".cache/agy-tools/pycache"
         self.assertTrue(any(cache.rglob("*.pyc")), cache)
 
     @unittest.skipUnless(
@@ -62,6 +62,23 @@ class EntryPointTest(TempDirTestCase):
         self.assertEqual(done.returncode, 1)
         self.assertIn("Python 3.10", json.loads(done.stdout)["error"])
         self.assertEqual(done.stderr, "")
+
+
+class BundleLayoutTest(unittest.TestCase):
+    """The desktop app ships `agylib/*.py` and `bin/agy-core` inside its bundle."""
+
+    def test_the_package_has_no_subpackages_the_bundle_would_leave_out(self) -> None:
+        nested = [
+            path.name
+            for path in SCRIPT.parent.parent.joinpath("agylib").iterdir()
+            if path.is_dir() and path.name != "__pycache__"
+        ]
+        self.assertEqual(nested, [])
+
+    def test_the_bundle_configuration_ships_the_package_sources(self) -> None:
+        config = SCRIPT.parent.parent / "desktop/src-tauri/tauri.conf.json"
+        resources = json.loads(config.read_text(encoding="utf-8"))["bundle"]["resources"]
+        self.assertEqual(resources.get("../../agylib/*.py"), "core/agylib/")
 
 
 if __name__ == "__main__":

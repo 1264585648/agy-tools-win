@@ -127,6 +127,19 @@ mod tests {
     }
 
     #[test]
+    fn the_bundle_configuration_puts_the_core_where_it_is_looked_for() {
+        let config: Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("valid config");
+        let target = config["bundle"]["resources"]["../../bin/agy-core"]
+            .as_str()
+            .expect("the core is listed as a bundle resource");
+        assert_eq!(
+            Path::new(BUNDLED_CORE).strip_prefix("Resources").ok(),
+            Some(Path::new(target))
+        );
+    }
+
+    #[test]
     fn a_development_build_finds_the_core_in_the_sources() {
         assert!(locate().is_ok());
     }
