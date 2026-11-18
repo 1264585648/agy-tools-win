@@ -170,6 +170,7 @@ class Supervisor:
             original = self._store.slot_raw()
             try:
                 self._store.activate(anchor.email)
+                anchor.discard_stale_log()
                 self._spawn([*args, "--log-file", str(anchor.log_file)])
                 wait_authenticated(
                     self._current().child,

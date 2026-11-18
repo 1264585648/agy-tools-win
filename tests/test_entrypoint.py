@@ -1,0 +1,68 @@
+"""The `bin/agy-core` script, started as a process the way the desktop app starts it."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+from tests.tmpdir import TempDirTestCase
+
+SCRIPT = Path(__file__).parent.parent / "bin" / "agy-core"
+SYSTEM_PYTHON = "/usr/bin/python3"
+SUPPORTED = (3, 10)
+
+
+def run_script(
+    python: str, *args: str, home: Path | None = None
+) -> subprocess.CompletedProcess[str]:
+    env = {key: value for key, value in os.environ.items() if key != "PYTHONDONTWRITEBYTECODE"}
+    if home is not None:
+        env["HOME"] = str(home)
+    return subprocess.run(
+        [python, str(SCRIPT), *args], capture_output=True, text=True, check=False, env=env
+    )
+
+
+def python_version(python: str) -> tuple[int, int] | None:
+    try:
+        done = subprocess.run(
+            [python, "-c", "import sys; print(*sys.version_info[:2])"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    major, minor = done.stdout.split()
+    return int(major), int(minor)
+
+
+class EntryPointTest(TempDirTestCase):
+    def test_the_script_starts_and_explains_itself(self) -> None:
+        done = run_script(sys.executable, "--help", home=self.tmp)
+        self.assertEqual(done.returncode, 0)
+        for command in ("accounts", "refresh", "add-account", "launch", "rotation"):
+            self.assertIn(command, done.stdout)
+
+    def test_bytecode_is_cached_in_the_user_cache_not_the_install_location(self) -> None:
+        run_script(sys.executable, "--help", home=self.tmp)
+        cache = self.tmp / "Library/Caches/agy-tools/pycache"
+        self.assertTrue(any(cache.rglob("*.pyc")), cache)
+
+    @unittest.skipUnless(
+        (python_version(SYSTEM_PYTHON) or SUPPORTED) < SUPPORTED,
+        "no interpreter older than 3.10 on this machine",
+    )
+    def test_an_interpreter_that_is_too_old_gets_a_message_the_app_can_show(self) -> None:
+        done = run_script(SYSTEM_PYTHON, "--help", home=self.tmp)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("Python 3.10", json.loads(done.stdout)["error"])
+        self.assertEqual(done.stderr, "")
+
+
+if __name__ == "__main__":
+    unittest.main()

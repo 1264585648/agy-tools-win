@@ -11,16 +11,28 @@ const MISSING: &str = "找不到 Agy 核心组件，请重新安装应用";
 const UNREADABLE: &str = "Agy 核心组件没有返回有效结果，请重新打开应用后再试";
 const FAILED: &str = "Agy 核心组件运行失败，请重新打开应用后再试";
 
-/// The installed link first, then the copy next to the sources this app was built from.
-fn candidates(home: &str) -> [PathBuf; 2] {
-    [
-        Path::new(home).join(".local/bin/agy-core"),
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/agy-core"),
-    ]
+/// Where the build puts the core inside the app bundle, relative to `Contents/`.
+const BUNDLED_CORE: &str = "Resources/core/bin/agy-core";
+
+fn bundled_core(executable: &Path) -> Option<PathBuf> {
+    Some(executable.parent()?.parent()?.join(BUNDLED_CORE))
+}
+
+/// The core inside the app bundle; development builds also fall back to the sources.
+fn candidates() -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = std::env::current_exe()
+        .ok()
+        .and_then(|executable| bundled_core(&executable))
+        .into_iter()
+        .collect();
+    if cfg!(debug_assertions) {
+        found.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/agy-core"));
+    }
+    found
 }
 
 pub fn locate() -> Result<PathBuf, String> {
-    candidates(&shell_env::home())
+    candidates()
         .into_iter()
         .find(|path| path.is_file())
         .ok_or_else(|| MISSING.to_string())
@@ -104,9 +116,18 @@ mod tests {
     }
 
     #[test]
-    fn finds_the_core_next_to_the_sources() {
-        let [_, bundled] = candidates("/nonexistent-home");
-        assert!(bundled.is_file(), "{bundled:?}");
+    fn the_bundled_core_sits_in_the_app_resources() {
+        let executable = Path::new("/Applications/Agy 管家.app/Contents/MacOS/agy-manager");
+        assert_eq!(
+            bundled_core(executable).as_deref(),
+            Some(Path::new(
+                "/Applications/Agy 管家.app/Contents/Resources/core/bin/agy-core"
+            ))
+        );
+    }
+
+    #[test]
+    fn a_development_build_finds_the_core_in_the_sources() {
         assert!(locate().is_ok());
     }
 }

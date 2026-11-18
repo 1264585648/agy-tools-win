@@ -36,6 +36,10 @@ class Anchor:
     email: str
     log_file: Path
 
+    def discard_stale_log(self) -> None:
+        """Forget a log from an earlier run: its sign-in line would answer for this start."""
+        self.log_file.unlink(missing_ok=True)
+
 
 def choose_account(
     spec: str,

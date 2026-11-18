@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import subprocess
-import sys
 import time
 import unittest
 from unittest import mock
@@ -11,7 +9,7 @@ from unittest import mock
 from agylib import models
 from agylib.accounts import AccountStore
 from agylib.models import CACHE_TTL_SECONDS, Model
-from tests.support import FIXTURES, FakeKeychain
+from tests.support import FakeKeychain
 from tests.tmpdir import TempDirTestCase
 
 OUTPUT = "gemini-3.8-flash-high\tGemini 3.8 Flash (High)\nclaude-sonnet-4-6\tClaude Sonnet 4.6\n"
@@ -66,17 +64,6 @@ class ListModelsTest(TempDirTestCase):
     def test_a_damaged_cache_file_is_ignored(self) -> None:
         self.cache.write_text("{not json", encoding="utf-8")
         self.assertEqual(self.list_with(LISTED)[0], LISTED)
-
-
-class EntryPointTest(unittest.TestCase):
-    def test_the_script_starts_and_explains_itself(self) -> None:
-        script = FIXTURES.parent.parent / "bin" / "agy-core"
-        done = subprocess.run(
-            [sys.executable, str(script), "--help"], capture_output=True, text=True, check=False
-        )
-        self.assertEqual(done.returncode, 0)
-        for command in ("accounts", "refresh", "add-account", "launch", "rotation"):
-            self.assertIn(command, done.stdout)
 
 
 if __name__ == "__main__":

@@ -51,6 +51,16 @@ class AnchoredStartTest(unittest.TestCase):
         self.assertEqual(s.slot_raw(), before)
         self.assertFalse(process_exists(int(str(s.launches()[0]["pid"]))))
 
+    def test_a_log_left_by_an_earlier_run_does_not_confirm_the_login(self) -> None:
+        settings = dataclasses.replace(TEST_SETTINGS, auth_timeout_seconds=0.5)
+        s = Scenario(self, [{"skip_sign_in_log": True}], anchor=B, settings=settings)
+        s.log_file.write_text(f"OAuth: authenticated successfully as {B}\n", encoding="utf-8")
+        before = s.slot_raw()
+        code, err = s.run()
+        self.assertEqual(code, 1)
+        self.assertIn("超时", err)
+        self.assertEqual(s.slot_raw(), before)
+
     def test_agy_quitting_before_it_signs_in_is_reported(self) -> None:
         s = Scenario(self, [{"exit_after": 0.1, "skip_sign_in_log": True}], anchor=B)
         code, err = s.run()
