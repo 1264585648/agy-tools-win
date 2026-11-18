@@ -30,8 +30,31 @@ describe('AddAccountDialog', () => {
     await codeField();
 
     expect(open).toHaveBeenCalledWith('https://accounts.google.com/o/oauth2/auth?mock=1');
-    expect(screen.getByText('请在 75 秒内完成')).toBeInTheDocument();
+    expect(screen.getByText('请在 60 秒内完成')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '确认' })).toBeDisabled();
+  });
+
+  it('has the cursor in the code field, so the pasted code lands there', async () => {
+    await openDialog();
+
+    const field = await codeField();
+
+    await waitFor(() => {
+      expect(field).toHaveFocus();
+    });
+  });
+
+  it('shows at once that the code is being checked', async () => {
+    const { user } = await openDialog();
+    await user.type(await codeField(), '4/0AbCdEf');
+
+    await user.click(screen.getByRole('button', { name: '确认' }));
+
+    expect(screen.getByRole('button', { name: '验证中…' })).toBeDisabled();
+    expect(screen.getByLabelText('授权码')).toBeDisabled();
+    expect(screen.getByText('正在验证授权码，通常几秒钟就好。')).toBeInTheDocument();
+    expect(screen.queryByText(/秒内完成/)).not.toBeInTheDocument();
+    expect(await screen.findByText('已添加 new.user@gmail.com')).toBeInTheDocument();
   });
 
   it('adds the account once the code is accepted, and shows it in the list', async () => {

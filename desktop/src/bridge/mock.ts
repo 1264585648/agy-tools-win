@@ -201,7 +201,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
       if (addingAccount) return Promise.reject(new Error('已有一个添加账号的流程正在进行'));
       addingAccount = true;
       later(400, () => {
-        adding.emit({ event: 'url', url: 'https://accounts.google.com/o/oauth2/auth?mock=1', expires_in: 75 });
+        adding.emit({ event: 'url', url: 'https://accounts.google.com/o/oauth2/auth?mock=1', expires_in: 60 });
       });
       return answer(undefined);
     },

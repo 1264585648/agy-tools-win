@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNow } from '../../state/useNow';
 import { useUi } from '../../state/ui';
 import { Button } from '../ui/Button';
@@ -47,6 +47,11 @@ function LinkField({ url }: { url: string }) {
   );
 }
 
+function footnote(checking: boolean, secondsLeft: number): string {
+  if (checking) return '正在验证授权码，通常几秒钟就好。';
+  return secondsLeft > 0 ? `请在 ${String(secondsLeft)} 秒内完成` : '时间到了，请重新开始';
+}
+
 function SignIn({
   phase,
   onSubmit,
@@ -57,8 +62,14 @@ function SignIn({
   onReopen: () => void;
 }) {
   const [code, setCode] = useState('');
+  const field = useRef<HTMLInputElement>(null);
   const left = Math.max(0, Math.ceil((phase.deadline - useNow(1000)) / 1000));
   const filled = code.trim() !== '';
+
+  // The code is shown in the browser; whoever comes back can paste without clicking first.
+  useEffect(() => {
+    field.current?.focus();
+  }, []);
   return (
     <form
       className="steps"
@@ -84,8 +95,8 @@ function SignIn({
       {!phase.opened && <LinkField url={phase.url} />}
       <div className="code-entry">
         <input
+          ref={field}
           className="input input--mono"
-          data-autofocus
           value={code}
           disabled={phase.checking}
           spellCheck={false}
@@ -97,10 +108,10 @@ function SignIn({
           }}
         />
         <Button variant="primary" type="submit" disabled={!filled} busy={phase.checking}>
-          确认
+          {phase.checking ? '验证中…' : '确认'}
         </Button>
       </div>
-      <p className="faint">{left > 0 ? `请在 ${String(left)} 秒内完成` : '时间到了，请重新开始'}</p>
+      <p className="faint">{footnote(phase.checking, left)}</p>
     </form>
   );
 }

@@ -33,8 +33,9 @@ from agylib.paths import ACCOUNTS_FILE, AGY_BIN, QUOTA_GEMINI_DIR, SLOT_OWNER_FI
 from agylib.probe import OAUTH_MARKER_ENV, install_open_stub, prepare_quota_dir
 from agylib.termination import exit_on_termination
 
-# agy gives up on its own after 60 s; the margin covers its start-up.
+# agy gives up on its own after 60 s ("timeout 60s" under the link); the margin covers its start-up.
 ATTEMPT_SECONDS = 75.0
+SIGN_IN_SECONDS = 60
 
 _POLL_SECONDS = 0.3
 _STOP_GRACE_SECONDS = 3.0
@@ -232,7 +233,7 @@ class AccountAdder:
     def _announce_url(self, printed: str, deadline: float) -> None:
         if not self._url_sent and (found := _URL.search(printed)):
             self._url_sent = True
-            expires_in = max(0, round(deadline - time.monotonic()))
+            expires_in = min(SIGN_IN_SECONDS, max(0, round(deadline - time.monotonic())))
             self._emit({"event": "url", "url": found.group(0), "expires_in": expires_in})
 
     @staticmethod

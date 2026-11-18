@@ -21,6 +21,7 @@ from agylib.accounts import (
     parse_login,
 )
 from agylib.add_account import (
+    ATTEMPT_SECONDS,
     AccountAdder,
     AddAccountCancelledError,
     AddAccountError,
@@ -117,6 +118,16 @@ class AddAccountTest(TempDirTestCase):
         assert backup is not None
         self.assertEqual(parse_login(backup).email, NEW)
         self.assert_slot_untouched()
+
+    def test_the_time_offered_is_what_agy_itself_waits_for_the_sign_in(self) -> None:
+        # agy prints "timeout 60s" under the link; the attempt's longer budget also covers start-up.
+        def on_event(event: Event) -> None:
+            if event["event"] == "url":
+                self.send(cmd="code", value="GOOD-CODE")
+
+        step = {"login_email": NEW, "login_code": "GOOD-CODE"}
+        self.run_adder(step, on_event, attempt_seconds=ATTEMPT_SECONDS)
+        self.assertEqual(self.events[0]["expires_in"], 60)
 
     def test_a_login_completed_in_the_browser_needs_no_code(self) -> None:
         added = self.run_adder({"login_email": NEW, "login_auto_after": 0.5})
