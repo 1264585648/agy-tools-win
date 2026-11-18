@@ -23,7 +23,7 @@ from agylib.usage_cache import (
 )
 from tests.support import ACCOUNTS, FIXTURES, FakeKeychain, make_token
 
-REAL_USAGE = (FIXTURES / "usage_real.txt").read_text(encoding="utf-8")
+REAL_USAGE = (FIXTURES / "usage_real.json").read_text(encoding="utf-8")
 GOOD = UsageResult(0, REAL_USAGE, "")
 LOGIN_PROMPT = UsageResult(-1, "", "login failed", "oauth_prompt")
 TIMED_OUT = UsageResult(-1, "", "timed out", "timeout")
@@ -35,7 +35,7 @@ class QuotaFromResultTest(unittest.TestCase):
     def test_how_agy_ended_decides_the_status(self) -> None:
         cases: list[tuple[UsageResult, str]] = [
             (GOOD, "ok"),
-            (UsageResult(0, "no table here", ""), "parse_err"),
+            (UsageResult(0, "no report here", ""), "parse_err"),
             (LOGIN_PROMPT, "auth_failed"),
             (TIMED_OUT, "timeout"),
             (UsageResult(1, "", "Account is NOT ELIGIBLE"), "ineligible"),
@@ -45,6 +45,11 @@ class QuotaFromResultTest(unittest.TestCase):
         ]
         for result, status in cases:
             self.assertEqual(refresh.quota_from_result(result).status, status, result)
+
+    def test_the_models_sharing_each_limit_are_kept_with_the_quota(self) -> None:
+        quota = refresh.quota_from_result(GOOD)
+        self.assertEqual(quota.members["gemini"], ("Gemini 3.8 Flash",))
+        self.assertIn("Claude Opus 4.6", quota.members["claude"])
 
     def test_error_text_is_kept_on_one_line(self) -> None:
         quota = refresh.quota_from_result(UsageResult(1, "", " first\n\tsecond  third \n"))

@@ -16,7 +16,7 @@ from typing import NamedTuple
 from agylib.accounts import AccountError, AccountStore, email_of
 from agylib.paths import QUOTA_CACHE
 from agylib.probe import AbortCheck, UsageResult, query_usage
-from agylib.quota import AccountQuota, buckets_from_rows, parse_usage
+from agylib.quota import AccountQuota, parse_usage
 from agylib.termination import exit_on_termination
 from agylib.usage_cache import UsageCache, needs_probe
 
@@ -41,8 +41,12 @@ def quota_from_result(result: UsageResult) -> AccountQuota:
     if result.outcome == "timeout":
         return AccountQuota("timeout")
     if result.code == 0:
-        rows = parse_usage(result.stdout)
-        return AccountQuota("ok", buckets_from_rows(rows)) if rows else AccountQuota("parse_err")
+        usage = parse_usage(result.stdout)
+        return (
+            AccountQuota("ok", usage.buckets(), usage.members)
+            if usage
+            else AccountQuota("parse_err")
+        )
     lowered = result.stderr.lower()
     if "not eligible" in lowered or "not available in your location" in lowered:
         return AccountQuota("ineligible")

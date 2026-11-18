@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import json
 import unittest
+from collections.abc import Sequence
 from typing import get_args
 
 from agylib import quota
-from agylib.quota import AccountQuota, Bucket, Status
+from agylib.quota import AccountQuota, Bucket, Status, Usage, UsageRow
 from tests.support import FIXTURES
 
-REAL_USAGE = (FIXTURES / "usage_real.txt").read_text(encoding="utf-8")
+REAL_USAGE = (FIXTURES / "usage_real.json").read_text(encoding="utf-8")
+CLAUDE_MODELS = ("Claude Sonnet 4.6", "Claude Opus 4.6", "GPT-OSS 120B")
 ALL_STATUSES: tuple[Status, ...] = (
     "ok",
     "no_keychain",
@@ -18,45 +21,111 @@ ALL_STATUSES: tuple[Status, ...] = (
     "error",
 )
 
+# (window, remaining fraction, reset time)
+BucketSpec = tuple[str, float, str]
+
+
+def usage_json(*groups: tuple[str, str, Sequence[BucketSpec]]) -> str:
+    """The shape `agy -p /usage --output-format json` prints, reduced to what is read."""
+    listed = [
+        {
+            "name": name,
+            "description": description,
+            "buckets": [
+                {"window": window, "remaining_fraction": fraction, "reset_time": reset}
+                for window, fraction, reset in buckets
+            ],
+        }
+        for name, description, buckets in groups
+    ]
+    return json.dumps(
+        {"status": "SUCCESS", "command": {"name": "usage", "data": {"groups": listed}}}
+    )
+
+
+def parsed(text: str) -> Usage:
+    usage = quota.parse_usage(text)
+    assert usage is not None
+    return usage
+
 
 class ParseTest(unittest.TestCase):
     def test_real_capture(self) -> None:
-        rows = quota.parse_usage(REAL_USAGE)
-        self.assertEqual(len(rows), 4)
-        self.assertEqual(rows[0][:3], ("Gemini Models", "Weekly Limit Remaining", "11%"))
-        buckets = quota.buckets_from_rows(rows)
+        usage = parsed(REAL_USAGE)
+        self.assertEqual(len(usage.rows), 4)
+        self.assertEqual(
+            usage.rows[0], UsageRow("Gemini Models", "weekly", 80, "2026-11-25T07:03:14Z")
+        )
+        buckets = usage.buckets()
         self.assertEqual(
             {key: bucket.pct for key, bucket in buckets.items()},
-            {"gw": 11, "g5": 63, "cw": 100, "c5": 100},
+            {"gw": 80, "g5": 30, "cw": 100, "c5": 100},
         )
-        self.assertEqual(buckets["g5"].reset, "2026-11-16T06:59:37Z")
+        self.assertEqual(buckets["g5"].reset, "2026-11-18T12:03:14Z")
 
-    def test_space_separated_table_is_accepted(self) -> None:
-        text = "Gemini Models   Weekly Limit Remaining   40%   2026-11-20T00:00:00Z\n"
-        self.assertEqual(len(quota.parse_usage(text)), 1)
+    def test_each_group_names_the_models_that_share_its_limits(self) -> None:
+        self.assertEqual(
+            parsed(REAL_USAGE).members,
+            {"gemini": ("Gemini 3.8 Flash",), "claude": CLAUDE_MODELS},
+        )
 
-    def test_noise_is_ignored(self) -> None:
-        self.assertEqual(quota.parse_usage("\nsome banner\nA\tB\tnot-pct\tD\n"), [])
+    def test_percentages_round_to_the_nearest_whole_number(self) -> None:
+        text = usage_json(
+            ("Gemini Models", "", [("weekly", 0.7994889, "t"), ("5h", 0.125, "t")]),
+            ("Claude and GPT models", "", [("weekly", 0.004, "t"), ("5h", 1, "t")]),
+        )
+        pct = {key: bucket.pct for key, bucket in parsed(text).buckets().items()}
+        self.assertEqual(pct, {"gw": 80, "g5": 13, "cw": 0, "c5": 100})
 
-    def test_missing_rows_stay_unknown(self) -> None:
-        rows = quota.parse_usage("Gemini Models\tWeekly Limit Remaining\t40%\tt\n")
-        buckets = quota.buckets_from_rows(rows)
+    def test_anything_but_a_usage_report_is_not_one(self) -> None:
+        error = '{"status": "ERROR", "response": "", "error": "/usage failed: no network"}'
+        for text in ("", "not json", "[]", "{}", '{"command": {"data": {"groups": []}}}', error):
+            self.assertIsNone(quota.parse_usage(text), text)
+
+    def test_missing_buckets_stay_unknown(self) -> None:
+        usage = parsed(usage_json(("Gemini Models", "", [("weekly", 0.4, "t")])))
+        buckets = usage.buckets()
         self.assertEqual(buckets["gw"], Bucket(40, "t"))
         self.assertEqual(buckets["c5"], Bucket())
 
-    def test_unparseable_percentage_counts_as_zero(self) -> None:
-        rows = [("Gemini Models", "Weekly", "x%", "t")]
-        self.assertEqual(quota.buckets_from_rows(rows)["gw"].pct, 0)
+    def test_windows_it_does_not_know_are_left_out(self) -> None:
+        usage = parsed(usage_json(("Gemini Models", "", [("monthly", 0.4, "t"), ("5h", 0.9, "u")])))
+        self.assertEqual([row.window for row in usage.rows], ["5h"])
+
+    def test_models_are_listed_only_when_agy_says_so(self) -> None:
+        usage = parsed(usage_json(("Gemini Models", "Something else entirely", [("5h", 0.9, "t")])))
+        self.assertEqual(usage.members, {})
 
 
 class QuotaJsonTest(unittest.TestCase):
     def test_round_trip_keeps_the_cache_schema(self) -> None:
-        ok = AccountQuota("ok", quota.buckets_from_rows(quota.parse_usage(REAL_USAGE)))
-        self.assertEqual(list(ok.to_json()), ["gw", "g5", "cw", "c5", "status"])
+        usage = parsed(REAL_USAGE)
+        ok = AccountQuota("ok", usage.buckets(), usage.members)
+        self.assertEqual(list(ok.to_json()), ["gw", "g5", "cw", "c5", "models", "status"])
         self.assertEqual(AccountQuota.from_json(ok.to_json()), ok)
         failed = AccountQuota("error", message="boom")
         self.assertEqual(failed.to_json(), {"status": "error", "msg": "boom"})
         self.assertEqual(AccountQuota.from_json(failed.to_json()), failed)
+
+    def test_the_models_survive_the_cache(self) -> None:
+        stored = AccountQuota("ok", members={"claude": CLAUDE_MODELS}).to_json()
+        self.assertEqual(stored["models"], {"claude": list(CLAUDE_MODELS)})
+        restored = AccountQuota.from_json(json.loads(json.dumps(stored)))
+        assert restored is not None
+        self.assertEqual(restored.members, {"claude": CLAUDE_MODELS})
+
+    def test_malformed_model_lists_are_dropped(self) -> None:
+        malformed: tuple[object, ...] = (
+            "x",
+            {"gemini": "x"},
+            {"gemini": [1]},
+            {"other": ["a"]},
+            [],
+        )
+        for models in malformed:
+            restored = AccountQuota.from_json({"status": "ok", "models": models})
+            assert restored is not None
+            self.assertEqual(restored.members, {}, models)
 
     def test_every_status_survives_a_round_trip(self) -> None:
         self.assertEqual(set(ALL_STATUSES), set(get_args(Status)))

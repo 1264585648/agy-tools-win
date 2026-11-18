@@ -43,6 +43,11 @@ class QueryUsageTest(unittest.TestCase):
         pids = [record["pid"], record["helper_pid"]]
         return [pid for pid in pids if isinstance(pid, int)]
 
+    @staticmethod
+    def _rows(result: UsageResult) -> int:
+        usage = parse_usage(result.stdout)
+        return len(usage.rows) if usage else 0
+
     def _run(self, mode: str, timeout_sec: int = 25, helper: bool = False) -> UsageResult:
         env = {"FAKE_USAGE_MODE": mode, "FAKE_USAGE_HELPER": "1" if helper else ""}
         with mock.patch.dict(os.environ, env):
@@ -52,22 +57,31 @@ class QueryUsageTest(unittest.TestCase):
                 self.addCleanup(kill_quietly, pid)
         return result
 
-    def test_successful_probe_returns_the_table(self) -> None:
-        result = self._run("table")
+    def test_successful_probe_returns_the_report(self) -> None:
+        result = self._run("report")
         self.assertEqual((result.code, result.outcome), (0, "exited"))
-        self.assertEqual(len(parse_usage(result.stdout)), 4)
+        self.assertEqual(self._rows(result), 4)
 
     def test_agy_is_started_with_the_usage_command_and_a_dumb_terminal(self) -> None:
-        self._run("table", timeout_sec=17)
+        self._run("report", timeout_sec=17)
         record = self._record()
         self.assertEqual(
             record["argv"],
-            ["--gemini_dir", str(self.root / "gemini"), "-p", "/usage", "--print-timeout", "17s"],
+            [
+                "--gemini_dir",
+                str(self.root / "gemini"),
+                "-p",
+                "/usage",
+                "--output-format",
+                "json",
+                "--print-timeout",
+                "17s",
+            ],
         )
         self.assertEqual(record["term"], "dumb")
 
     def test_open_stub_comes_first_on_path_and_the_rest_of_path_survives(self) -> None:
-        self._run("table")
+        self._run("report")
         record = self._record()
         stub_dir = str(self.root / "bin")
         self.assertEqual(record["open"], stub_dir + "/open")
@@ -86,7 +100,7 @@ class QueryUsageTest(unittest.TestCase):
     def test_other_open_calls_do_not_fail_the_probe(self) -> None:
         result = self._run("other_open")
         self.assertEqual((result.code, result.outcome), (0, "exited"))
-        self.assertEqual(len(parse_usage(result.stdout)), 4)
+        self.assertEqual(self._rows(result), 4)
 
     def test_hanging_agy_times_out_and_its_whole_process_group_is_killed(self) -> None:
         started = time.monotonic()
@@ -104,17 +118,17 @@ class QueryUsageTest(unittest.TestCase):
 
     def test_missing_agy_binary_is_reported_not_raised(self) -> None:
         with mock.patch.object(probe, "AGY_BIN", self.root / "missing"):
-            result = self._run("table")
+            result = self._run("report")
         self.assertEqual((result.code, result.stdout, result.outcome), (-1, "", "exited"))
         self.assertNotEqual(result.stderr, "")
 
     def test_stub_is_executable_and_repaired_when_damaged(self) -> None:
         stub = self.root / "bin" / "open"
-        self._run("table")
+        self._run("report")
         self.assertTrue(os.access(stub, os.X_OK))
         for damage in (lambda: stub.write_text("#!/bin/sh\nexit 1\n"), lambda: stub.chmod(0o644)):
             damage()
-            self._run("table")
+            self._run("report")
             self.assertEqual(stub.read_text(encoding="utf-8"), probe._OPEN_STUB)
             self.assertTrue(os.access(stub, os.X_OK))
         self.assertEqual([p.name for p in stub.parent.iterdir()], ["open"])

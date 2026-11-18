@@ -19,8 +19,9 @@ from agylib.usage_cache import (
 )
 from tests.support import FIXTURES
 
-USAGE = (FIXTURES / "usage_real.txt").read_text(encoding="utf-8")
-OK = AccountQuota("ok", quota.buckets_from_rows(quota.parse_usage(USAGE)))
+USAGE = quota.parse_usage((FIXTURES / "usage_real.json").read_text(encoding="utf-8"))
+assert USAGE is not None
+OK = AccountQuota("ok", USAGE.buckets(), USAGE.members)
 TIMEOUT = AccountQuota("timeout")
 NOW = 10_000.0
 

@@ -1,22 +1,33 @@
-"""Quota model and the parser for the table `agy /usage` prints."""
+"""Quota model and the parser for the report `agy -p /usage --output-format json` prints."""
 
 from __future__ import annotations
 
-import re
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Literal, cast, get_args
+from typing import Literal, NamedTuple, cast, get_args
 
 # Gemini/Claude(+GPT) x Weekly/Five-hour, the four buckets `/usage` reports.
 BUCKET_KEYS = ("gw", "g5", "cw", "c5")
+FAMILIES = ("gemini", "claude")
+
+# agy's names for the two limit windows, and the letter each takes in a bucket key.
+_WINDOW_LETTER = {"weekly": "w", "5h": "5"}
+# How a group's description introduces the models that share its limits.
+_MEMBERS_PREFIX = "Models within this group: "
 
 Status = Literal["ok", "no_keychain", "ineligible", "parse_err", "auth_failed", "timeout", "error"]
-UsageRow = tuple[str, str, str, str]
+Members = Mapping[str, tuple[str, ...]]
 
 _STATUSES: frozenset[str] = frozenset(get_args(Status))
 # Outcomes that say nothing about the account itself: the network, agy or its login
 # misbehaved. The previous answer stays the best one known, and trying again is worthwhile.
 FAILED_STATUSES: frozenset[str] = frozenset({"parse_err", "auth_failed", "timeout", "error"})
+
+
+def family_of_group(name: str) -> str:
+    """Which of the two limit families agy's group belongs to."""
+    return "gemini" if "gemini" in name.lower() else "claude"
 
 
 @dataclass(frozen=True)
@@ -29,6 +40,8 @@ class Bucket:
 class AccountQuota:
     status: Status
     buckets: Mapping[str, Bucket] = field(default_factory=dict)
+    # Models sharing each family's limits, by family; what the last good answer listed.
+    members: Members = field(default_factory=dict)
     message: str = ""
 
     @property
@@ -39,6 +52,8 @@ class AccountQuota:
         data: dict[str, object] = {
             key: {"pct": bucket.pct, "reset": bucket.reset} for key, bucket in self.buckets.items()
         }
+        if self.members:
+            data["models"] = {family: list(names) for family, names in self.members.items()}
         data["status"] = self.status
         if self.message:
             data["msg"] = self.message
@@ -59,30 +74,96 @@ class AccountQuota:
                 buckets[key] = Bucket(raw["pct"], reset if isinstance(reset, str) else "")
         message = obj.get("msg")
         return AccountQuota(
-            cast(Status, status), buckets, message if isinstance(message, str) else ""
+            cast(Status, status),
+            buckets,
+            _members_from_json(obj.get("models")),
+            message if isinstance(message, str) else "",
         )
 
 
-def parse_usage(raw_text: str) -> list[UsageRow]:
-    """Rows of (model, window, "NN%", reset time) from the `/usage` table."""
+def _members_from_json(raw: object) -> Members:
+    members: dict[str, tuple[str, ...]] = {}
+    if isinstance(raw, dict):
+        for family in FAMILIES:
+            names = raw.get(family)
+            if isinstance(names, list) and names and all(isinstance(name, str) for name in names):
+                members[family] = tuple(names)
+    return members
+
+
+class UsageRow(NamedTuple):
+    """One limit of one group: `window` is agy's own name for it ("weekly" or "5h")."""
+
+    group: str
+    window: str
+    pct: int
+    reset: str
+
+
+@dataclass(frozen=True)
+class Usage:
+    """What `/usage` reported: every limit, and which models share each family's limits."""
+
+    rows: tuple[UsageRow, ...]
+    members: Members
+
+    def buckets(self) -> dict[str, Bucket]:
+        buckets = {key: Bucket() for key in BUCKET_KEYS}
+        for row in self.rows:
+            letter = "g" if family_of_group(row.group) == "gemini" else "c"
+            buckets[letter + _WINDOW_LETTER[row.window]] = Bucket(row.pct, row.reset)
+        return buckets
+
+
+def _percent(fraction: float) -> int:
+    return int(fraction * 100 + 0.5)
+
+
+def _models_of(description: object) -> tuple[str, ...]:
+    if not isinstance(description, str) or not description.startswith(_MEMBERS_PREFIX):
+        return ()
+    names = description.removeprefix(_MEMBERS_PREFIX).split(",")
+    return tuple(name.strip() for name in names if name.strip())
+
+
+def _rows_of(group: str, buckets: object) -> list[UsageRow]:
     rows: list[UsageRow] = []
-    for line in raw_text.splitlines():
-        parts = line.split("\t") if "\t" in line else re.split(r"\s{2,}", line.strip())
-        cols = [part.strip() for part in parts if part.strip()]
-        if len(cols) == 4 and cols[2].endswith("%"):
-            rows.append((cols[0], cols[1], cols[2], cols[3]))
+    for bucket in buckets if isinstance(buckets, list) else []:
+        if not isinstance(bucket, dict):
+            continue
+        window, fraction, reset = (
+            bucket.get(key) for key in ("window", "remaining_fraction", "reset_time")
+        )
+        if (
+            window in _WINDOW_LETTER
+            and isinstance(fraction, int | float)
+            and not isinstance(fraction, bool)
+        ):
+            rows.append(
+                UsageRow(
+                    group, str(window), _percent(fraction), reset if isinstance(reset, str) else ""
+                )
+            )
     return rows
 
 
-def buckets_from_rows(rows: list[UsageRow]) -> dict[str, Bucket]:
-    buckets = {key: Bucket() for key in BUCKET_KEYS}
-    for model, window, pct_text, reset in rows:
-        try:
-            pct = int(pct_text.rstrip("%"))
-        except ValueError:
-            pct = 0
-        gemini = "gemini" in model.lower()
-        weekly = "weekly" in window.lower()
-        key = ("gw" if weekly else "g5") if gemini else ("cw" if weekly else "c5")
-        buckets[key] = Bucket(pct, reset)
-    return buckets
+def parse_usage(raw_text: str) -> Usage | None:
+    """The report in agy's JSON output; None when the text is anything else."""
+    try:
+        report: object = json.loads(raw_text)
+    except ValueError:
+        return None
+    command = report.get("command") if isinstance(report, dict) else None
+    data = command.get("data") if isinstance(command, dict) else None
+    groups = data.get("groups") if isinstance(data, dict) else None
+    rows: list[UsageRow] = []
+    members: dict[str, tuple[str, ...]] = {}
+    for group in groups if isinstance(groups, list) else []:
+        name = group.get("name") if isinstance(group, dict) else None
+        if not isinstance(group, dict) or not isinstance(name, str):
+            continue
+        rows += _rows_of(name, group.get("buckets"))
+        if models := _models_of(group.get("description")):
+            family = family_of_group(name)
+            members[family] = (*members.get(family, ()), *models)
+    return Usage(tuple(rows), members) if rows else None

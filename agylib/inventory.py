@@ -47,6 +47,18 @@ def _quota(cache: UsageCache, email: str, now: float) -> JsonObject:
     return data
 
 
+def _shared_models(cache: UsageCache, emails: list[str], now: float) -> dict[str, list[str]]:
+    """The models that share each family's limits, as the accounts' last answers list them."""
+    shared: dict[str, list[str]] = {}
+    for email in emails:
+        if cache.get(email) is None:
+            continue
+        for family, names in cache.views([email], now)[email].quota.members.items():
+            known = shared.setdefault(family, [])
+            known += [name for name in names if name not in known]
+    return shared
+
+
 def _account(
     store: AccountStore, cache: UsageCache, pool: RotationPool, email: str, now: float
 ) -> JsonObject:
@@ -67,16 +79,17 @@ def snapshot(
     manual_only_file: Path = MANUAL_ONLY_FILE,
     cache_path: Path = QUOTA_CACHE,
 ) -> JsonObject:
-    """Every listed account in list order, plus the account the slot holds right now."""
+    """Every listed account in list order, the account the slot holds right now and `groups`:
+    the models that share each family's limits."""
     pool = load_rotation_pool(accounts_file, manual_only_file)
     cache = UsageCache.load(cache_path)
     try:
         slot_email = store.current_email()
     except AccountError:
         slot_email = None
+    emails = load_accounts(accounts_file)
     return {
         "slot_email": slot_email,
-        "accounts": [
-            _account(store, cache, pool, email, now) for email in load_accounts(accounts_file)
-        ],
+        "accounts": [_account(store, cache, pool, email, now) for email in emails],
+        "groups": _shared_models(cache, emails, now),
     }

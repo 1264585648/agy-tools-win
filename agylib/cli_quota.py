@@ -77,7 +77,10 @@ def main(argv: Sequence[str]) -> int:
 
     if single_current or len(accounts) <= 1:
         result = query_usage()
-        render_single_view(result.stdout or result.stderr, is_tty, current_user)
+        # A failed run prints its error as JSON too; its message is on stderr.
+        render_single_view(
+            result.stdout if result.code == 0 else result.stderr, is_tty, current_user
+        )
         return 0
 
     requested_at = time.time()

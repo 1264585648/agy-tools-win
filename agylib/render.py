@@ -16,6 +16,7 @@ LOW_PCT = 20
 _CST = timezone(timedelta(hours=8))
 _ANSI = re.compile(r"\033\[[0-9;]*m")
 _NOTE_DETAIL_WIDTH = 60
+_WINDOW_NAMES = {"weekly": "每周 (Weekly)", "5h": "5小时 (5-Hour)"}
 
 # Failed statuses: short reason for the notes, and the message that replaces the bars.
 _FAILURES: dict[str, tuple[str, str]] = {
@@ -186,8 +187,8 @@ def _row(cells: list[str], widths: list[int]) -> str:
 
 
 def render_single_view(raw_text: str, is_tty: bool, user: str) -> None:
-    rows = parse_usage(raw_text)
-    if not rows:
+    usage = parse_usage(raw_text)
+    if usage is None:
         print_line(raw_text)
         return
 
@@ -205,22 +206,12 @@ def render_single_view(raw_text: str, is_tty: bool, user: str) -> None:
     print_line(_row(headers, widths))
     print_line(mid)
 
-    for model, period, pct_str, reset_raw in rows:
-        try:
-            pct = int(pct_str.rstrip("%"))
-        except ValueError:
-            pct = 0
-        if "Weekly" in period:
-            period_name = "每周 (Weekly)"
-        elif "Five Hour" in period:
-            period_name = "5小时 (5-Hour)"
-        else:
-            period_name = period
+    for row in usage.rows:
         cells = [
-            model,
-            period_name,
-            render_bar(pct, is_tty, 8),
-            format_reset_time(reset_raw, is_tty),
+            row.group,
+            _WINDOW_NAMES[row.window],
+            render_bar(row.pct, is_tty, 8),
+            format_reset_time(row.reset, is_tty),
         ]
         print_line(_row(cells, widths))
 

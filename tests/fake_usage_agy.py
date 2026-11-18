@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """A stand-in for `agy -p /usage`, steered by FAKE_USAGE_MODE.
 
-  table       print a usage table and exit
-  other_open  call `open` on an unrelated URL, keep working for a moment, print the table
+  report      print the usage report (as `--output-format json` does) and exit
+  other_open  call `open` on an unrelated URL, keep working for a moment, print the report
   oauth       call `open` on a Google login URL (agy's browser fallback), then wait forever
   hang        wait forever
   error       fail with a message on stderr
@@ -22,7 +22,7 @@ import sys
 import time
 from pathlib import Path
 
-USAGE_TABLE = Path(__file__).parent / "fixtures" / "usage_real.txt"
+USAGE_REPORT = Path(__file__).parent / "fixtures" / "usage_real.json"
 LOGIN_URL = "https://accounts.google.com/o/oauth2/auth?client_id=fake"
 
 
@@ -39,12 +39,12 @@ def main() -> None:
     }
     Path(os.environ["FAKE_USAGE_RECORD"]).write_text(json.dumps(record), encoding="utf-8")
 
-    if mode in ("table", "other_open"):
+    if mode in ("report", "other_open"):
         if mode == "other_open":
             subprocess.run(["open", "https://example.com/docs"], check=False)
             # Still running when the probe next looks for the login marker.
             time.sleep(1)
-        sys.stdout.write(USAGE_TABLE.read_text(encoding="utf-8"))
+        sys.stdout.write(USAGE_REPORT.read_text(encoding="utf-8"))
     elif mode == "error":
         sys.stderr.write("boom\n")
         sys.exit(3)

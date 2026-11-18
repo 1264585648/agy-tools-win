@@ -15,7 +15,7 @@ from agylib.probe import UsageResult
 from agylib.quota import AccountQuota, Bucket
 from agylib.refresh import Progress
 from agylib.usage_cache import RETRY_AFTER_SECONDS, UsageCache, advance
-from tests.support import FakeKeychain
+from tests.support import FIXTURES, FakeKeychain
 
 ACCOUNTS = ["a@x.com", "b@x.com", "c@x.com"]
 GOOD = AccountQuota("ok", {"gw": Bucket(60), "g5": Bucket(70), "cw": Bucket(80), "c5": Bucket(90)})
@@ -138,6 +138,22 @@ class MainTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("登录刷新失败", out)
         self.load.assert_not_called()
+
+    def test_single_account_view_shows_the_limits_agy_reports(self) -> None:
+        report = (FIXTURES / "usage_real.json").read_text(encoding="utf-8")
+        with mock.patch.object(cli_quota, "query_usage", return_value=UsageResult(0, report, "")):
+            code, out, _ = self._run("-c")
+        self.assertEqual(code, 0)
+        self.assertIn("Gemini Models", out)
+        self.assertIn("每周 (Weekly)", out)
+
+    def test_single_account_view_shows_why_a_failed_query_failed_not_agys_json(self) -> None:
+        stdout = '{"status":"ERROR","error":"/usage failed: boom"}'
+        failed = UsageResult(1, stdout, "error: /usage failed: boom\n")
+        with mock.patch.object(cli_quota, "query_usage", return_value=failed):
+            _, out, _ = self._run("-c")
+        self.assertIn("/usage failed: boom", out)
+        self.assertNotIn('"status"', out)
 
 
 if __name__ == "__main__":

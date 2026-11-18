@@ -105,6 +105,8 @@ def query_usage(
         str(QUOTA_GEMINI_DIR),
         "-p",
         "/usage",
+        "--output-format",
+        "json",
         "--print-timeout",
         f"{timeout_sec}s",
     ]

@@ -106,7 +106,7 @@ class GoldenTest(unittest.TestCase):
             self._assert_golden(_render_matrix(_stale_matrix(), is_tty), name)
 
     def test_single_view_matches_original(self) -> None:
-        text = (FIXTURES / "usage.txt").read_text(encoding="utf-8")
+        text = (FIXTURES / "usage.json").read_text(encoding="utf-8")
         for is_tty, name in ((True, "single_color.bin"), (False, "single_plain.bin")):
             actual = _capture(render.render_single_view, text, is_tty, CURRENT)
             self.assertEqual(actual, (GOLDEN / name).read_bytes(), name)

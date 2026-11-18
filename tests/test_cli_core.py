@@ -23,7 +23,9 @@ from tests.support import ACCOUNTS, FAKE_AGY, FileKeychain, write_plan
 from tests.tmpdir import TempDirTestCase
 
 A, B, C = ACCOUNTS
-GOOD = UsageResult(0, "Gemini Models\tWeekly Limit Remaining\t90%\t2026-11-20T00:00:00Z\n", "")
+GOOD = UsageResult(
+    0, (Path(__file__).parent / "fixtures" / "usage_real.json").read_text(encoding="utf-8"), ""
+)
 
 
 class CoreCommandTest(TempDirTestCase):
@@ -109,6 +111,19 @@ class AccountsCommandTest(CoreCommandTest):
         self.assertEqual(fresh["buckets"], {"gw": {"pct": 90, "reset": "2026-11-20T00:00:00Z"}})
         self.assertEqual((stale["state"], stale["failure"]), ("ok", "timeout"))
         self.assertEqual(stale["stale_for"], 105.0)
+
+    def test_groups_name_the_models_sharing_each_limit_from_the_last_good_answers(self) -> None:
+        self.assertEqual(self.result("accounts")["groups"], {})
+        cache = UsageCache(path=self.env.cache_path)
+        cache.record(A, AccountQuota("ok", members={"gemini": ("Gemini 3.8 Flash",)}), 1.0)
+        both = {"gemini": ("Gemini 3.8 Flash", "Gemini Next"), "claude": ("Claude Opus 4.6",)}
+        cache.record(B, AccountQuota("ok", members=both), 1.0)
+        cache.record(C, AccountQuota("timeout"), 1.0)
+        cache.save()
+        self.assertEqual(
+            self.result("accounts")["groups"],
+            {"gemini": ["Gemini 3.8 Flash", "Gemini Next"], "claude": ["Claude Opus 4.6"]},
+        )
 
     def test_no_slot_login_is_reported_as_none(self) -> None:
         self.keychain.delete("gemini", "antigravity")
