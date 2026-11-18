@@ -1,0 +1,121 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { accountOf, useAccounts } from '../../state/accounts';
+import { useUi } from '../../state/ui';
+import { DialogHost } from '../DialogHost';
+import { installBridge, resetApp } from '../../test/harness';
+import { AddAccountDialog } from './AddAccountDialog';
+
+async function openDialog() {
+  const bridge = installBridge();
+  await useAccounts.getState().load();
+  useUi.getState().open({ kind: 'add-account' });
+  render(<AddAccountDialog inert={false} />);
+  return { bridge, user: userEvent.setup() };
+}
+
+const codeField = () => screen.findByLabelText('授权码');
+
+beforeEach(() => {
+  resetApp();
+});
+
+describe('AddAccountDialog', () => {
+  it('opens the sign-in page and waits for the code the page shows', async () => {
+    const { bridge } = await openDialog();
+    const open = vi.spyOn(bridge, 'openUrl');
+    expect(screen.getByText('正在准备…')).toBeInTheDocument();
+
+    await codeField();
+
+    expect(open).toHaveBeenCalledWith('https://accounts.google.com/o/oauth2/auth?mock=1');
+    expect(screen.getByText('请在 75 秒内完成')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '确认' })).toBeDisabled();
+  });
+
+  it('adds the account once the code is accepted, and shows it in the list', async () => {
+    const { user } = await openDialog();
+
+    await user.type(await codeField(), '4/0AbCdEf');
+    await user.click(screen.getByRole('button', { name: '确认' }));
+
+    expect(await screen.findByText('已添加 new.user@gmail.com')).toBeInTheDocument();
+    expect(screen.getByText('它已加入自动轮换，可以在「账号管理」里调整。')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(accountOf(useAccounts.getState().snapshot, 'new.user@gmail.com')).toBeDefined();
+    });
+
+    await user.click(screen.getByRole('button', { name: '完成' }));
+    expect(useUi.getState().dialogs).toEqual([]);
+  });
+
+  it('says what went wrong and tries again from the start on request', async () => {
+    const { user } = await openDialog();
+
+    await user.type(await codeField(), 'bad');
+    await user.click(screen.getByRole('button', { name: '确认' }));
+
+    expect(await screen.findByText('没有添加成功')).toBeInTheDocument();
+    expect(screen.getByText('授权没有完成，请重新添加')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '重试' }));
+    expect(screen.getByText('正在准备…')).toBeInTheDocument();
+
+    await user.type(await codeField(), 'good');
+    await user.click(screen.getByRole('button', { name: '确认' }));
+    expect(await screen.findByText('已添加 new.user@gmail.com')).toBeInTheDocument();
+  });
+
+  it('reopens the sign-in page on request', async () => {
+    const { bridge, user } = await openDialog();
+    const open = vi.spyOn(bridge, 'openUrl');
+    await codeField();
+    open.mockClear();
+
+    await user.click(screen.getByRole('button', { name: '重新打开' }));
+
+    expect(open).toHaveBeenCalledWith('https://accounts.google.com/o/oauth2/auth?mock=1');
+  });
+
+  describe('inside the dialog stack', () => {
+    function openStacked() {
+      const bridge = installBridge();
+      useUi.getState().open({ kind: 'add-account' });
+      render(<DialogHost />);
+      return { bridge, user: userEvent.setup(), cancel: vi.spyOn(bridge, 'cancelAddAccount') };
+    }
+
+    it('gives up the attempt when the user cancels', async () => {
+      const { user, cancel } = openStacked();
+      await codeField();
+
+      await user.click(screen.getByRole('button', { name: '取消' }));
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(cancel).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not cancel anything once the account is added', async () => {
+      const { user, cancel } = openStacked();
+      await user.type(await codeField(), 'good');
+      await user.click(screen.getByRole('button', { name: '确认' }));
+      await screen.findByText('已添加 new.user@gmail.com');
+
+      await user.click(screen.getByRole('button', { name: '完成' }));
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(cancel).not.toHaveBeenCalled();
+    });
+  });
+
+  it('reports a failure to start right away', async () => {
+    const bridge = installBridge();
+    vi.spyOn(bridge, 'startAddAccount').mockRejectedValueOnce(new Error('找不到核心程序'));
+
+    render(<AddAccountDialog inert={false} />);
+
+    expect(await screen.findByText('找不到核心程序')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '重试' })).toBeInTheDocument();
+  });
+});

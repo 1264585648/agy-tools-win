@@ -66,6 +66,8 @@ class Listeners<A extends unknown[]> {
 
 const encoder = new TextEncoder();
 const NEW_ACCOUNT = 'new.user@gmail.com';
+/** Session ids stay unique across bridges, as the real backend's do. */
+let sessionCounter = 0;
 
 export function createMockBridge(options: MockOptions = {}): MockBridge {
   const delay = options.delay ?? 0;
@@ -93,7 +95,6 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
       timers.clear();
     },
   };
-  let counter = 0;
   let refreshing = false;
   let addingAccount = false;
 
@@ -127,7 +128,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
     model: request.model,
     account: email,
     state: 'running',
-    conversation_id: `conv-${String(counter)}`,
+    conversation_id: `conv-${String(sessionCounter)}`,
     message: '',
     updated_at: Date.now() / 1000,
   });
@@ -237,8 +238,8 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
 
     createSession: async (request, onOutput) => {
       if (request.cwd === '/missing') return Promise.reject(new Error('找不到工作目录'));
-      counter += 1;
-      const id = `mock-${String(counter)}`;
+      sessionCounter += 1;
+      const id = `mock-${String(sessionCounter)}`;
       const email =
         request.account === AUTO
           ? (autoPick(snapshot.accounts, familyOf(request.model), Date.now())?.email ?? '')

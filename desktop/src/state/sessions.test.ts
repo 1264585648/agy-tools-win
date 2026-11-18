@@ -1,0 +1,207 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { created } from '../test/fakeTerminal';
+import { installBridge, resetApp } from '../test/harness';
+import { useSessions } from './sessions';
+import type { StartOptions } from './sessions';
+import { useUi } from './ui';
+import { connect } from './wiring';
+
+vi.mock('../terminal/managed', () => import('../test/fakeTerminal'));
+
+const AUTO_OPTIONS: StartOptions = { account: 'auto', model: '', cwd: '/Users/me/projects/demo' };
+const PINNED_OPTIONS: StartOptions = { ...AUTO_OPTIONS, account: 'bob.work@gmail.com' };
+
+const sessions = () => useSessions.getState().sessions;
+const toasts = () => useUi.getState().toasts.map((toast) => toast.message);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  resetApp();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('start', () => {
+  it('adds the session, makes it the visible one and feeds its output to the terminal', async () => {
+    const bridge = installBridge();
+    const stop = connect(bridge);
+
+    const id = await useSessions.getState().start(AUTO_OPTIONS);
+
+    expect(sessions()).toMatchObject([{ id, title: 'demo', account: 'auto', status: null }]);
+    expect(useSessions.getState().activeId).toBe(id);
+
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(created).toHaveLength(1);
+    expect(created[0]?.text).toContain('Antigravity');
+    expect(sessions()[0]?.status).toMatchObject({ state: 'running', mode: 'auto' });
+    stop();
+  });
+
+  it('applies status that arrives before the session is known', async () => {
+    const bridge = installBridge({ delay: 50 });
+    const stop = connect(bridge);
+
+    const starting = useSessions.getState().start(AUTO_OPTIONS);
+    await vi.advanceTimersByTimeAsync(60);
+    await starting;
+
+    expect(sessions()[0]?.status?.state).toBe('starting');
+    stop();
+  });
+
+  it('leaves nothing behind when the backend refuses', async () => {
+    installBridge();
+
+    await expect(useSessions.getState().start({ ...AUTO_OPTIONS, cwd: '/missing' })).rejects.toThrow(
+      '找不到工作目录',
+    );
+
+    expect(sessions()).toEqual([]);
+    expect(created[0]?.disposed).toBe(true);
+  });
+
+  it('sends what is typed to the session and its size changes along', async () => {
+    const bridge = installBridge();
+    const resize = vi.spyOn(bridge, 'resizeSession');
+    const id = await useSessions.getState().start(AUTO_OPTIONS);
+
+    created[0]?.io.send('hello');
+    created[0]?.io.resize(100, 30);
+
+    expect(bridge.controls.typed.get(id)).toEqual(['hello']);
+    expect(resize).toHaveBeenCalledWith(id, 100, 30);
+  });
+});
+
+describe('close', () => {
+  it('ends a running session, discards its terminal and ignores whatever it says afterwards', async () => {
+    const bridge = installBridge();
+    const stop = connect(bridge);
+    const id = await useSessions.getState().start(AUTO_OPTIONS);
+
+    useSessions.getState().close(id);
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(bridge.controls.closed).toEqual([id]);
+    expect(created[0]?.disposed).toBe(true);
+    expect(sessions()).toEqual([]);
+    expect(useSessions.getState().activeId).toBeNull();
+    stop();
+  });
+
+  it('does not ask a finished session to end again', async () => {
+    const bridge = installBridge();
+    const stop = connect(bridge);
+    const id = await useSessions.getState().start(AUTO_OPTIONS);
+    bridge.writeSession(id, '/exit\r');
+    await vi.advanceTimersByTimeAsync(10);
+    expect(sessions()[0]?.exitCode).toBe(0);
+
+    useSessions.getState().close(id);
+
+    expect(bridge.controls.closed).toEqual([]);
+    expect(sessions()).toEqual([]);
+    stop();
+  });
+
+  it('moves to the neighbouring session when the visible one goes', async () => {
+    installBridge();
+    const first = await useSessions.getState().start(AUTO_OPTIONS);
+    const second = await useSessions.getState().start(AUTO_OPTIONS);
+    const third = await useSessions.getState().start(AUTO_OPTIONS);
+    useSessions.getState().activate(second);
+
+    useSessions.getState().close(second);
+    expect(useSessions.getState().activeId).toBe(third);
+
+    useSessions.getState().close(third);
+    expect(useSessions.getState().activeId).toBe(first);
+  });
+
+  it('keeps the visible session when another one goes', async () => {
+    installBridge();
+    const first = await useSessions.getState().start(AUTO_OPTIONS);
+    const second = await useSessions.getState().start(AUTO_OPTIONS);
+
+    useSessions.getState().close(first);
+
+    expect(useSessions.getState().activeId).toBe(second);
+  });
+});
+
+describe('activate and cycle', () => {
+  it('only activates sessions that exist', async () => {
+    installBridge();
+    const id = await useSessions.getState().start(AUTO_OPTIONS);
+
+    useSessions.getState().activate('nope');
+
+    expect(useSessions.getState().activeId).toBe(id);
+  });
+
+  it('wraps around in both directions', async () => {
+    installBridge();
+    const first = await useSessions.getState().start(AUTO_OPTIONS);
+    const second = await useSessions.getState().start(AUTO_OPTIONS);
+
+    useSessions.getState().cycle(1);
+    expect(useSessions.getState().activeId).toBe(first);
+    useSessions.getState().cycle(-1);
+    expect(useSessions.getState().activeId).toBe(second);
+  });
+
+  it('stays put with a single session', async () => {
+    installBridge();
+    const id = await useSessions.getState().start(AUTO_OPTIONS);
+
+    useSessions.getState().cycle(1);
+
+    expect(useSessions.getState().activeId).toBe(id);
+  });
+});
+
+describe('account changes of an auto-rotating session', () => {
+  const statusOn = (account: string) => ({
+    mode: 'auto' as const,
+    model: '',
+    account,
+    state: 'running' as const,
+    conversation_id: 'c1',
+    message: '',
+    updated_at: 0,
+  });
+
+  it('tells the user when the session moves to another account', async () => {
+    installBridge();
+    const id = await useSessions.getState().start(AUTO_OPTIONS);
+
+    useSessions.getState().applyStatus(id, statusOn('alice@gmail.com'));
+    expect(toasts()).toEqual([]);
+
+    useSessions.getState().applyStatus(id, statusOn('bob.work@gmail.com'));
+    expect(toasts()).toEqual(['「demo」已自动换到 bob.work']);
+  });
+
+  it('stays quiet when the account is unchanged', async () => {
+    installBridge();
+    const id = await useSessions.getState().start(AUTO_OPTIONS);
+
+    useSessions.getState().applyStatus(id, statusOn('alice@gmail.com'));
+    useSessions.getState().applyStatus(id, statusOn('alice@gmail.com'));
+
+    expect(toasts()).toEqual([]);
+  });
+
+  it('stays quiet for a pinned session', async () => {
+    installBridge();
+    const id = await useSessions.getState().start(PINNED_OPTIONS);
+
+    useSessions.getState().applyStatus(id, { ...statusOn('bob.work@gmail.com'), mode: 'pinned' });
+    useSessions.getState().applyStatus(id, { ...statusOn('alice@gmail.com'), mode: 'pinned' });
+
+    expect(toasts()).toEqual([]);
+  });
+});

@@ -1,0 +1,146 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installBridge, resetApp } from '../test/harness';
+import { accountOf, useAccounts } from './accounts';
+import { useUi } from './ui';
+
+const snapshot = () => useAccounts.getState().snapshot;
+const toasts = () => useUi.getState().toasts.map((toast) => toast.message);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  resetApp();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('load', () => {
+  it('reads the accounts and gives each its own colour, remembered for next time', async () => {
+    installBridge();
+
+    await useAccounts.getState().load();
+
+    const emails = snapshot()?.accounts.map((account) => account.email) ?? [];
+    expect(emails).toEqual(['alice@gmail.com', 'bob.work@gmail.com', 'carol@gmail.com', 'dave@gmail.com']);
+    const { colors } = useAccounts.getState();
+    expect(new Set(emails.map((email) => colors[email])).size).toBe(emails.length);
+    expect(JSON.parse(localStorage.getItem('agy.colors') ?? '{}')).toEqual(colors);
+  });
+
+  it('keeps the colour an account already has when others come and go', async () => {
+    const bridge = installBridge();
+    await useAccounts.getState().load();
+    const before = useAccounts.getState().colors['carol@gmail.com'];
+
+    await bridge.removeAccount('alice@gmail.com');
+    await useAccounts.getState().reload();
+
+    expect(useAccounts.getState().colors['carol@gmail.com']).toBe(before);
+  });
+});
+
+describe('setRotation', () => {
+  it('shows the change at once and keeps it', async () => {
+    const bridge = installBridge();
+    await useAccounts.getState().load();
+
+    const saving = useAccounts.getState().setRotation('alice@gmail.com', false);
+    expect(accountOf(snapshot(), 'alice@gmail.com')?.in_rotation).toBe(false);
+    await saving;
+
+    expect(accountOf(await bridge.accounts(), 'alice@gmail.com')?.in_rotation).toBe(false);
+  });
+
+  it('goes back to what the backend says, and says so, when saving fails', async () => {
+    const bridge = installBridge();
+    await useAccounts.getState().load();
+    vi.spyOn(bridge, 'setRotation').mockRejectedValueOnce(new Error('没能保存'));
+
+    await useAccounts.getState().setRotation('alice@gmail.com', false);
+
+    expect(accountOf(snapshot(), 'alice@gmail.com')?.in_rotation).toBe(true);
+    expect(toasts()).toEqual(['没能保存']);
+  });
+});
+
+describe('remove', () => {
+  it('drops the account from the list', async () => {
+    installBridge();
+    await useAccounts.getState().load();
+
+    await useAccounts.getState().remove('dave@gmail.com');
+
+    expect(accountOf(snapshot(), 'dave@gmail.com')).toBeUndefined();
+  });
+
+  it('reports a failure and keeps the list', async () => {
+    const bridge = installBridge();
+    await useAccounts.getState().load();
+    vi.spyOn(bridge, 'removeAccount').mockRejectedValueOnce(new Error('移除失败'));
+
+    await useAccounts.getState().remove('dave@gmail.com');
+
+    expect(accountOf(snapshot(), 'dave@gmail.com')).toBeDefined();
+    expect(toasts()).toEqual(['移除失败']);
+  });
+});
+
+describe('refreshQuota', () => {
+  it('runs one refresh at a time', async () => {
+    const bridge = installBridge();
+    const start = vi.spyOn(bridge, 'startRefresh');
+
+    await useAccounts.getState().refreshQuota(false);
+    await useAccounts.getState().refreshQuota(true);
+
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('follows the refresh from progress to the end', async () => {
+    installBridge();
+    await useAccounts.getState().load();
+
+    useAccounts.getState().handleRefresh({ event: 'progress', position: 2, total: 4, email: 'bob.work@gmail.com' });
+    expect(useAccounts.getState().refresh).toEqual({ position: 2, total: 4 });
+
+    useAccounts.getState().handleRefresh({ event: 'exit', code: 0 });
+    expect(useAccounts.getState().refresh).toBeNull();
+    expect(useAccounts.getState().refreshedAt).toBeGreaterThan(0);
+  });
+
+  it('tries again later when a starting session had priority', async () => {
+    const bridge = installBridge();
+    const start = vi.spyOn(bridge, 'startRefresh');
+    await useAccounts.getState().refreshQuota(false);
+    useAccounts.getState().handleRefresh({ event: 'yielded' });
+    useAccounts.getState().handleRefresh({ event: 'exit', code: 0 });
+    expect(start).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    expect(start).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets go and says why when the refresh cannot start', async () => {
+    const bridge = installBridge();
+    vi.spyOn(bridge, 'startRefresh').mockRejectedValueOnce(new Error('找不到核心程序'));
+
+    await useAccounts.getState().refreshQuota(false);
+
+    expect(useAccounts.getState().refresh).toBeNull();
+    expect(toasts()).toEqual(['找不到核心程序']);
+  });
+});
+
+describe('loadModels', () => {
+  it('keeps an empty list when the models cannot be read', async () => {
+    const bridge = installBridge();
+    vi.spyOn(bridge, 'models').mockRejectedValueOnce(new Error('读取失败'));
+
+    await useAccounts.getState().loadModels();
+
+    expect(useAccounts.getState().models).toEqual([]);
+    expect(toasts()).toEqual([]);
+  });
+});

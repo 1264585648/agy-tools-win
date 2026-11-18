@@ -1,0 +1,121 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { sampleSnapshot } from '../../bridge/mock-data';
+import { accountOf, useAccounts } from '../../state/accounts';
+import { useUi } from '../../state/ui';
+import { installBridge, resetApp } from '../../test/harness';
+import { AccountsDialog } from './AccountsDialog';
+
+async function openDialog(snapshot = sampleSnapshot()) {
+  const bridge = installBridge({ snapshot });
+  await useAccounts.getState().load();
+  render(<AccountsDialog inert={false} />);
+  return { bridge, user: userEvent.setup() };
+}
+
+const card = (email: string): HTMLElement => {
+  const item = screen.getByText(email).closest('li');
+  if (!item) throw new Error(`no card for ${email}`);
+  return item;
+};
+
+beforeEach(() => {
+  resetApp();
+});
+
+describe('AccountsDialog', () => {
+  it('shows every account with its login type', async () => {
+    await openDialog();
+
+    expect(within(card('alice@gmail.com')).getByText('个人账号')).toBeInTheDocument();
+    expect(screen.getAllByText('个人账号')).toHaveLength(4);
+  });
+
+  it('shows what is left of each quota window under the right name', async () => {
+    await openDialog();
+
+    const alice = within(card('alice@gmail.com'));
+    const left = (name: string) => alice.getByRole('progressbar', { name }).getAttribute('aria-valuenow');
+    expect(left('Gemini 5 小时额度')).toBe('78');
+    expect(left('Gemini 每周额度')).toBe('92');
+    expect(left('Claude · GPT 5 小时额度')).toBe('100');
+    expect(left('Claude · GPT 每周额度')).toBe('100');
+    const bob = within(card('bob.work@gmail.com'));
+    expect(bob.getByRole('progressbar', { name: 'Gemini 5 小时额度' })).toHaveAttribute('aria-valuenow', '12');
+    expect(bob.getByRole('progressbar', { name: 'Claude · GPT 每周额度' })).toHaveAttribute('aria-valuenow', '66');
+  });
+
+  it('says what is wrong with an account that cannot be used, and offers to sign in again', async () => {
+    const { user } = await openDialog();
+
+    const dave = within(card('dave@gmail.com'));
+    expect(dave.getByText('需要重新登录', { selector: 'p, p *' })).toBeInTheDocument();
+    await user.click(dave.getByRole('button', { name: '重新登录' }));
+
+    expect(useUi.getState().dialogs).toEqual([{ kind: 'add-account' }]);
+  });
+
+  it('turns an account’s part in automatic rotation on and off', async () => {
+    const { bridge, user } = await openDialog();
+    const carol = within(card('carol@gmail.com'));
+    expect(carol.getByRole('switch')).not.toBeChecked();
+
+    await user.click(carol.getByRole('switch'));
+
+    expect(carol.getByRole('switch')).toBeChecked();
+    expect(accountOf(await bridge.accounts(), 'carol@gmail.com')?.in_rotation).toBe(true);
+  });
+
+  it('asks before removing an account, and lets the user change their mind', async () => {
+    const { bridge, user } = await openDialog();
+    const alice = within(card('alice@gmail.com'));
+
+    await user.click(alice.getByRole('button', { name: '移除' }));
+    expect(alice.getByText('从管家中移除这个账号？')).toBeInTheDocument();
+    await user.click(alice.getByRole('button', { name: '取消' }));
+    expect(alice.queryByText('从管家中移除这个账号？')).not.toBeInTheDocument();
+    expect(accountOf(await bridge.accounts(), 'alice@gmail.com')).toBeDefined();
+
+    await user.click(alice.getByRole('button', { name: '移除' }));
+    await user.click(alice.getByRole('button', { name: '移除' }));
+
+    await waitFor(() => {
+      expect(screen.queryByText('alice@gmail.com')).not.toBeInTheDocument();
+    });
+    expect(accountOf(await bridge.accounts(), 'alice@gmail.com')).toBeUndefined();
+  });
+
+  it('refreshes the quota on request', async () => {
+    const { bridge, user } = await openDialog();
+    const refresh = vi.spyOn(bridge, 'startRefresh');
+
+    await user.click(screen.getByRole('button', { name: '立即刷新' }));
+
+    expect(refresh).toHaveBeenCalledWith(true);
+  });
+
+  it('opens the add-account flow on top of itself', async () => {
+    useUi.getState().open({ kind: 'accounts' });
+    const { user } = await openDialog();
+
+    await user.click(screen.getByRole('button', { name: '添加账号' }));
+
+    expect(useUi.getState().dialogs.map((dialog) => dialog.kind)).toEqual(['accounts', 'add-account']);
+  });
+
+  it('explains how to start when there are no accounts', async () => {
+    await openDialog({ ...sampleSnapshot(), accounts: [] });
+
+    expect(screen.getByText(/还没有账号/)).toBeInTheDocument();
+  });
+
+  it('closes with the done button', async () => {
+    useUi.getState().open({ kind: 'accounts' });
+    const { user } = await openDialog();
+
+    await user.click(screen.getByRole('button', { name: '完成' }));
+
+    expect(useUi.getState().dialogs).toEqual([]);
+  });
+});

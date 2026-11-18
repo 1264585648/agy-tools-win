@@ -1,0 +1,226 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from './App';
+import type { MockBridge, MockOptions } from './bridge/mock';
+import { useSessions } from './state/sessions';
+import { useUi } from './state/ui';
+import { installBridge, resetApp } from './test/harness';
+
+vi.mock('./terminal/managed', () => import('./test/fakeTerminal'));
+
+const SLOW = { timeout: 3000 };
+
+function launch(options?: MockOptions) {
+  const bridge = installBridge(options);
+  render(<App />);
+  return { bridge, user: userEvent.setup() };
+}
+
+/** Types a command into the live session, as the user would in its terminal. */
+async function play(bridge: MockBridge, id: string, command: string) {
+  await act(async () => {
+    bridge.writeSession(id, `${command}\r`);
+    await Promise.resolve();
+  });
+}
+
+const activeId = (): string => useSessions.getState().activeId ?? '';
+
+async function startSession(user: ReturnType<typeof userEvent.setup>, account?: RegExp) {
+  const [open] = await screen.findAllByRole('button', { name: /新建会话/ });
+  await user.click(open as HTMLElement);
+  const dialog = await screen.findByRole('dialog', { name: '新建会话' });
+  if (account) await user.click(within(dialog).getByRole('radio', { name: account }));
+  await user.click(within(dialog).getByRole('button', { name: '开始会话' }));
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+}
+
+const untilRunning = () =>
+  waitFor(() => {
+    expect(useSessions.getState().sessions.at(-1)?.status?.state).toBe('running');
+  }, SLOW);
+
+beforeEach(() => {
+  resetApp();
+});
+
+describe('opening the app', () => {
+  it('shows the accounts and invites the user to start a session', async () => {
+    launch();
+
+    expect(await screen.findByRole('heading', { name: '开始一个新会话' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^alice.*78%/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^dave.*需要重新登录/ })).toBeInTheDocument();
+    expect(screen.getByText('还没有会话')).toBeInTheDocument();
+  });
+
+  it('explains what to do when agy is not installed', async () => {
+    launch({ health: { agy_installed: false, hook_problem: null, recovered_login: false } });
+
+    expect(await screen.findByRole('heading', { name: '没有找到 Antigravity' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '重试' })).toBeInTheDocument();
+  });
+
+  it('offers to switch on the pieces automatic rotation needs, and does it', async () => {
+    const { user } = launch({ health: { agy_installed: true, hook_problem: 'missing', recovered_login: false } });
+
+    await user.click(await screen.findByRole('button', { name: '一键启用' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: '一键启用' })).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('已启用额度用尽提醒')).toBeInTheDocument();
+  });
+
+  it('switches which family of quota the sidebar shows', async () => {
+    const { user } = launch();
+    await screen.findByRole('heading', { name: '开始一个新会话' });
+
+    await user.click(screen.getByRole('button', { name: 'Claude · GPT' }));
+
+    expect(screen.getByRole('button', { name: /^bob\.work.*54%/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Gemini' }));
+    expect(screen.getByRole('button', { name: /^bob\.work.*12%/ })).toBeInTheDocument();
+  });
+});
+
+describe('sessions', () => {
+  it('starts one from the invitation and lists it', async () => {
+    const { user } = launch();
+
+    await startSession(user);
+
+    const item = await screen.findByRole('button', { name: /^me\b.*自动轮换/ });
+    expect(item).toHaveAttribute('aria-current', 'true');
+    expect(screen.queryByRole('heading', { name: '开始一个新会话' })).not.toBeInTheDocument();
+    expect(useSessions.getState().sessions).toHaveLength(1);
+  });
+
+  it('runs several at once, each on its own account, and switches between them', async () => {
+    const { user } = launch();
+    await startSession(user, /bob\.work@gmail\.com/);
+    await startSession(user, /alice@gmail\.com/);
+
+    const bob = screen.getByRole('button', { name: /bob\.work · 固定/ });
+    const alice = screen.getByRole('button', { name: /alice · 固定/ });
+    expect(alice).toHaveAttribute('aria-current', 'true');
+    expect(bob).toHaveAttribute('aria-current', 'false');
+
+    await user.click(bob);
+    expect(bob).toHaveAttribute('aria-current', 'true');
+    expect(alice).toHaveAttribute('aria-current', 'false');
+
+    await user.keyboard('{Meta>}2{/Meta}');
+    expect(alice).toHaveAttribute('aria-current', 'true');
+    await user.keyboard('{Meta>}1{/Meta}');
+    expect(bob).toHaveAttribute('aria-current', 'true');
+  });
+
+  it('asks before ending a running session, and ends it on confirmation', async () => {
+    const { bridge, user } = launch();
+    await startSession(user);
+    const id = activeId();
+
+    await user.click(screen.getByRole('button', { name: '关闭会话 me' }));
+    await user.click(await screen.findByRole('button', { name: '取消' }));
+    expect(useSessions.getState().sessions).toHaveLength(1);
+
+    await user.click(screen.getByRole('button', { name: '关闭会话 me' }));
+    await user.click(await screen.findByRole('button', { name: '结束会话' }));
+
+    expect(useSessions.getState().sessions).toEqual([]);
+    expect(bridge.controls.closed).toEqual([id]);
+    expect(await screen.findByRole('heading', { name: '开始一个新会话' })).toBeInTheDocument();
+  });
+
+  it('stops a pinned session when its account runs out and offers to continue on another', async () => {
+    const { bridge, user } = launch();
+    await startSession(user, /bob\.work@gmail\.com/);
+    await untilRunning();
+
+    await play(bridge, activeId(), '/exhaust');
+
+    expect(await screen.findByText('bob.work@gmail.com 的额度已用完')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '换个账号继续' }));
+    const dialog = await screen.findByRole('dialog', { name: '换个账号继续' });
+    expect(within(dialog).getByRole('radio', { name: /bob\.work@gmail\.com/ })).not.toBeChecked();
+  });
+
+  it('reports a session that could not start and lets the user close it', async () => {
+    const { bridge, user } = launch();
+    await startSession(user, /bob\.work@gmail\.com/);
+    await untilRunning();
+
+    await play(bridge, activeId(), '/fail');
+
+    expect(await screen.findByText('登录的账号与所选账号不一致，已取消启动')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '关闭' }));
+    expect(useSessions.getState().sessions).toEqual([]);
+  });
+
+  it('continues the conversation of a session that has ended', async () => {
+    const { bridge, user } = launch();
+    await startSession(user, /bob\.work@gmail\.com/);
+    await untilRunning();
+    const first = activeId();
+    const conversation = useSessions.getState().sessions[0]?.status?.conversation_id ?? '';
+    const create = vi.spyOn(bridge, 'createSession');
+
+    await play(bridge, first, '/exit');
+    expect(await screen.findByText('会话已结束')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '继续这个对话' }));
+
+    await waitFor(() => {
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({ account: 'bob.work@gmail.com', resume: conversation }),
+        expect.any(Function),
+      );
+    });
+    await waitFor(() => {
+      expect(useSessions.getState().sessions.map((session) => session.id)).not.toContain(first);
+    });
+    expect(useSessions.getState().sessions).toHaveLength(1);
+  });
+});
+
+describe('menu and window', () => {
+  it('opens the dialogs the menu asks for', async () => {
+    const { bridge } = launch();
+    await screen.findByRole('heading', { name: '开始一个新会话' });
+
+    act(() => {
+      bridge.controls.emitMenu('accounts');
+    });
+
+    expect(await screen.findByRole('dialog', { name: '账号管理' })).toBeInTheDocument();
+  });
+
+  it('asks before the window closes while sessions are running', async () => {
+    const { bridge, user } = launch();
+    await startSession(user);
+
+    act(() => {
+      bridge.controls.requestClose();
+    });
+
+    const dialog = await screen.findByRole('dialog', { name: '退出 Agy 管家？' });
+    expect(within(dialog).getByText('还有 1 个会话在运行，退出后它们都会结束。')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: '取消' }));
+    expect(useUi.getState().dialogs).toEqual([]);
+  });
+
+  it('closes the window at once when nothing is running', async () => {
+    const { bridge } = launch();
+    await screen.findByRole('heading', { name: '开始一个新会话' });
+    const quit = vi.spyOn(bridge, 'quit');
+
+    act(() => {
+      bridge.controls.requestClose();
+    });
+
+    expect(quit).toHaveBeenCalledTimes(1);
+  });
+});

@@ -1,0 +1,188 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installBridge, resetApp } from '../test/harness';
+import { useAccounts } from './accounts';
+import { useSessions } from './sessions';
+import { useUi } from './ui';
+import { boot, connect, repairHook, startQuotaTimer } from './wiring';
+
+vi.mock('../terminal/managed', () => import('../test/fakeTerminal'));
+
+const HEALTHY = { agy_installed: true, hook_problem: null, recovered_login: false };
+const bootState = () => useUi.getState().boot;
+const toasts = () => useUi.getState().toasts.map((toast) => toast.message);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  resetApp();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('boot', () => {
+  it('loads everything the first screen needs, then opens', async () => {
+    const bridge = installBridge();
+
+    await boot(bridge);
+
+    expect(bootState()).toEqual({ phase: 'ready' });
+    expect(useUi.getState().home).toBe('/Users/me');
+    expect(useAccounts.getState().snapshot?.accounts).toHaveLength(4);
+  });
+
+  it('stops with an explanation when agy is not installed', async () => {
+    const bridge = installBridge({ health: { ...HEALTHY, agy_installed: false } });
+
+    await boot(bridge);
+
+    expect(bootState()).toMatchObject({ phase: 'blocked', title: '没有找到 Antigravity' });
+    expect(useAccounts.getState().snapshot).toBeNull();
+  });
+
+  it('stops with the reason when something cannot be read', async () => {
+    const bridge = installBridge();
+    vi.spyOn(bridge, 'accounts').mockRejectedValueOnce(new Error('读取账号失败'));
+
+    await boot(bridge);
+
+    expect(bootState()).toEqual({ phase: 'blocked', title: '无法启动', detail: '读取账号失败' });
+  });
+
+  it('flags a broken hook and mentions a login it recovered', async () => {
+    const bridge = installBridge({ health: { ...HEALTHY, hook_problem: 'missing', recovered_login: true } });
+
+    await boot(bridge);
+
+    expect(useUi.getState().hookProblem).toBe(true);
+    expect(toasts()).toEqual(['已恢复上次被中断的账号登录']);
+  });
+});
+
+describe('repairHook', () => {
+  it('clears the warning once the hook is installed', async () => {
+    const bridge = installBridge();
+    useUi.getState().setHookProblem(true);
+
+    await repairHook(bridge);
+
+    expect(useUi.getState().hookProblem).toBe(false);
+    expect(toasts()).toEqual(['已启用额度用尽提醒']);
+  });
+
+  it('keeps the warning and says why when installing fails', async () => {
+    const bridge = installBridge();
+    useUi.getState().setHookProblem(true);
+    vi.spyOn(bridge, 'installHook').mockRejectedValueOnce(new Error('没有写入权限'));
+
+    await repairHook(bridge);
+
+    expect(useUi.getState().hookProblem).toBe(true);
+    expect(toasts()).toEqual(['没有写入权限']);
+  });
+});
+
+describe('connect', () => {
+  it('passes the backend’s session events on to the sessions', async () => {
+    const bridge = installBridge();
+    const stop = connect(bridge);
+    const id = await useSessions.getState().start({ account: 'auto', model: '', cwd: '/Users/me/demo' });
+
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(useSessions.getState().sessions[0]?.status?.state).toBe('running');
+
+    bridge.writeSession(id, '/exhaust\r');
+    expect(useSessions.getState().sessions[0]?.status?.state).toBe('exhausted');
+    bridge.writeSession(id, '/exit\r');
+    expect(useSessions.getState().sessions[0]?.exitCode).toBe(0);
+    stop();
+  });
+
+  it('opens the dialogs the menu asks for', () => {
+    const bridge = installBridge();
+    const stop = connect(bridge);
+
+    bridge.controls.emitMenu('accounts');
+    bridge.controls.emitMenu('new-session');
+
+    expect(useUi.getState().dialogs.map((dialog) => dialog.kind)).toEqual(['accounts', 'new-session']);
+    stop();
+  });
+
+  it('stops listening once disconnected', () => {
+    const bridge = installBridge();
+    connect(bridge)();
+
+    bridge.controls.emitMenu('accounts');
+
+    expect(useUi.getState().dialogs).toEqual([]);
+  });
+
+  it('shows the quota of the family the visible session runs on', async () => {
+    const bridge = installBridge();
+    const stop = connect(bridge);
+    const gemini = await useSessions.getState().start({ account: 'auto', model: 'gemini-3.8-flash-high', cwd: '/a' });
+    expect(useUi.getState().family).toBe('gemini');
+
+    const claude = await useSessions.getState().start({ account: 'auto', model: 'claude-sonnet-4-6', cwd: '/b' });
+    expect(useUi.getState().family).toBe('claude');
+
+    useSessions.getState().activate(gemini);
+    expect(useUi.getState().family).toBe('gemini');
+
+    useSessions.getState().activate(claude);
+    expect(useUi.getState().family).toBe('claude');
+    stop();
+  });
+
+  it('leaves the family alone for a session on the default model', async () => {
+    const bridge = installBridge();
+    const stop = connect(bridge);
+    useUi.getState().setFamily('claude');
+
+    await useSessions.getState().start({ account: 'auto', model: '', cwd: '/a' });
+
+    expect(useUi.getState().family).toBe('claude');
+    stop();
+  });
+});
+
+describe('startQuotaTimer', () => {
+  it('refreshes quota every few minutes while the app is ready', async () => {
+    const bridge = installBridge();
+    const start = vi.spyOn(bridge, 'startRefresh');
+    useUi.getState().setBoot({ phase: 'ready' });
+    const stop = startQuotaTimer();
+
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(start).toHaveBeenCalledTimes(1);
+
+    stop();
+    useAccounts.getState().handleRefresh({ event: 'exit', code: 0 });
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing before the app is ready', async () => {
+    const bridge = installBridge();
+    const start = vi.spyOn(bridge, 'startRefresh');
+    const stop = startQuotaTimer();
+
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+
+    expect(start).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it('refreshes when the window comes back after a long time away', () => {
+    const bridge = installBridge();
+    const start = vi.spyOn(bridge, 'startRefresh');
+    useUi.getState().setBoot({ phase: 'ready' });
+    const stop = startQuotaTimer();
+
+    window.dispatchEvent(new Event('focus'));
+
+    expect(start).toHaveBeenCalledTimes(1);
+    stop();
+  });
+});

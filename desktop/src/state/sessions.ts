@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { getBridge } from '../bridge';
-import { folderName } from '../domain/format';
+import { folderName, localPart } from '../domain/format';
+import { currentAccount, isRotating } from '../domain/session';
 import type { Session, SessionStatus } from '../domain/types';
 import { estimateGrid } from '../terminal/geometry';
 import { disposeTerminal, ManagedTerminal, registerTerminal } from '../terminal/managed';
@@ -128,11 +129,16 @@ export const useSessions = create<SessionsState>()((set, get) => {
 
     applyStatus: (id, status) => {
       if (closed.has(id)) return;
-      if (!known(id)) {
+      const session = get().sessions.find((item) => item.id === id);
+      if (!session) {
         early.set(id, { ...early.get(id), status });
         return;
       }
-      patch(id, (session) => ({ ...session, status }));
+      patch(id, (current) => ({ ...current, status }));
+      const before = currentAccount(session);
+      if (isRotating(session) && before !== '' && status.account !== '' && status.account !== before) {
+        useUi.getState().notify(`「${session.title}」已自动换到 ${localPart(status.account)}`);
+      }
     },
 
     applyExit: (id, code) => {
