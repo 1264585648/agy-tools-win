@@ -52,7 +52,7 @@ def prepare_quota_dir() -> None:
             shutil.copyfile(REAL_GEMINI_DIR / "antigravity-cli/installation_id", installation_id)
 
 
-def _install_open_stub() -> Path:
+def install_open_stub() -> Path:
     """Directory holding the `open` stub; rewritten only when it is missing or out of date."""
     stub = PROBE_BIN_DIR / "open"
     with contextlib.suppress(OSError):
@@ -98,7 +98,7 @@ def query_usage(
 ) -> UsageResult:
     """Run `agy -p /usage` for whichever account is in the slot."""
     prepare_quota_dir()
-    stub_dir = _install_open_stub()
+    stub_dir = install_open_stub()
     cmd = [
         str(AGY_BIN),
         "--gemini_dir",

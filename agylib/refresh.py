@@ -8,24 +8,20 @@ someone interactive (starting a session) is waiting for the slot.
 
 from __future__ import annotations
 
-import contextlib
-import signal
-import threading
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from types import FrameType
 from typing import NamedTuple
 
 from agylib.accounts import AccountError, AccountStore, email_of
 from agylib.paths import QUOTA_CACHE
 from agylib.probe import AbortCheck, UsageResult, query_usage
 from agylib.quota import AccountQuota, buckets_from_rows, parse_usage
+from agylib.termination import exit_on_termination
 from agylib.usage_cache import UsageCache, needs_probe
 
 # Answers that prove the network reaches Google: failures next to them are worth a retry.
 _REACHED_GOOGLE = frozenset({"ok", "ineligible"})
-_TERMINATION_SIGNALS = (signal.SIGTERM, signal.SIGHUP)
 
 
 class Progress(NamedTuple):
@@ -75,28 +71,6 @@ def probe_token(
     if result.outcome == "yielded":
         raise RefreshYielded
     return quota_from_result(result)
-
-
-@contextlib.contextmanager
-def _exit_on_termination() -> Iterator[None]:
-    """Make SIGTERM and SIGHUP raise SystemExit so `finally` blocks run.
-
-    By default Python ends the process on the spot, which would leave the keychain slot
-    holding whichever login was being probed.
-    """
-    if threading.current_thread() is not threading.main_thread():
-        yield
-        return
-
-    def stop(signum: int, _frame: FrameType | None) -> None:
-        raise SystemExit(128 + signum)
-
-    previous = {sig: signal.signal(sig, stop) for sig in _TERMINATION_SIGNALS}
-    try:
-        yield
-    finally:
-        for sig, handler in previous.items():
-            signal.signal(sig, handler if handler is not None else signal.SIG_DFL)
 
 
 def _retry_candidates(first_pass: Mapping[str, AccountQuota]) -> list[str]:
@@ -210,7 +184,7 @@ def refresh_stale(
         on_wait=on_wait,
         clock=clock,
     )
-    with _exit_on_termination():
+    with exit_on_termination():
         first_pass = run.probe(targets, retry=False)
         if retry_emails := _retry_candidates(first_pass):
             run.probe(retry_emails, retry=True)

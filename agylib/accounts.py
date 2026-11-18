@@ -98,6 +98,7 @@ class Login:
 
     email: str  # "unknown" when the token carries none
     auth_method: str  # how the account signed in, e.g. "consumer"; "" when absent
+    refresh_token: str  # identifies one sign-in grant; "" when absent
 
 
 def parse_login(raw: str) -> Login:
@@ -110,9 +111,12 @@ def parse_login(raw: str) -> Login:
         raise AccountError("钥匙串中的登录信息格式不正确")
     email = payload.get("id_token_email")
     method = payload.get("auth_method")
+    token = payload.get("token")
+    refresh = token.get("refresh_token") if isinstance(token, dict) else None
     return Login(
         email if isinstance(email, str) and email else "unknown",
         method if isinstance(method, str) else "",
+        refresh if isinstance(refresh, str) else "",
     )
 
 

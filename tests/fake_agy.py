@@ -41,6 +41,12 @@ class Step(TypedDict, total=False):
     write_back: bool  # store a refreshed token in the slot at start-up, as agy does
     signed_in_as: str  # account named in the log line, instead of the slot's
     skip_sign_in_log: bool  # never report a login
+    # An empty slot makes agy ask for a Google sign-in; these decide how that ends.
+    login_email: str  # the account that signs in
+    login_code: str  # the authorization code that completes it when pasted
+    login_auto_after: float  # seconds until it completes by itself, as through the browser
+    login_refresh: str  # refresh token of the new login (default "fresh")
+    adopt_email: str  # instead, store a login another session wrote back (known refresh token)
 
 
 def slot_email(keychain_file: str) -> str:
@@ -59,6 +65,54 @@ def write_back(keychain_file: str) -> None:
     payload["token"]["access_token"] = "refreshed"
     items["gemini|antigravity"] = prefix + base64.b64encode(json.dumps(payload).encode()).decode()
     path.write_text(json.dumps(items), encoding="utf-8")
+
+
+def slot_is_empty(keychain_file: str) -> bool:
+    path = Path(keychain_file)
+    items = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    return "gemini|antigravity" not in items
+
+
+def store_login(keychain_file: str, email: str, refresh: str) -> None:
+    path = Path(keychain_file)
+    items = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    payload = {
+        "token": {"access_token": "new-login", "refresh_token": refresh},
+        "auth_method": "consumer",
+        "id_token_email": email,
+    }
+    encoded = base64.b64encode(json.dumps(payload).encode()).decode()
+    items["gemini|antigravity"] = "go-keyring-base64:" + encoded
+    path.write_text(json.dumps(items), encoding="utf-8")
+
+
+def sign_in(step: Step, plan: dict[str, object]) -> None:
+    """What agy does with an empty slot: print the sign-in prompt, then wait for a login."""
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    entry = {"argv": sys.argv[1:], "slot": None, "pid": os.getpid(), "t": time.time()}
+    with Path(str(plan["record"])).open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(entry) + "\n")
+    keychain = str(plan["keychain"])
+    print(
+        "Authentication required. Please visit the URL to log in:\n"
+        "  https://accounts.google.com/o/oauth2/auth?client_id=x&state=y\n\n"
+        "Waiting for authentication (timeout 60s)...\n"
+        "Or, paste the authorization code here and press Enter:",
+        flush=True,
+    )
+    if "adopt_email" in step:
+        store_login(keychain, step["adopt_email"], "refresh")
+        sys.exit(0)
+    if "login_auto_after" in step:
+        time.sleep(step["login_auto_after"])
+        store_login(keychain, step["login_email"], step.get("login_refresh", "fresh"))
+        sys.exit(0)
+    code = sys.stdin.readline().strip()
+    if code and code == step.get("login_code"):
+        store_login(keychain, step["login_email"], step.get("login_refresh", "fresh"))
+        sys.exit(0)
+    print("OAuth: token exchange failed", flush=True)
+    sys.exit(1)
 
 
 def log_file_of(argv: list[str]) -> Path | None:
@@ -89,6 +143,8 @@ def main() -> None:
     index = len(record.read_text(encoding="utf-8").splitlines()) if record.exists() else 0
     launches: list[Step] = plan["launches"]
     step: Step = launches[index] if index < len(launches) else {"exit_after": 0.1}
+    if slot_is_empty(plan["keychain"]):
+        sign_in(step, plan)
 
     # Handlers first: the record line is the tests' "ready" signal, so a signal sent right
     # after it must already find the handler in place.
