@@ -13,14 +13,16 @@ import tempfile
 import threading
 import time
 import unittest
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from unittest import mock
 
 from agylib.accounts import SLOT_ACCOUNT, SLOT_SERVICE, AccountStore
+from agylib.launch import Anchor
 from agylib.selection import Choice, Family
+from agylib.session_status import SessionStatus
 from agylib.supervisor import Settings
-from tests.support import FAKE_AGY, TEST_SETTINGS, make_supervisor, write_plan
+from tests.support import ACCOUNTS, FAKE_AGY, TEST_SETTINGS, make_supervisor, write_plan
 
 CONVERSATION = "conv-0001-aaaa"
 QUOTA = (
@@ -49,6 +51,9 @@ class Scenario:
         pick_delay: float = 0.0,
         settings: Settings = TEST_SETTINGS,
         agy_wrapper: bool = False,
+        pool: Callable[[], Sequence[str]] = lambda: ACCOUNTS,
+        anchor: str | None = None,
+        pinned: bool = False,
     ) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="agy-sup-"))
         test.addCleanup(shutil.rmtree, self.tmp, True)
@@ -60,6 +65,9 @@ class Scenario:
         self.picks = list(picks)
         self.pick_delay = pick_delay
         self.pick_calls: list[tuple[str, Family | None]] = []
+        self.pick_pools: list[list[str]] = []
+        self.status_file = self.tmp / "status.json"
+        self.log_file = self.tmp / "agy.log"
         self.wrapper = self.tmp / "agy"
         if agy_wrapper:
             self._write_wrapper()
@@ -69,6 +77,12 @@ class Scenario:
             settings,
             self.alerts.append,
             self.wrapper if agy_wrapper else FAKE_AGY,
+            pool,
+            Anchor(anchor, self.log_file) if anchor else None,
+            pinned,
+            SessionStatus(self.status_file, "pinned" if pinned else "auto", "m")
+            if anchor
+            else None,
         )
 
     def _write_wrapper(self) -> None:
@@ -81,6 +95,7 @@ class Scenario:
         self, store: AccountStore, accounts: Sequence[str], current: str, family: Family | None
     ) -> Choice | None:
         self.pick_calls.append((current, family))
+        self.pick_pools.append(list(accounts))
         # The real picker probes accounts through the live slot and leaves the last one
         # probed there; the supervisor must undo that unless it switches.
         probed = store.backup_raw(accounts[-1])
@@ -115,6 +130,10 @@ class Scenario:
         pids = self.launches()[index]["helper_pids"]
         assert isinstance(pids, list)
         return [int(str(pid)) for pid in pids]
+
+    def status(self) -> dict[str, object]:
+        status: dict[str, object] = json.loads(self.status_file.read_text(encoding="utf-8"))
+        return status
 
     def journal(self) -> str:
         path = self.tmp / "journal.log"

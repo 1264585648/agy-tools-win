@@ -8,10 +8,13 @@ import json
 import os
 import signal
 import time
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from agylib.accounts import BACKUP_SERVICE, SLOT_ACCOUNT, SLOT_SERVICE, AccountStore
 from agylib.journal import Journal, Notifier
+from agylib.launch import Anchor
+from agylib.session_status import SessionStatus
 from agylib.supervisor import Picker, Settings, Supervisor
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -119,6 +122,10 @@ def make_supervisor(
     settings: Settings = TEST_SETTINGS,
     notifier: Notifier = lambda _message: None,
     agy_bin: Path = FAKE_AGY,
+    pool: Callable[[], Sequence[str]] = lambda: ACCOUNTS,
+    anchor: Anchor | None = None,
+    pinned: bool = False,
+    status: SessionStatus | None = None,
 ) -> tuple[Supervisor, AccountStore, FileKeychain]:
     """A supervisor wired to the fake agy and a keychain shared with it through a file."""
     keychain = FileKeychain(tmp / "keychain.json")
@@ -127,11 +134,14 @@ def make_supervisor(
     supervisor = Supervisor(
         agy_bin=agy_bin,
         store=store,
-        accounts=ACCOUNTS,
+        pool=pool,
         pick=pick,
         journal=Journal(tmp / "journal.log", notifier),
         events_dir=tmp / "events",
         settings=settings,
+        anchor=anchor,
+        pinned=pinned,
+        status=status,
     )
     return supervisor, store, keychain
 

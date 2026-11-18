@@ -4,6 +4,9 @@ agy reads its login once at startup, so a running session cannot change account.
 supervisor is agy's parent: when the Stop hook reports "Individual quota reached" it
 picks an account with quota left, stops agy, and starts a fresh agy that reopens the
 same conversation (`--conversation=<id>`) and sends a first message.
+
+A session may instead be anchored to one account (see `launch`), and pinned to it: then
+an exhausted quota is reported, never worked around.
 """
 
 from __future__ import annotations
@@ -24,7 +27,9 @@ from agylib.argv import resume_args
 from agylib.events import EventTail, StopEvent, Verdict, classify, reset_hint
 from agylib.hooks import EVENTS_ENV
 from agylib.journal import Journal
+from agylib.launch import Anchor, LaunchError, put_back, wait_authenticated
 from agylib.selection import Choice, Family, family_of
+from agylib.session_status import SessionState, SessionStatus
 
 Picker = Callable[[AccountStore, Sequence[str], str, Family | None], Choice | None]
 
@@ -44,6 +49,8 @@ class Settings:
     poll_interval_seconds: float = 0.5
     lock_timeout_seconds: float = 300.0
     barrier_timeout_seconds: float = 120.0
+    # How long a start waits for agy to confirm the account it signed in as.
+    auth_timeout_seconds: float = 45.0
     # After giving up, quota errors are not re-examined for this long (each look probes
     # every account, so a user retrying against an empty pool must not trigger a storm).
     give_up_cooldown_seconds: float = 600.0
@@ -67,15 +74,26 @@ class Supervisor:
         *,
         agy_bin: Path,
         store: AccountStore,
-        accounts: Sequence[str],
+        pool: Callable[[], Sequence[str]],
         pick: Picker,
         journal: Journal,
         events_dir: Path,
         settings: Settings | None = None,
+        anchor: Anchor | None = None,
+        pinned: bool = False,
+        status: SessionStatus | None = None,
     ) -> None:
+        """`pool` is asked afresh at every switch, so changes to it apply to running sessions.
+
+        With an `anchor` the first agy starts on that account, confirmed by its log; `pinned`
+        keeps the session on it. `status` receives the session's state for the desktop app.
+        """
         self._agy_bin = agy_bin
         self._store = store
-        self._accounts = list(accounts)
+        self._pool = pool
+        self._anchor = anchor
+        self._pinned = pinned
+        self._status = status
         self._pick = pick
         self._journal = journal
         self._events_dir = events_dir
@@ -106,6 +124,10 @@ class Supervisor:
             )
             print(f"agy-auto: 无法启动 agy: {exc}.{hint}", file=sys.stderr)
             return 1
+        except (AccountError, LaunchError) as exc:
+            print(f"agy-auto: {exc}", file=sys.stderr)
+            self._report("failed", str(exc))
+            return 1
         finally:
             # Whatever went wrong, no agy may outlive its supervisor: an orphan would keep
             # drawing on the terminal the shell is about to take back.
@@ -130,13 +152,46 @@ class Supervisor:
             return ""
 
     def _run(self, args: list[str]) -> int:
-        self._account = self.settled_account()
-        self._spawn(args)
+        if self._anchor is None:
+            self._account = self.settled_account()
+            self._spawn(args)
+        else:
+            self._start_anchored(args, self._anchor)
         while True:
             incident = self._watch()
             if incident is None:
                 return self._exit_code()
             self._handle_quota(incident, args)
+
+    def _start_anchored(self, args: Sequence[str], anchor: Anchor) -> None:
+        """Start agy on the anchor's account and give the slot back once agy has signed in."""
+        self._report("starting", account=anchor.email)
+        with self._store.locked(self._settings.lock_timeout_seconds):
+            original = self._store.slot_raw()
+            try:
+                self._store.activate(anchor.email)
+                self._spawn([*args, "--log-file", str(anchor.log_file)])
+                wait_authenticated(
+                    self._current().child,
+                    anchor,
+                    timeout=self._settings.auth_timeout_seconds,
+                    stop=lambda: self._stopping,
+                )
+            finally:
+                put_back(self._store, original, self._settings.credential_grace_seconds)
+        self._account = anchor.email
+        self._report("running")
+
+    def _report(
+        self, state: SessionState, message: str = "", *, account: str | None = None
+    ) -> None:
+        if self._status is not None:
+            self._status.set(
+                state,
+                message,
+                account=account,
+                conversation_id=self._conversation_id or None,
+            )
 
     # -- watching ---------------------------------------------------------------------
 
@@ -155,7 +210,13 @@ class Supervisor:
                     return event
                 if verdict is Verdict.SUSPECT:
                     self._warn_suspect(event)
+                elif verdict is Verdict.IGNORE and self._exhausted():
+                    # The agent got through a turn: whatever ran out has recovered.
+                    self._report("running")
         return None
+
+    def _exhausted(self) -> bool:
+        return self._status is not None and self._status.state == "exhausted"
 
     def _warn_suspect(self, event: StopEvent) -> None:
         if event.error not in self._suspects:
@@ -165,13 +226,18 @@ class Supervisor:
     # -- switching --------------------------------------------------------------------
 
     def _handle_quota(self, event: StopEvent, args: Sequence[str]) -> None:
+        if event.conversation_id:
+            self._conversation_id = event.conversation_id
         if time.monotonic() < self._cooldown_until:
             self._journal.record(f"{_short(self._account)} 额度耗尽（冷却中，未处理）")
+            self._report("exhausted", self._status.message if self._status else "")
+            return
+        if self._pinned:
+            self._give_up(self._exhausted_message(event))
             return
         if not event.conversation_id:
             self._give_up("事件缺少会话 ID，无法续接")
             return
-        self._conversation_id = event.conversation_id
         if not self._switch_budget_left():
             self._give_up("切换后额度立即再次耗尽，已停止自动切换")
             return
@@ -187,16 +253,17 @@ class Supervisor:
             and time.monotonic() - self._relaunched_at < self._settings.fast_fail_seconds
         )
         self._fast_failures = self._fast_failures + 1 if recent else 0
-        return self._fast_failures < max(1, len(self._accounts) - 1)
+        return self._fast_failures < max(1, len(self._pool()) - 1)
 
     def _switch(self, event: StopEvent, args: Sequence[str]) -> None:
         exhausted = self._account
+        self._report("switching", "额度已用尽，正在寻找额度充足的账号…")
         with self._store.locked(self._settings.lock_timeout_seconds):
             original = self._store.slot_raw()
             moved = False
             try:
                 choice = self._pick(
-                    self._store, self._accounts, exhausted, family_of(event.model_name)
+                    self._store, self._pool(), exhausted, family_of(event.model_name)
                 )
                 if choice is None:
                     self._give_up("其余账号额度均不足，保持当前会话")
@@ -211,6 +278,7 @@ class Supervisor:
                         return
                     self._announce(exhausted, choice, event)
                     self._account = choice.email
+                    self._report("running", account=choice.email)
                     resumed = resume_args(
                         args, event.conversation_id, self._settings.continue_prompt
                     )
@@ -236,6 +304,12 @@ class Supervisor:
         message = f"{_short(self._account)}: {reason}"
         self._journal.alert(message)
         self._notes.append(message)
+        self._report("exhausted", reason)
+
+    def _exhausted_message(self, event: StopEvent) -> str:
+        reset = reset_hint(event.error)
+        recovery = f"（约 {reset} 后恢复）" if reset else ""
+        return f"额度已用尽{recovery}，此会话固定使用该账号，不会自动切换"
 
     # -- process management -----------------------------------------------------------
 

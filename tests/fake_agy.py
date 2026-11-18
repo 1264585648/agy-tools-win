@@ -38,6 +38,9 @@ class Step(TypedDict, total=False):
     ignore_term: bool  # only SIGKILL stops it
     remove_wrapper: str  # file deleted at start, to simulate agy disappearing
     helpers: int  # long-lived child processes, like MCP servers; they outlive a stopped agy
+    write_back: bool  # store a refreshed token in the slot at start-up, as agy does
+    signed_in_as: str  # account named in the log line, instead of the slot's
+    skip_sign_in_log: bool  # never report a login
 
 
 def slot_email(keychain_file: str) -> str:
@@ -45,6 +48,26 @@ def slot_email(keychain_file: str) -> str:
     items = json.loads(Path(keychain_file).read_text(encoding="utf-8"))
     body = items["gemini|antigravity"].removeprefix("go-keyring-base64:")
     return str(json.loads(base64.b64decode(body))["id_token_email"])
+
+
+def write_back(keychain_file: str) -> None:
+    """Replace the slot's access token, like agy storing the token it just refreshed."""
+    path = Path(keychain_file)
+    items = json.loads(path.read_text(encoding="utf-8"))
+    prefix = "go-keyring-base64:"
+    payload = json.loads(base64.b64decode(items["gemini|antigravity"].removeprefix(prefix)))
+    payload["token"]["access_token"] = "refreshed"
+    items["gemini|antigravity"] = prefix + base64.b64encode(json.dumps(payload).encode()).decode()
+    path.write_text(json.dumps(items), encoding="utf-8")
+
+
+def log_file_of(argv: list[str]) -> Path | None:
+    for position, token in enumerate(argv):
+        if token == "--log-file" and position + 1 < len(argv):
+            return Path(argv[position + 1])
+        if token.startswith("--log-file="):
+            return Path(token.removeprefix("--log-file="))
+    return None
 
 
 def deliver(event: Event) -> None:
@@ -88,6 +111,13 @@ def main() -> None:
     }
     with record.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(entry) + "\n")
+
+    log_file = log_file_of(sys.argv[1:])
+    if step.get("write_back"):
+        write_back(plan["keychain"])
+    if log_file is not None and not step.get("skip_sign_in_log"):
+        account = step.get("signed_in_as", str(entry["slot"]))
+        log_file.write_text(f"OAuth: authenticated successfully as {account}\n", encoding="utf-8")
 
     if "remove_wrapper" in step:
         Path(step["remove_wrapper"]).unlink()

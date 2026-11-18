@@ -64,7 +64,7 @@ def _launch(args: Sequence[str]) -> int:
     supervisor = Supervisor(
         agy_bin=AGY_BIN,
         store=AccountStore(),
-        accounts=pool.accounts,
+        pool=lambda: load_rotation_pool().accounts,
         pick=pick_account,
         journal=Journal(),
         events_dir=EVENTS_DIR,
