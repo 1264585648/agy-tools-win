@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest';
+import {
+  autoPick,
+  bucketPct,
+  familyOf,
+  healthOf,
+  remaining,
+  selectable,
+  toneOf,
+} from './quota';
+import type { Account, Quota, QuotaKey } from './types';
+
+const NOW = Date.parse('2026-11-18T00:00:00Z');
+const LATER = '2026-11-18T05:00:00Z';
+const EARLIER = '2026-11-17T20:00:00Z';
+
+function quota(pcts: Partial<Record<QuotaKey, number>>, reset = LATER): Quota {
+  const buckets = Object.fromEntries(
+    Object.entries(pcts).map(([key, pct]) => [key, { pct, reset }]),
+  );
+  return { state: 'ok', buckets };
+}
+
+function account(email: string, overrides: Partial<Account> = {}): Account {
+  return {
+    email,
+    auth_method: 'consumer',
+    has_login: true,
+    in_rotation: true,
+    quota: quota({ gw: 100, g5: 100, cw: 100, c5: 100 }),
+    ...overrides,
+  };
+}
+
+describe('familyOf', () => {
+  it('maps model names to the quota they draw from', () => {
+    expect(familyOf('Gemini 3.8 Flash (High)')).toBe('gemini');
+    expect(familyOf('claude-opus-4-6-thinking')).toBe('claude');
+    expect(familyOf('gpt-oss-120b-medium')).toBe('claude');
+    expect(familyOf('')).toBeNull();
+  });
+});
+
+describe('remaining', () => {
+  const sample = quota({ gw: 80, g5: 35, cw: 60, c5: 90 });
+
+  it('is the smallest share across the family windows', () => {
+    expect(remaining(sample, 'gemini', NOW)).toBe(35);
+    expect(remaining(sample, 'claude', NOW)).toBe(60);
+    expect(remaining(sample, null, NOW)).toBe(35);
+  });
+
+  it('treats a window that has reset as full', () => {
+    expect(bucketPct({ pct: 3, reset: EARLIER }, NOW)).toBe(100);
+    expect(remaining(quota({ gw: 80, g5: 3 }, EARLIER), 'gemini', NOW)).toBe(100);
+  });
+
+  it('is unknown when any window is unknown or the quota is not ok', () => {
+    expect(remaining(quota({ gw: 80, g5: -1 }), 'gemini', NOW)).toBeNull();
+    expect(remaining(quota({ gw: 80 }), 'gemini', NOW)).toBeNull();
+    expect(remaining({ state: 'unknown' }, 'gemini', NOW)).toBeNull();
+  });
+});
+
+describe('toneOf', () => {
+  it('splits healthy, running low and low', () => {
+    expect([100, 50, 49, 20, 19, 0].map(toneOf)).toEqual([
+      'good',
+      'good',
+      'warn',
+      'warn',
+      'low',
+      'low',
+    ]);
+    expect(toneOf(null)).toBe('none');
+  });
+});
+
+describe('healthOf and selectable', () => {
+  it('classifies every state', () => {
+    const states = (state: Quota['state']) => account('a', { quota: { state } });
+    expect(healthOf(account('a'))).toBe('ok');
+    expect(healthOf(states('unknown'))).toBe('pending');
+    expect(healthOf(states('no_keychain'))).toBe('login');
+    expect(healthOf(states('auth_failed'))).toBe('login');
+    expect(healthOf(states('ineligible'))).toBe('unavailable');
+    expect(healthOf(states('timeout'))).toBe('unreachable');
+    expect(healthOf(account('a', { has_login: false }))).toBe('login');
+  });
+
+  it('only blocks accounts that cannot sign in', () => {
+    expect(selectable(account('a'))).toBe(true);
+    expect(selectable(account('a', { quota: { state: 'timeout' } }))).toBe(true);
+    expect(selectable(account('a', { quota: { state: 'unknown' } }))).toBe(true);
+    expect(selectable(account('a', { has_login: false }))).toBe(false);
+    expect(selectable(account('a', { quota: { state: 'ineligible' } }))).toBe(false);
+  });
+});
+
+describe('autoPick', () => {
+  const low = account('low', { quota: quota({ gw: 90, g5: 10, cw: 90, c5: 90 }) });
+  const high = account('high', { quota: quota({ gw: 70, g5: 70, cw: 70, c5: 70 }) });
+
+  it('prefers the rotation member with the most left in the family', () => {
+    expect(autoPick([low, high], 'gemini', NOW)?.email).toBe('high');
+    expect(autoPick([low, high], 'claude', NOW)?.email).toBe('low');
+  });
+
+  it('keeps list order on ties and skips accounts outside the rotation', () => {
+    expect(autoPick([account('first'), account('second')], 'gemini', NOW)?.email).toBe('first');
+    const out = account('out', { in_rotation: false });
+    expect(autoPick([out, low], 'gemini', NOW)?.email).toBe('low');
+    expect(autoPick([out], 'gemini', NOW)).toBeNull();
+  });
+
+  it('counts unknown quota as nothing left, but still a candidate', () => {
+    const unknown = account('unknown', { quota: { state: 'unknown' } });
+    expect(autoPick([unknown], 'gemini', NOW)?.email).toBe('unknown');
+    expect(autoPick([unknown, low], 'gemini', NOW)?.email).toBe('low');
+  });
+});

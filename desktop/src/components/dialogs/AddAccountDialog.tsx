@@ -1,0 +1,143 @@
+import { useState } from 'react';
+import { useNow } from '../../state/useNow';
+import { useUi } from '../../state/ui';
+import { Button } from '../ui/Button';
+import { Dialog } from '../ui/Dialog';
+import { Icon } from '../ui/Icon';
+import { Spinner } from '../ui/Spinner';
+import { useAddAccountFlow } from './useAddAccountFlow';
+import type { AddAccountPhase } from './useAddAccountFlow';
+
+function Busy({ text, hint }: { text: string; hint?: string }) {
+  return (
+    <div className="flow-state">
+      <Spinner />
+      <p>{text}</p>
+      {hint && <p className="faint">{hint}</p>}
+    </div>
+  );
+}
+
+function SignIn({
+  phase,
+  onSubmit,
+  onReopen,
+}: {
+  phase: Extract<AddAccountPhase, { kind: 'sign-in' }>;
+  onSubmit(code: string): void;
+  onReopen(): void;
+}) {
+  const [code, setCode] = useState('');
+  const left = Math.max(0, Math.ceil((phase.deadline - useNow(1000)) / 1000));
+  const filled = code.trim() !== '';
+  return (
+    <form
+      className="steps"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (filled && !phase.checking) onSubmit(code.trim());
+      }}
+    >
+      <ol>
+        <li>
+          <span>已在浏览器中打开 Google 登录页。</span>
+          <Button small variant="ghost" icon={<Icon name="external" size={13} />} onClick={onReopen}>
+            重新打开
+          </Button>
+        </li>
+        <li>选择要添加的账号，并点击允许。</li>
+        <li>页面会显示一段授权码，复制后粘贴到下面。</li>
+      </ol>
+      <div className="code-entry">
+        <input
+          className="input input--mono"
+          data-autofocus
+          value={code}
+          disabled={phase.checking}
+          spellCheck={false}
+          autoComplete="off"
+          placeholder="在这里粘贴授权码"
+          aria-label="授权码"
+          onChange={(event) => {
+            setCode(event.target.value);
+          }}
+        />
+        <Button variant="primary" type="submit" disabled={!filled} busy={phase.checking}>
+          确认
+        </Button>
+      </div>
+      <p className="faint">{left > 0 ? `请在 ${String(left)} 秒内完成` : '时间到了，请重新开始'}</p>
+    </form>
+  );
+}
+
+function Outcome({
+  tone,
+  title,
+  detail,
+}: {
+  tone: 'good' | 'low';
+  title: string;
+  detail: string;
+}) {
+  return (
+    <div className="flow-state">
+      <span className={`flow-state__icon tone-${tone}`}>
+        <Icon name={tone === 'good' ? 'check' : 'alert'} size={22} />
+      </span>
+      <p className="flow-state__title">{title}</p>
+      <p className="muted">{detail}</p>
+    </div>
+  );
+}
+
+export function AddAccountDialog({ inert }: { inert: boolean }) {
+  const close = useUi((state) => state.close);
+  const { phase, submitCode, reopen, retry } = useAddAccountFlow();
+
+  const footer =
+    phase.kind === 'added' ? (
+      <Button variant="primary" onClick={close}>
+        完成
+      </Button>
+    ) : phase.kind === 'failed' ? (
+      <>
+        <Button onClick={close}>关闭</Button>
+        <Button variant="primary" onClick={retry}>
+          重试
+        </Button>
+      </>
+    ) : (
+      <Button onClick={close}>取消</Button>
+    );
+
+  return (
+    <Dialog title="添加账号" inert={inert} onClose={close} width={500} footer={footer}>
+      {phase.kind === 'starting' && <Busy text="正在准备…" />}
+      {phase.kind === 'waiting' && (
+        <Busy text="正在等待其他操作完成…" hint="有会话正在启动，通常几秒钟后就会继续。" />
+      )}
+      {phase.kind === 'sign-in' && (
+        <SignIn
+          phase={phase}
+          onSubmit={submitCode}
+          onReopen={() => {
+            reopen(phase.url);
+          }}
+        />
+      )}
+      {phase.kind === 'added' && (
+        <Outcome
+          tone="good"
+          title={`已添加 ${phase.email}`}
+          detail={
+            phase.isNew
+              ? '它已加入自动轮换，可以在「账号管理」里调整。'
+              : '这个账号的登录信息已经更新。'
+          }
+        />
+      )}
+      {phase.kind === 'failed' && <Outcome tone="low" title="没有添加成功" detail={phase.message} />}
+    </Dialog>
+  );
+}

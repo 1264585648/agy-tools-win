@@ -1,0 +1,136 @@
+//! What the window can ask the backend to do.
+//!
+//! Anything that can wait on a process or on the login shell runs off the main thread.
+//! Failures are plain sentences for the user.
+
+use crate::core;
+use crate::sessions::{NewSession, Sessions};
+use crate::shell_env;
+use crate::stream::{Kind, Started, Streams};
+use serde_json::{json, Value};
+use tauri::ipc::{Channel, InvokeResponseBody};
+use tauri::{AppHandle, Manager, State};
+
+async fn blocking<T, F>(job: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(job)
+        .await
+        .map_err(|_| "应用内部出错，请重新打开后再试".to_string())?
+}
+
+#[tauri::command]
+pub async fn health() -> Result<Value, String> {
+    blocking(|| core::run_json(&["health"])).await
+}
+
+#[tauri::command]
+pub async fn install_hook() -> Result<Value, String> {
+    blocking(|| core::run_json(&["install-hook"])).await
+}
+
+#[tauri::command]
+pub async fn accounts() -> Result<Value, String> {
+    blocking(|| core::run_json(&["accounts"])).await
+}
+
+#[tauri::command]
+pub async fn models() -> Result<Value, String> {
+    blocking(|| core::run_json(&["models"])).await
+}
+
+#[tauri::command]
+pub async fn set_rotation(email: String, enabled: bool) -> Result<Value, String> {
+    let state = if enabled { "on" } else { "off" };
+    blocking(move || core::run_json(&["rotation", &email, state])).await
+}
+
+#[tauri::command]
+pub async fn remove_account(email: String) -> Result<Value, String> {
+    blocking(move || core::run_json(&["remove", &email])).await
+}
+
+#[tauri::command]
+pub async fn default_directory() -> Result<String, String> {
+    blocking(|| Ok(shell_env::home())).await
+}
+
+#[tauri::command]
+pub async fn start_refresh(app: AppHandle, force: bool) -> Result<(), String> {
+    blocking(move || {
+        let args: &[&str] = if force {
+            &["refresh", "--force"]
+        } else {
+            &["refresh"]
+        };
+        app.state::<Streams>()
+            .start(&app, Kind::Refresh, args)
+            .map(|_| ())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn start_add_account(app: AppHandle) -> Result<(), String> {
+    blocking(move || {
+        match app
+            .state::<Streams>()
+            .start(&app, Kind::AddAccount, &["add-account"])?
+        {
+            Started::Launched => Ok(()),
+            Started::AlreadyRunning => Err("已有一个添加账号的流程正在进行".to_string()),
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn submit_auth_code(streams: State<'_, Streams>, code: String) -> Result<(), String> {
+    let message = json!({ "cmd": "code", "value": code });
+    if streams.send(Kind::AddAccount, &message) {
+        Ok(())
+    } else {
+        Err("添加账号的流程已经结束，请重新开始".to_string())
+    }
+}
+
+#[tauri::command]
+pub fn cancel_add_account(streams: State<'_, Streams>) {
+    streams.send(Kind::AddAccount, &json!({ "cmd": "cancel" }));
+}
+
+#[tauri::command]
+pub async fn create_session(
+    app: AppHandle,
+    request: NewSession,
+    on_data: Channel<InvokeResponseBody>,
+) -> Result<String, String> {
+    blocking(move || app.state::<Sessions>().create(&app, &request, on_data)).await
+}
+
+#[tauri::command]
+pub fn write_session(sessions: State<'_, Sessions>, id: String, data: String) {
+    sessions.write(&id, &data);
+}
+
+#[tauri::command]
+pub fn resize_session(sessions: State<'_, Sessions>, id: String, cols: u16, rows: u16) {
+    sessions.resize(&id, cols, rows);
+}
+
+#[tauri::command]
+pub fn close_session(sessions: State<'_, Sessions>, id: String) {
+    sessions.close(&id);
+}
+
+#[tauri::command]
+pub fn running_sessions(sessions: State<'_, Sessions>) -> usize {
+    sessions.running()
+}
+
+#[tauri::command]
+pub fn quit_app(app: AppHandle) {
+    app.exit(0);
+}

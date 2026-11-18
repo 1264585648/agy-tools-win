@@ -1,0 +1,112 @@
+//! The Python core (`agy-core`): where it lives and how short commands are run.
+
+use crate::{proc, shell_env};
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::Duration;
+
+const SHORT_COMMAND_TIMEOUT: Duration = Duration::from_secs(90);
+const MISSING: &str = "找不到 Agy 核心组件，请重新安装应用";
+const UNREADABLE: &str = "Agy 核心组件没有返回有效结果，请重新打开应用后再试";
+const FAILED: &str = "Agy 核心组件运行失败，请重新打开应用后再试";
+
+/// The installed link first, then the copy next to the sources this app was built from.
+fn candidates(home: &str) -> [PathBuf; 2] {
+    [
+        Path::new(home).join(".local/bin/agy-core"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/agy-core"),
+    ]
+}
+
+pub fn locate() -> Result<PathBuf, String> {
+    candidates(&shell_env::home())
+        .into_iter()
+        .find(|path| path.is_file())
+        .ok_or_else(|| MISSING.to_string())
+}
+
+/// A core invocation with the user's login environment, ready to be spawned.
+pub fn command(args: &[&str]) -> Result<Command, String> {
+    let mut command = Command::new(locate()?);
+    command
+        .args(args)
+        .env_clear()
+        .envs(shell_env::get())
+        .current_dir(shell_env::home());
+    Ok(command)
+}
+
+/// Runs a short command and returns the JSON object it printed.
+pub fn run_json(args: &[&str]) -> Result<Value, String> {
+    let output = proc::run(&mut command(args)?, SHORT_COMMAND_TIMEOUT).map_err(|error| {
+        eprintln!("agy-core {args:?}: {error}");
+        match error.kind() {
+            std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied => {
+                MISSING.to_string()
+            }
+            _ => FAILED.to_string(),
+        }
+    })?;
+    interpret(output.status.success(), &output.stdout, &output.stderr)
+}
+
+/// The answer in the last line of stdout. The core reports failures as `{"error": "..."}`,
+/// already worded for the user; anything else it prints (a Python traceback) stays in the log.
+fn interpret(success: bool, stdout: &[u8], stderr: &[u8]) -> Result<Value, String> {
+    let text = String::from_utf8_lossy(stdout);
+    let parsed = text
+        .lines()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+        .and_then(|line| serde_json::from_str::<Value>(line).ok());
+    match parsed {
+        Some(value) => match value.get("error").and_then(Value::as_str) {
+            Some(message) => Err(message.to_string()),
+            None if success => Ok(value),
+            None => Err(FAILED.to_string()),
+        },
+        None => {
+            eprintln!(
+                "agy-core: unreadable output: {}",
+                String::from_utf8_lossy(stderr)
+            );
+            Err(UNREADABLE.to_string())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn returns_the_last_json_line() {
+        let value = interpret(true, b"warning\n{\"ok\": true}\n\n", b"").expect("ok");
+        assert_eq!(value["ok"], true);
+    }
+
+    #[test]
+    fn surfaces_the_cores_own_error_message() {
+        let error = interpret(false, "{\"error\": \"账号不存在\"}\n".as_bytes(), b"").unwrap_err();
+        assert_eq!(error, "账号不存在");
+    }
+
+    #[test]
+    fn keeps_tracebacks_out_of_the_message() {
+        let error = interpret(false, b"", b"Traceback (most recent call last): ...").unwrap_err();
+        assert_eq!(error, UNREADABLE);
+    }
+
+    #[test]
+    fn a_failing_exit_without_an_error_field_is_a_failure() {
+        assert_eq!(interpret(false, b"{\"fine\": 1}", b"").unwrap_err(), FAILED);
+    }
+
+    #[test]
+    fn finds_the_core_next_to_the_sources() {
+        let [_, bundled] = candidates("/nonexistent-home");
+        assert!(bundled.is_file(), "{bundled:?}");
+        assert!(locate().is_ok());
+    }
+}

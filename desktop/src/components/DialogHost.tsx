@@ -1,0 +1,37 @@
+import { useUi } from '../state/ui';
+import type { Dialog } from '../state/ui';
+import { AccountsDialog } from './dialogs/AccountsDialog';
+import { AddAccountDialog } from './dialogs/AddAccountDialog';
+import { CloseSessionDialog, QuitDialog } from './dialogs/ConfirmDialogs';
+import { NewSessionDialog } from './dialogs/NewSessionDialog';
+
+function Entry({ dialog, inert }: { dialog: Dialog; inert: boolean }) {
+  switch (dialog.kind) {
+    case 'new-session':
+      return <NewSessionDialog preset={dialog.preset} inert={inert} />;
+    case 'accounts':
+      return <AccountsDialog inert={inert} />;
+    case 'add-account':
+      return <AddAccountDialog inert={inert} />;
+    case 'close-session':
+      return <CloseSessionDialog id={dialog.id} inert={inert} />;
+    case 'quit':
+      return <QuitDialog inert={inert} />;
+  }
+}
+
+/** The open dialogs, stacked; only the top one can be used. */
+export function DialogHost() {
+  const dialogs = useUi((state) => state.dialogs);
+  return (
+    <>
+      {dialogs.map((dialog, index) => (
+        <Entry
+          key={`${String(index)}-${dialog.kind}`}
+          dialog={dialog}
+          inert={index < dialogs.length - 1}
+        />
+      ))}
+    </>
+  );
+}

@@ -1,0 +1,59 @@
+:root {
+  color-scheme: dark;
+  --bg-app: #0e0f15;
+  --bg-sidebar: #14151d;
+  --bg-elevated: #1a1b25;
+  --bg-sunken: #10111a;
+  --bg-hover: rgba(255, 255, 255, 0.055);
+  --bg-active: rgba(255, 255, 255, 0.1);
+  --border: rgba(255, 255, 255, 0.085);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text: #e9eaf2;
+  --text-2: #a4a7ba;
+  --text-3: #6d7086;
+  --accent: #8b7cf6;
+  --accent-hover: #9d90fa;
+  --accent-soft: rgba(139, 124, 246, 0.16);
+  --on-accent: #ffffff;
+  --good: #4ade80;
+  --warn: #fbbf24;
+  --low: #f87171;
+  --info: #7dd3fc;
+  --shadow: 0 24px 64px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --scrim: rgba(6, 7, 12, 0.62);
+
+  --sidebar-width: 280px;
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --fast: 140ms;
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif;
+  --mono: 'SF Mono', 'JetBrains Mono', Menlo, Monaco, 'PingFang SC', monospace;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg-app: #f6f6fa;
+    --bg-sidebar: #ecedf3;
+    --bg-elevated: #ffffff;
+    --bg-sunken: #f0f1f6;
+    --bg-hover: rgba(20, 22, 40, 0.05);
+    --bg-active: rgba(20, 22, 40, 0.09);
+    --border: rgba(20, 22, 40, 0.1);
+    --border-strong: rgba(20, 22, 40, 0.2);
+    --text: #191a24;
+    --text-2: #585b70;
+    --text-3: #8a8da2;
+    --accent: #6a59e6;
+    --accent-hover: #5846d8;
+    --accent-soft: rgba(106, 89, 230, 0.12);
+    --good: #16a34a;
+    --warn: #d97706;
+    --low: #dc2626;
+    --info: #0284c7;
+    --shadow: 0 24px 64px rgba(30, 32, 60, 0.22), 0 0 0 1px rgba(20, 22, 40, 0.08);
+    --scrim: rgba(30, 32, 50, 0.38);
+  }
+}

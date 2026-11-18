@@ -1,0 +1,99 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { getBridge } from '../../bridge';
+import { useAccounts } from '../../state/accounts';
+import { errorMessage } from '../../state/ui';
+
+export type AddAccountPhase =
+  | { kind: 'starting' }
+  | { kind: 'waiting' }
+  | { kind: 'sign-in'; url: string; deadline: number; checking: boolean }
+  | { kind: 'added'; email: string; isNew: boolean }
+  | { kind: 'failed'; message: string };
+
+const INCOMPLETE = '添加没有完成，请重试';
+
+/** One attempt at adding an account: start it, follow its events, cancel it when abandoned. */
+export function useAddAccountFlow() {
+  const [phase, setPhase] = useState<AddAccountPhase>({ kind: 'starting' });
+  /** The backend has an attempt under way. */
+  const running = useRef(false);
+
+  const launch = useCallback(() => {
+    running.current = true;
+    getBridge()
+      .startAddAccount()
+      .catch((error: unknown) => {
+        running.current = false;
+        setPhase({ kind: 'failed', message: errorMessage(error) });
+      });
+  }, []);
+
+  const retry = useCallback(() => {
+    setPhase({ kind: 'starting' });
+    launch();
+  }, [launch]);
+
+  useEffect(() => {
+    const bridge = getBridge();
+    const unsubscribe = bridge.onAddAccount((event) => {
+      switch (event.event) {
+        case 'waiting':
+          setPhase((current) => (current.kind === 'starting' ? { kind: 'waiting' } : current));
+          break;
+        case 'url':
+          void bridge.openUrl(event.url).catch(() => undefined);
+          setPhase({
+            kind: 'sign-in',
+            url: event.url,
+            deadline: Date.now() + event.expires_in * 1000,
+            checking: false,
+          });
+          break;
+        case 'added':
+          running.current = false;
+          setPhase({ kind: 'added', email: event.email, isNew: event.is_new });
+          void useAccounts.getState().reload();
+          void useAccounts.getState().refreshQuota(false);
+          break;
+        case 'error':
+          running.current = false;
+          setPhase({ kind: 'failed', message: event.message });
+          break;
+        case 'cancelled':
+          running.current = false;
+          break;
+        case 'exit':
+          if (running.current) {
+            running.current = false;
+            setPhase((current) =>
+              current.kind === 'added' || current.kind === 'failed'
+                ? current
+                : { kind: 'failed', message: INCOMPLETE },
+            );
+          }
+          break;
+      }
+    });
+    launch();
+    return () => {
+      unsubscribe();
+      if (running.current) void bridge.cancelAddAccount();
+    };
+  }, [launch]);
+
+  const submitCode = useCallback((code: string) => {
+    setPhase((current) => (current.kind === 'sign-in' ? { ...current, checking: true } : current));
+    getBridge()
+      .submitAuthCode(code)
+      .catch((error: unknown) => {
+        running.current = false;
+        setPhase({ kind: 'failed', message: errorMessage(error) });
+      });
+  }, []);
+
+  const reopen = useCallback((url: string) => {
+    void getBridge().openUrl(url).catch(() => undefined);
+  }, []);
+
+  return { phase, submitCode, reopen, retry };
+}

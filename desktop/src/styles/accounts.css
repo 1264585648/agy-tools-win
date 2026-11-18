@@ -1,0 +1,106 @@
+.accounts-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 4px 0 14px;
+}
+.accounts-intro p {
+  margin: 0;
+  line-height: 1.55;
+}
+.account-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.account-card {
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
+}
+.account-card__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.account-card__who {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.account-card__email {
+  overflow: hidden;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-card__rotation {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.account-card__note,
+.account-card__stale {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0 0;
+  color: var(--warn);
+}
+.account-card__stale {
+  color: var(--text-3);
+  font-size: 12px;
+}
+.account-card__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-height: 26px;
+  margin-top: 10px;
+}
+
+.quotas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 14px;
+}
+.quotas__family {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.quotas__name {
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 650;
+}
+.quota-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 36px;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 1px;
+  font-size: 12px;
+}
+.quota-row__window {
+  color: var(--text-3);
+}
+.quota-row__pct {
+  color: var(--tone);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+}
+.quota-row__reset {
+  grid-column: 2 / 4;
+  color: var(--text-3);
+  font-size: 11px;
+}

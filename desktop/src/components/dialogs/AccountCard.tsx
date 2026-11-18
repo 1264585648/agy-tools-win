@@ -1,0 +1,149 @@
+import { useState } from 'react';
+import { resetLabel, localPart } from '../../domain/format';
+import {
+  FAMILY_LABEL,
+  HEALTH_TEXT,
+  bucketPct,
+  familyKeys,
+  healthOf,
+  toneOf,
+} from '../../domain/quota';
+import type { Account, Family } from '../../domain/types';
+import { useAccounts } from '../../state/accounts';
+import { useUi } from '../../state/ui';
+import { Avatar } from '../ui/Avatar';
+import { Button } from '../ui/Button';
+import { Icon } from '../ui/Icon';
+import { QuotaBar } from '../ui/QuotaBar';
+import { Switch } from '../ui/Switch';
+
+const FAMILIES: Family[] = ['gemini', 'claude'];
+const WINDOWS = ['5 小时', '每周'] as const;
+
+function QuotaRow({
+  account,
+  family,
+  index,
+  now,
+}: {
+  account: Account;
+  family: Family;
+  index: 0 | 1;
+  now: number;
+}) {
+  const bucket = account.quota.buckets?.[familyKeys(family)[index]];
+  const pct = bucketPct(bucket, now);
+  const tone = toneOf(pct);
+  return (
+    <div className="quota-row">
+      <span className="quota-row__window">{WINDOWS[index]}</span>
+      <QuotaBar pct={pct} tone={tone} label={`${FAMILY_LABEL[family]} ${WINDOWS[index]}额度`} />
+      <span className={`quota-row__pct tone-${tone}`}>{pct === null ? '—' : `${String(pct)}%`}</span>
+      <span className="quota-row__reset">{bucket ? resetLabel(bucket.reset, now) : ''}</span>
+    </div>
+  );
+}
+
+function Quotas({ account, now }: { account: Account; now: number }) {
+  return (
+    <div className="quotas">
+      {FAMILIES.map((family) => (
+        <div key={family} className="quotas__family">
+          <span className="quotas__name">{FAMILY_LABEL[family]}</span>
+          <QuotaRow account={account} family={family} index={0} now={now} />
+          <QuotaRow account={account} family={family} index={1} now={now} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function AccountCard({ account, now }: { account: Account; now: number }) {
+  const setRotation = useAccounts((state) => state.setRotation);
+  const remove = useAccounts((state) => state.remove);
+  const openDialog = useUi((state) => state.open);
+  const [confirming, setConfirming] = useState(false);
+  const health = healthOf(account);
+  const showQuota = health === 'ok' || health === 'unreachable';
+  const stale = account.quota.failure !== undefined && showQuota;
+
+  return (
+    <li className="account-card">
+      <div className="account-card__head">
+        <Avatar email={account.email} size={32} />
+        <div className="account-card__who">
+          <span className="account-card__email">{account.email}</span>
+          <span className="faint">{account.auth_method === 'consumer' ? '个人账号' : 'Google 账号'}</span>
+        </div>
+        <label className="account-card__rotation">
+          <span className="muted">参与自动轮换</span>
+          <Switch
+            checked={account.in_rotation}
+            label={`${localPart(account.email)} 参与自动轮换`}
+            onChange={(enabled) => {
+              void setRotation(account.email, enabled);
+            }}
+          />
+        </label>
+      </div>
+
+      {showQuota ? (
+        <Quotas account={account} now={now} />
+      ) : (
+        <p className="account-card__note">
+          <Icon name="alert" size={14} />
+          {HEALTH_TEXT[health]}
+        </p>
+      )}
+      {stale && <p className="account-card__stale">最近一次更新没有成功，显示的是之前的数据。</p>}
+
+      <div className="account-card__actions">
+        {confirming ? (
+          <>
+            <span className="muted">从管家中移除这个账号？</span>
+            <Button
+              small
+              onClick={() => {
+                setConfirming(false);
+              }}
+            >
+              取消
+            </Button>
+            <Button
+              small
+              variant="danger"
+              onClick={() => {
+                void remove(account.email);
+              }}
+            >
+              移除
+            </Button>
+          </>
+        ) : (
+          <>
+            {(health === 'login' || health === 'unreachable') && (
+              <Button
+                small
+                onClick={() => {
+                  openDialog({ kind: 'add-account' });
+                }}
+              >
+                重新登录
+              </Button>
+            )}
+            <Button
+              small
+              variant="ghost"
+              icon={<Icon name="trash" size={13} />}
+              onClick={() => {
+                setConfirming(true);
+              }}
+            >
+              移除
+            </Button>
+          </>
+        )}
+      </div>
+    </li>
+  );
+}

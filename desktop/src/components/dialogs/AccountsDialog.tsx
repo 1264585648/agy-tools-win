@@ -1,0 +1,64 @@
+import { useAccounts } from '../../state/accounts';
+import { useUi } from '../../state/ui';
+import { useNow } from '../../state/useNow';
+import { Button } from '../ui/Button';
+import { Dialog } from '../ui/Dialog';
+import { Icon } from '../ui/Icon';
+import { AccountCard } from './AccountCard';
+
+export function AccountsDialog({ inert }: { inert: boolean }) {
+  const close = useUi((state) => state.close);
+  const openDialog = useUi((state) => state.open);
+  const accounts = useAccounts((state) => state.snapshot?.accounts ?? []);
+  const refreshing = useAccounts((state) => state.refresh !== null);
+  const refreshQuota = useAccounts((state) => state.refreshQuota);
+  const now = useNow(30_000);
+
+  return (
+    <Dialog
+      title="账号管理"
+      inert={inert}
+      onClose={close}
+      width={680}
+      footer={
+        <>
+          <span className="dialog__foot-note">额度会在后台自动更新</span>
+          <Button
+            busy={refreshing}
+            icon={<Icon name="refresh" />}
+            onClick={() => void refreshQuota(true)}
+          >
+            立即刷新
+          </Button>
+          <Button variant="primary" onClick={close}>
+            完成
+          </Button>
+        </>
+      }
+    >
+      <div className="accounts-intro">
+        <p className="muted">
+          打开「参与自动轮换」的账号，会在自动轮换的会话额度用完时依次接替。固定账号的会话不受影响。
+        </p>
+        <Button
+          variant="primary"
+          icon={<Icon name="plus" />}
+          onClick={() => {
+            openDialog({ kind: 'add-account' });
+          }}
+        >
+          添加账号
+        </Button>
+      </div>
+      {accounts.length === 0 ? (
+        <p className="notice">还没有账号。点「添加账号」，用浏览器登录一次 Google 账号即可。</p>
+      ) : (
+        <ul className="account-cards">
+          {accounts.map((account) => (
+            <AccountCard key={account.email} account={account} now={now} />
+          ))}
+        </ul>
+      )}
+    </Dialog>
+  );
+}

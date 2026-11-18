@@ -1,0 +1,293 @@
+// A bridge that simulates the backend: for previewing the interface in a plain browser and for
+// tests. In a simulated session, typing `/exhaust`, `/fail` or `/exit` plays those endings.
+
+import { AUTO } from '../domain/types';
+import type {
+  AccountsSnapshot,
+  Health,
+  Model,
+  SessionRequest,
+  SessionStatus,
+} from '../domain/types';
+import { autoPick, familyOf } from '../domain/quota';
+import { account, quotaOf, sampleSnapshot, SAMPLE_MODELS } from './mock-data';
+import type {
+  AddAccountEvent,
+  Bridge,
+  MenuAction,
+  RefreshEvent,
+  Unsubscribe,
+} from './types';
+
+export interface MockOptions {
+  /** Artificial latency of every call, in milliseconds. */
+  delay?: number;
+  snapshot?: AccountsSnapshot;
+  models?: Model[];
+  health?: Health;
+  homeDirectory?: string;
+}
+
+export interface MockControls {
+  emitMenu(action: MenuAction): void;
+  requestClose(): void;
+  /** Everything typed into each session, in order. */
+  typed: Map<string, string[]>;
+  closed: string[];
+  /** Cancels whatever the simulation still has scheduled. */
+  dispose(): void;
+}
+
+interface LiveSession {
+  request: SessionRequest;
+  email: string;
+  onOutput: (bytes: Uint8Array) => void;
+  line: string;
+}
+
+export type MockBridge = Bridge & { controls: MockControls };
+
+class Listeners<A extends unknown[]> {
+  private readonly handlers = new Set<(...args: A) => void>();
+
+  add(handler: (...args: A) => void): Unsubscribe {
+    this.handlers.add(handler);
+    return () => {
+      this.handlers.delete(handler);
+    };
+  }
+
+  emit(...args: A): void {
+    this.handlers.forEach((handler) => {
+      handler(...args);
+    });
+  }
+}
+
+const encoder = new TextEncoder();
+const NEW_ACCOUNT = 'new.user@gmail.com';
+
+export function createMockBridge(options: MockOptions = {}): MockBridge {
+  const delay = options.delay ?? 0;
+  const home = options.homeDirectory ?? '/Users/me';
+  let snapshot = options.snapshot ?? sampleSnapshot();
+  const refresh = new Listeners<[RefreshEvent]>();
+  const adding = new Listeners<[AddAccountEvent]>();
+  const status = new Listeners<[string, SessionStatus]>();
+  const exits = new Listeners<[string, number | null]>();
+  const menu = new Listeners<[MenuAction]>();
+  const closing = new Listeners<[]>();
+  const live = new Map<string, LiveSession>();
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  const controls: MockControls = {
+    emitMenu: (action) => {
+      menu.emit(action);
+    },
+    requestClose: () => {
+      closing.emit();
+    },
+    typed: new Map(),
+    closed: [],
+    dispose: () => {
+      timers.forEach(clearTimeout);
+      timers.clear();
+    },
+  };
+  let counter = 0;
+  let refreshing = false;
+  let addingAccount = false;
+
+  const later = (ms: number, action: () => void) => {
+    const timer = setTimeout(() => {
+      timers.delete(timer);
+      action();
+    }, ms);
+    timers.add(timer);
+  };
+  const answer = <T>(value: T): Promise<T> =>
+    delay === 0
+      ? Promise.resolve(value)
+      : new Promise((resolve) => {
+          later(delay, () => {
+            resolve(value);
+          });
+        });
+
+  const write = (id: string, text: string) => {
+    live.get(id)?.onOutput(encoder.encode(text));
+  };
+
+  const end = (id: string, code: number | null) => {
+    live.delete(id);
+    exits.emit(id, code);
+  };
+
+  const runningStatus = (request: SessionRequest, email: string): SessionStatus => ({
+    mode: request.account === AUTO ? 'auto' : 'pinned',
+    model: request.model,
+    account: email,
+    state: 'running',
+    conversation_id: `conv-${String(counter)}`,
+    message: '',
+    updated_at: Date.now() / 1000,
+  });
+
+  const play = (id: string, session: LiveSession, line: string) => {
+    const { request, email } = session;
+    const command = line.trim();
+    if (command === '/exit') {
+      write(id, '\r\n\x1b[2m再见。\x1b[0m\r\n');
+      end(id, 0);
+    } else if (command === '/fail') {
+      status.emit(id, {
+        ...runningStatus(request, email),
+        state: 'failed',
+        message: '登录的账号与所选账号不一致，已取消启动',
+      });
+      end(id, 2);
+    } else if (command === '/exhaust') {
+      status.emit(id, {
+        ...runningStatus(request, email),
+        state: 'exhausted',
+        message: `${email} 的额度已用完`,
+      });
+      write(id, '\r\n\x1b[33m额度已用完。\x1b[0m\r\n> ');
+    } else {
+      write(id, `\r\n\x1b[2m（模拟回复）\x1b[0m 收到：${command}\r\n> `);
+    }
+  };
+
+  return {
+    controls,
+    health: () => answer(options.health ?? { agy_installed: true, hook_problem: null, recovered_login: false }),
+    installHook: () => answer(undefined),
+    accounts: () => answer(structuredClone(snapshot)),
+    models: () => answer(options.models ?? SAMPLE_MODELS),
+    setRotation: (email, enabled) => {
+      snapshot = {
+        ...snapshot,
+        accounts: snapshot.accounts.map((item) =>
+          item.email === email ? { ...item, in_rotation: enabled } : item,
+        ),
+      };
+      return answer(undefined);
+    },
+    removeAccount: (email) => {
+      snapshot = { ...snapshot, accounts: snapshot.accounts.filter((item) => item.email !== email) };
+      return answer(undefined);
+    },
+    defaultDirectory: () => answer(home),
+    pickDirectory: () => answer(`${home}/projects/picked-folder`),
+    openUrl: () => answer(undefined),
+
+    startRefresh: () => {
+      if (refreshing) return answer(undefined);
+      refreshing = true;
+      const total = snapshot.accounts.length;
+      snapshot.accounts.forEach((item, index) => {
+        later(120 * (index + 1), () => {
+          refresh.emit({ event: 'progress', position: index + 1, total, email: item.email });
+        });
+      });
+      later(120 * (total + 1), () => {
+        refreshing = false;
+        refresh.emit({ event: 'done' });
+        refresh.emit({ event: 'exit', code: 0 });
+      });
+      return answer(undefined);
+    },
+    startAddAccount: () => {
+      if (addingAccount) return Promise.reject(new Error('已有一个添加账号的流程正在进行'));
+      addingAccount = true;
+      later(400, () => {
+        adding.emit({ event: 'url', url: 'https://accounts.google.com/o/oauth2/auth?mock=1', expires_in: 75 });
+      });
+      return answer(undefined);
+    },
+    submitAuthCode: (code) => {
+      if (!addingAccount) return Promise.reject(new Error('添加账号的流程已经结束，请重新开始'));
+      later(300, () => {
+        addingAccount = false;
+        if (code.trim() === 'bad') {
+          adding.emit({ event: 'error', message: '授权没有完成，请重新添加' });
+        } else {
+          snapshot = {
+            ...snapshot,
+            accounts: [
+              ...snapshot.accounts,
+              account(NEW_ACCOUNT, { quota: quotaOf({ gw: 100, g5: 100, cw: 100, c5: 100 }) }),
+            ],
+          };
+          adding.emit({ event: 'added', email: NEW_ACCOUNT, is_new: true, auth_method: 'consumer' });
+        }
+        adding.emit({ event: 'exit', code: 0 });
+      });
+      return answer(undefined);
+    },
+    cancelAddAccount: () => {
+      if (addingAccount) {
+        addingAccount = false;
+        later(50, () => {
+          adding.emit({ event: 'cancelled' });
+          adding.emit({ event: 'exit', code: 130 });
+        });
+      }
+      return answer(undefined);
+    },
+
+    createSession: async (request, onOutput) => {
+      if (request.cwd === '/missing') return Promise.reject(new Error('找不到工作目录'));
+      counter += 1;
+      const id = `mock-${String(counter)}`;
+      const email =
+        request.account === AUTO
+          ? (autoPick(snapshot.accounts, familyOf(request.model), Date.now())?.email ?? '')
+          : request.account;
+      live.set(id, { request, email, onOutput, line: '' });
+      const base = runningStatus(request, '');
+      later(0, () => {
+        status.emit(id, { ...base, state: 'starting' });
+      });
+      later(900, () => {
+        status.emit(id, { ...base, account: email });
+        write(
+          id,
+          `\x1b[1;36mAntigravity\x1b[0m \x1b[2m(模拟)\x1b[0m\r\n\x1b[2m${request.cwd}\x1b[0m\r\n\r\n` +
+            '输入 /exhaust、/fail 或 /exit 可以看到对应的状态。\r\n\r\n> ',
+        );
+      });
+      return answer(id);
+    },
+    writeSession: (id, data) => {
+      controls.typed.set(id, [...(controls.typed.get(id) ?? []), data]);
+      const session = live.get(id);
+      if (!session) return;
+      for (const char of data) {
+        if (char === '\r') {
+          const line = session.line;
+          session.line = '';
+          play(id, session, line);
+        } else {
+          write(id, char);
+          session.line += char;
+        }
+      }
+    },
+    resizeSession: () => undefined,
+    closeSession: (id) => {
+      controls.closed.push(id);
+      later(30, () => {
+        end(id, null);
+      });
+    },
+    runningSessions: () => answer(live.size),
+    quit: () => answer(undefined),
+
+    onRefresh: (handler) => refresh.add(handler),
+    onAddAccount: (handler) => adding.add(handler),
+    onSessionStatus: (handler) => status.add(handler),
+    onSessionExit: (handler) => exits.add(handler),
+    onMenu: (handler) => menu.add(handler),
+    onCloseRequested: (handler) => closing.add(handler),
+  };
+}

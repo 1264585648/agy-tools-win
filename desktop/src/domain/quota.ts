@@ -1,0 +1,109 @@
+// Reading an account's quota: what is left, how healthy the account is, and which one auto
+// rotation would start on.
+
+import { resetPassed } from './format';
+import type { Account, Bucket, Family, Quota, QuotaKey } from './types';
+
+const FAMILY_KEYS: Record<Family, readonly [QuotaKey, QuotaKey]> = {
+  gemini: ['gw', 'g5'],
+  claude: ['cw', 'c5'],
+};
+const ALL_KEYS: readonly QuotaKey[] = ['gw', 'g5', 'cw', 'c5'];
+
+export const FAMILY_LABEL: Record<Family, string> = { gemini: 'Gemini', claude: 'Claude · GPT' };
+export const WINDOW_LABEL = { five_hours: '5 小时', weekly: '每周' } as const;
+
+/** Same thresholds the terminal tools use to call an account healthy, running low, or low. */
+export const LOW_PCT = 20;
+export const HEALTHY_PCT = 50;
+
+export type Tone = 'good' | 'warn' | 'low' | 'none';
+
+export function familyOf(model: string): Family | null {
+  const name = model.toLowerCase();
+  if (name.includes('gemini')) return 'gemini';
+  if (name.includes('claude') || name.includes('gpt')) return 'claude';
+  return null;
+}
+
+export function familyKeys(family: Family): readonly [QuotaKey, QuotaKey] {
+  return FAMILY_KEYS[family];
+}
+
+/** A window that has reset since it was measured is full again. */
+export function bucketPct(bucket: Bucket | undefined, now: number): number | null {
+  if (bucket === undefined || bucket.pct < 0) return null;
+  return resetPassed(bucket.reset, now) ? 100 : bucket.pct;
+}
+
+/** The smallest share left across the family's windows; every window when no family is given. */
+export function remaining(quota: Quota, family: Family | null, now: number): number | null {
+  if (quota.state !== 'ok') return null;
+  const keys = family ? FAMILY_KEYS[family] : ALL_KEYS;
+  const shares = keys.map((key) => bucketPct(quota.buckets?.[key], now));
+  let lowest = 100;
+  for (const share of shares) {
+    if (share === null) return null;
+    lowest = Math.min(lowest, share);
+  }
+  return lowest;
+}
+
+export function toneOf(pct: number | null): Tone {
+  if (pct === null) return 'none';
+  if (pct >= HEALTHY_PCT) return 'good';
+  return pct >= LOW_PCT ? 'warn' : 'low';
+}
+
+export type AccountHealth = 'ok' | 'pending' | 'login' | 'unavailable' | 'unreachable';
+
+export function healthOf(account: Account): AccountHealth {
+  if (!account.has_login) return 'login';
+  switch (account.quota.state) {
+    case 'ok':
+      return 'ok';
+    case 'unknown':
+      return 'pending';
+    case 'no_keychain':
+    case 'auth_failed':
+      return 'login';
+    case 'ineligible':
+      return 'unavailable';
+    case 'parse_err':
+    case 'timeout':
+    case 'error':
+      return 'unreachable';
+  }
+}
+
+export const HEALTH_TEXT: Record<Exclude<AccountHealth, 'ok'>, string> = {
+  pending: '正在获取额度',
+  login: '需要重新登录',
+  unavailable: '当前地区或账号暂未开通',
+  unreachable: '暂时无法获取额度',
+};
+
+/** Whether a session can be pinned to the account right now. */
+export function selectable(account: Account): boolean {
+  const health = healthOf(account);
+  return health !== 'login' && health !== 'unavailable';
+}
+
+/** The account auto rotation starts on: the rotation member with the most quota left. */
+export function autoPick(
+  accounts: readonly Account[],
+  family: Family | null,
+  now: number,
+): Account | null {
+  let best: Account | null = null;
+  let bestPct = -1;
+  for (const account of accounts) {
+    if (!account.in_rotation || !account.has_login) continue;
+    const pct = remaining(account.quota, family, now) ?? 0;
+    if (pct > bestPct) {
+      best = account;
+      bestPct = pct;
+    }
+  }
+  return best;
+}

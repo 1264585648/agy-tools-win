@@ -1,0 +1,148 @@
+import { Channel, invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import { open } from '@tauri-apps/plugin-dialog';
+import { openUrl } from '@tauri-apps/plugin-opener';
+import type {
+  AccountsSnapshot,
+  Health,
+  Model,
+  SessionRequest,
+  SessionStatus,
+} from '../domain/types';
+import type {
+  AddAccountEvent,
+  Bridge,
+  MenuAction,
+  RefreshEvent,
+  Unsubscribe,
+} from './types';
+
+const GENERIC_FAILURE = '操作没有成功，请再试一次';
+
+/** Every backend command with the arguments it takes and the answer it gives. */
+interface Commands {
+  health: { args: undefined; result: Health };
+  install_hook: { args: undefined; result: undefined };
+  accounts: { args: undefined; result: AccountsSnapshot };
+  models: { args: undefined; result: { models: Model[] } };
+  set_rotation: { args: { email: string; enabled: boolean }; result: undefined };
+  remove_account: { args: { email: string }; result: undefined };
+  default_directory: { args: undefined; result: string };
+  start_refresh: { args: { force: boolean }; result: undefined };
+  start_add_account: { args: undefined; result: undefined };
+  submit_auth_code: { args: { code: string }; result: undefined };
+  cancel_add_account: { args: undefined; result: undefined };
+  create_session: {
+    args: { request: SessionRequest; onData: Channel<ArrayBuffer | number[]> };
+    result: string;
+  };
+  write_session: { args: { id: string; data: string }; result: undefined };
+  resize_session: { args: { id: string; cols: number; rows: number }; result: undefined };
+  close_session: { args: { id: string }; result: undefined };
+  running_sessions: { args: undefined; result: number };
+  quit_app: { args: undefined; result: undefined };
+}
+
+type CallArgs<K extends keyof Commands> = Commands[K]['args'] extends undefined
+  ? []
+  : [args: Commands[K]['args']];
+
+/** Backend failures are already sentences for the user. */
+async function call<K extends keyof Commands>(
+  command: K,
+  ...args: CallArgs<K>
+): Promise<Commands[K]['result']> {
+  try {
+    return await invoke<Commands[K]['result']>(command, args[0]);
+  } catch (error) {
+    const message = typeof error === 'string' && error !== '' ? error : GENERIC_FAILURE;
+    throw new Error(message, { cause: error });
+  }
+}
+
+/** Input, resizes and closes of a session that has just ended are not worth reporting. */
+function ignore(): void {
+  // Nothing to do: the session is already gone.
+}
+
+/** Every event the backend emits, with its payload. */
+interface Events {
+  refresh: RefreshEvent;
+  'add-account': AddAccountEvent;
+  'session-status': { id: string; status: SessionStatus };
+  'session-exit': { id: string; code: number | null };
+  menu: MenuAction;
+  'close-requested': null;
+}
+
+function subscribe<K extends keyof Events>(
+  name: K,
+  handler: (payload: Events[K]) => void,
+): Unsubscribe {
+  const ready = listen<Events[K]>(name, (event) => {
+    handler(event.payload);
+  });
+  return () => {
+    void ready.then((unlisten) => {
+      unlisten();
+    });
+  };
+}
+
+function toBytes(message: ArrayBuffer | number[]): Uint8Array {
+  return message instanceof ArrayBuffer ? new Uint8Array(message) : Uint8Array.from(message);
+}
+
+export const tauriBridge: Bridge = {
+  health: () => call('health'),
+  installHook: () => call('install_hook'),
+  accounts: () => call('accounts'),
+  models: async () => (await call('models')).models,
+  setRotation: (email, enabled) => call('set_rotation', { email, enabled }),
+  removeAccount: (email) => call('remove_account', { email }),
+  defaultDirectory: () => call('default_directory'),
+  pickDirectory: async (start) => {
+    const chosen = await open({ directory: true, multiple: false, defaultPath: start });
+    return typeof chosen === 'string' ? chosen : null;
+  },
+  openUrl: (url) => openUrl(url),
+
+  startRefresh: (force) => call('start_refresh', { force }),
+  startAddAccount: () => call('start_add_account'),
+  submitAuthCode: (code) => call('submit_auth_code', { code }),
+  cancelAddAccount: () => call('cancel_add_account'),
+
+  createSession: (request, onOutput) => {
+    const channel = new Channel<ArrayBuffer | number[]>();
+    channel.onmessage = (message) => {
+      onOutput(toBytes(message));
+    };
+    return call('create_session', { request, onData: channel });
+  },
+  writeSession: (id, data) => {
+    void call('write_session', { id, data }).catch(ignore);
+  },
+  resizeSession: (id, cols, rows) => {
+    void call('resize_session', { id, cols, rows }).catch(ignore);
+  },
+  closeSession: (id) => {
+    void call('close_session', { id }).catch(ignore);
+  },
+  runningSessions: () => call('running_sessions'),
+  quit: () => call('quit_app'),
+
+  onRefresh: (handler) => subscribe('refresh', handler),
+  onAddAccount: (handler) => subscribe('add-account', handler),
+  onSessionStatus: (handler) =>
+    subscribe('session-status', ({ id, status }) => {
+      handler(id, status);
+    }),
+  onSessionExit: (handler) =>
+    subscribe('session-exit', ({ id, code }) => {
+      handler(id, code);
+    }),
+  onMenu: (handler) => subscribe('menu', handler),
+  onCloseRequested: (handler) => subscribe('close-requested', () => {
+      handler();
+    }),
+};

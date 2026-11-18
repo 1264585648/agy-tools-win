@@ -1,0 +1,147 @@
+import { create } from 'zustand';
+import { getBridge } from '../bridge';
+import { folderName } from '../domain/format';
+import type { Session, SessionStatus } from '../domain/types';
+import { estimateGrid } from '../terminal/geometry';
+import { disposeTerminal, ManagedTerminal, registerTerminal } from '../terminal/managed';
+import { useUi } from './ui';
+
+export interface StartOptions {
+  account: string;
+  model: string;
+  cwd: string;
+  /** Conversation to reopen; empty or absent for a new one. */
+  resume?: string;
+}
+
+interface SessionsState {
+  sessions: Session[];
+  activeId: string | null;
+  start(options: StartOptions): Promise<string>;
+  activate(id: string): void;
+  cycle(step: 1 | -1): void;
+  /** Ends the session if it is still running and removes it. */
+  close(id: string): void;
+  applyStatus(id: string, status: SessionStatus): void;
+  applyExit(id: string, code: number | null): void;
+}
+
+export const isAlive = (session: Session): boolean => session.exitCode === undefined;
+
+interface Early {
+  status?: SessionStatus;
+  exit?: { code: number | null };
+}
+
+/** Events can beat the call that creates the session; they wait here for it. */
+const early = new Map<string, Early>();
+/** Sessions the user has closed: their last events are dropped. */
+const closed = new Set<string>();
+
+export const useSessions = create<SessionsState>()((set, get) => {
+  const patch = (id: string, change: (session: Session) => Session) => {
+    set((state) => ({
+      sessions: state.sessions.map((session) => (session.id === id ? change(session) : session)),
+    }));
+  };
+  const known = (id: string) => get().sessions.some((session) => session.id === id);
+
+  return {
+    sessions: [],
+    activeId: null,
+
+    start: async (options) => {
+      const bridge = getBridge();
+      const grid = estimateGrid(useUi.getState().stage);
+      // The terminal exists before the session does, so no early output is lost.
+      const session = { id: '' };
+      const terminal = new ManagedTerminal(grid, {
+        send: (data) => {
+          bridge.writeSession(session.id, data);
+        },
+        resize: (cols, rows) => {
+          bridge.resizeSession(session.id, cols, rows);
+        },
+        openLink: (url) => {
+          void bridge.openUrl(url);
+        },
+      });
+      let id: string;
+      try {
+        id = await bridge.createSession({ ...options, resume: options.resume ?? '', ...grid }, (bytes) => {
+          terminal.write(bytes);
+        });
+      } catch (error) {
+        terminal.dispose();
+        throw error;
+      }
+      session.id = id;
+      registerTerminal(id, terminal);
+
+      set((state) => ({
+        sessions: [
+          ...state.sessions,
+          {
+            id,
+            title: folderName(options.cwd),
+            cwd: options.cwd,
+            account: options.account,
+            model: options.model,
+            status: null,
+          },
+        ],
+        activeId: id,
+      }));
+      const pending = early.get(id);
+      early.delete(id);
+      if (pending?.status) get().applyStatus(id, pending.status);
+      if (pending?.exit) get().applyExit(id, pending.exit.code);
+      return id;
+    },
+
+    activate: (id) => {
+      if (known(id)) set({ activeId: id });
+    },
+
+    cycle: (step) => {
+      const { sessions, activeId } = get();
+      if (sessions.length < 2) return;
+      const index = sessions.findIndex((session) => session.id === activeId);
+      const next = sessions[(index + step + sessions.length) % sessions.length];
+      if (next) set({ activeId: next.id });
+    },
+
+    close: (id) => {
+      const session = get().sessions.find((item) => item.id === id);
+      if (!session) return;
+      closed.add(id);
+      if (isAlive(session)) getBridge().closeSession(id);
+      disposeTerminal(id);
+      set((state) => {
+        const index = state.sessions.findIndex((item) => item.id === id);
+        const sessions = state.sessions.filter((item) => item.id !== id);
+        const activeId =
+          state.activeId === id ? (sessions[Math.min(index, sessions.length - 1)]?.id ?? null) : state.activeId;
+        return { sessions, activeId };
+      });
+    },
+
+    applyStatus: (id, status) => {
+      if (closed.has(id)) return;
+      if (!known(id)) {
+        early.set(id, { ...early.get(id), status });
+        return;
+      }
+      patch(id, (session) => ({ ...session, status }));
+    },
+
+    applyExit: (id, code) => {
+      if (closed.has(id)) return;
+      if (!known(id)) {
+        early.set(id, { ...early.get(id), exit: { code } });
+        return;
+      }
+      patch(id, (session) => ({ ...session, exitCode: code }));
+    },
+  };
+});

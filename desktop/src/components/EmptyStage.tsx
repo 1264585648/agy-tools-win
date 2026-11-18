@@ -1,0 +1,49 @@
+import { useAccounts } from '../state/accounts';
+import { openAccounts, openNewSession } from '../state/commands';
+import { useUi } from '../state/ui';
+import { Button } from './ui/Button';
+import { Icon } from './ui/Icon';
+
+export function EmptyStage() {
+  const hasAccounts = useAccounts((state) => (state.snapshot?.accounts.length ?? 0) > 0);
+  const openDialog = useUi((state) => state.open);
+  return (
+    <div className="empty-stage">
+      <div className="empty-stage__mark" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+      </div>
+      {hasAccounts ? (
+        <>
+          <h1>开始一个新会话</h1>
+          <p>选好文件夹和账号就能开始。要同时做几件事，就多开几个会话，每个会话可以用不同的账号。</p>
+          <div className="empty-stage__actions">
+            <Button variant="primary" icon={<Icon name="plus" />} onClick={() => {
+              openNewSession();
+            }}>
+              新建会话 <kbd className="empty-stage__kbd">⌘N</kbd>
+            </Button>
+            <Button onClick={openAccounts}>管理账号</Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <h1>欢迎使用 Agy 管家</h1>
+          <p>先添加一个 Google 账号。添加多个账号后，额度用完会自动换到下一个。</p>
+          <div className="empty-stage__actions">
+            <Button
+              variant="primary"
+              icon={<Icon name="plus" />}
+              onClick={() => {
+                openDialog({ kind: 'add-account' });
+              }}
+            >
+              添加账号
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
