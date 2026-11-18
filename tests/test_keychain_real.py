@@ -48,6 +48,12 @@ class RealKeychainTest(unittest.TestCase):
         self.keychain.write("svc", "acct", second)
         self.assertEqual(self.keychain.read("svc", "acct"), second)
 
+    def test_delete_removes_the_item_and_tolerates_a_missing_one(self) -> None:
+        self.keychain.write("svc", "gone", make_token("a@x.com"))
+        self.keychain.delete("svc", "gone")
+        self.assertIsNone(self.keychain.read("svc", "gone"))
+        self.keychain.delete("svc", "gone")
+
     def test_secret_longer_than_real_ones_still_round_trips(self) -> None:
         secret = make_token("a@x.com", access="z" * 1800)
         self.keychain.write("svc", "long", secret)

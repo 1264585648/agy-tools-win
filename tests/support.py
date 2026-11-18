@@ -56,6 +56,9 @@ class FakeKeychain:
         self.writes.append((service, account, secret))
         self.items[(service, account)] = secret[:-1] if self._corrupt else secret
 
+    def delete(self, service: str, account: str) -> None:
+        self.items.pop((service, account), None)
+
     def seed(self, emails: list[str], live: str) -> None:
         """Backups for every account; `live` is the account currently in the slot."""
         for email in emails:
@@ -84,6 +87,13 @@ class FileKeychain:
         temp = self._path.with_suffix(".tmp")
         temp.write_text(json.dumps(items), encoding="utf-8")
         temp.replace(self._path)
+
+    def delete(self, service: str, account: str) -> None:
+        items = self._load()
+        if items.pop(f"{service}|{account}", None) is not None:
+            temp = self._path.with_suffix(".tmp")
+            temp.write_text(json.dumps(items), encoding="utf-8")
+            temp.replace(self._path)
 
     def seed(self, emails: list[str], live: str) -> None:
         for email in emails:

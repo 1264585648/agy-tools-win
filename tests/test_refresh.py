@@ -12,9 +12,9 @@ from unittest import mock
 
 from agylib import refresh
 from agylib.accounts import AccountError, AccountStore
-from agylib.probe import UsageResult
+from agylib.probe import AbortCheck, UsageResult
 from agylib.quota import AccountQuota
-from agylib.refresh import Progress, ProgressCallback
+from agylib.refresh import Progress, ProgressCallback, RefreshYielded
 from agylib.usage_cache import (
     CACHE_TTL_SECONDS,
     RETRY_AFTER_SECONDS,
@@ -72,7 +72,7 @@ class RefreshTest(unittest.TestCase):
         self.script: dict[str, list[UsageResult | BaseException]] = {}
         self.calls: list[tuple[str | None, str | None]] = []
 
-    def _query(self) -> UsageResult:
+    def _query(self, abort: AbortCheck | None = None) -> UsageResult:
         email = self.store.current_email()
         self.calls.append((email, self.store.slot_raw()))
         queue = self.script.get(email or "")
@@ -268,7 +268,7 @@ class RefreshTest(unittest.TestCase):
         other = AccountStore(self.keychain, self.lock_path)
         refused: list[bool] = []
 
-        def query() -> UsageResult:
+        def query(abort: AbortCheck | None = None) -> UsageResult:
             try:
                 with other.locked(timeout=0.2):
                     refused.append(False)
@@ -279,6 +279,55 @@ class RefreshTest(unittest.TestCase):
         with mock.patch.object(refresh, "query_usage", side_effect=query):
             refresh.refresh_stale(self.store, [A], cache_path=self.cache_path)
         self.assertEqual(refused, [True])
+
+    def test_only_a_background_run_can_be_told_to_stop(self) -> None:
+        offered: list[AbortCheck | None] = []
+
+        def query(abort: AbortCheck | None = None) -> UsageResult:
+            offered.append(abort)
+            return GOOD
+
+        for background in (False, True):
+            with mock.patch.object(refresh, "query_usage", side_effect=query):
+                refresh.refresh_stale(
+                    self.store,
+                    [A],
+                    force=True,
+                    background=background,
+                    cache_path=self.cache_path,
+                    clock=lambda: self.now,
+                )
+            self.now += 1
+        self.assertIsNone(offered[0])
+        self.assertTrue(callable(offered[1]))
+
+    def test_background_run_steps_aside_for_a_session_waiting_for_the_slot(self) -> None:
+        other = AccountStore(self.keychain, self.lock_path)
+        queued, got_lock = threading.Event(), threading.Event()
+
+        def session_start() -> None:
+            with other.locked(timeout=10, on_wait=queued.set):
+                got_lock.set()
+
+        starter = threading.Thread(target=session_start)
+
+        def query(abort: AbortCheck | None = None) -> UsageResult:
+            assert abort is not None
+            starter.start()
+            self.assertTrue(queued.wait(5), "the session never queued for the slot")
+            self.assertTrue(abort())
+            return UsageResult(-1, "", "", "yielded")
+
+        with (
+            mock.patch.object(refresh, "query_usage", side_effect=query),
+            self.assertRaises(RefreshYielded),
+        ):
+            refresh.refresh_stale(self.store, [B, C], background=True, cache_path=self.cache_path)
+        self.assertTrue(got_lock.wait(5))
+        starter.join(5)
+        self.assertEqual(self.store.slot_raw(), self.live_raw)
+        # A probe that was cut short says nothing about the account.
+        self.assertIsNone(UsageCache.load(self.cache_path).get(B))
 
     def test_accounts_no_longer_configured_are_dropped(self) -> None:
         self._seed_cache(gone=(refresh.quota_from_result(GOOD), NOW))
@@ -294,7 +343,7 @@ class RefreshTest(unittest.TestCase):
         before = {sig: signal.getsignal(sig) for sig in (signal.SIGTERM, signal.SIGHUP)}
         during: dict[str, object] = {}
 
-        def query() -> UsageResult:
+        def query(abort: AbortCheck | None = None) -> UsageResult:
             during.update({sig.name: signal.getsignal(sig) for sig in before})
             return GOOD
 

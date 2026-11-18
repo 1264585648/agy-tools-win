@@ -31,6 +31,7 @@ LOCK_TIMEOUT_SECONDS = 300.0
 
 _KEYRING_PREFIX = "go-keyring-base64:"
 _LOCK_POLL_SECONDS = 0.1
+_SECURITY_ITEM_NOT_FOUND = 44  # `security` exit status for a missing item
 # Names and secrets are embedded in a single-quoted `security -i` command line.
 _SAFE_TEXT = re.compile(r"[A-Za-z0-9@+/=:._-]+")
 
@@ -43,6 +44,10 @@ class Keychain(Protocol):
     def read(self, service: str, account: str) -> str | None: ...
 
     def write(self, service: str, account: str, secret: str) -> None: ...
+
+    def delete(self, service: str, account: str) -> None:
+        """Remove the item; already absent is fine."""
+        ...
 
 
 class MacKeychain:
@@ -78,11 +83,25 @@ class MacKeychain:
             detail = proc.stderr.replace(secret, "***").strip()
             raise AccountError(f"写入钥匙串失败: {detail}")
 
+    def delete(self, service: str, account: str) -> None:
+        cmd = ["security", "delete-generic-password", "-s", service, "-a", account]
+        if self._target:
+            cmd.append(self._target)
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        if proc.returncode not in (0, _SECURITY_ITEM_NOT_FOUND):
+            raise AccountError(f"删除钥匙串项失败: {proc.stderr.strip()}")
 
-def email_of(raw: str) -> str:
-    """Account e-mail inside a slot value ("unknown" when the token carries none)."""
-    body = raw.strip()
-    body = body.removeprefix(_KEYRING_PREFIX)
+
+@dataclass(frozen=True)
+class Login:
+    """The identifying parts of a slot value."""
+
+    email: str  # "unknown" when the token carries none
+    auth_method: str  # how the account signed in, e.g. "consumer"; "" when absent
+
+
+def parse_login(raw: str) -> Login:
+    body = raw.strip().removeprefix(_KEYRING_PREFIX)
     try:
         payload: object = json.loads(base64.b64decode(body))
     except (binascii.Error, ValueError) as exc:
@@ -90,7 +109,16 @@ def email_of(raw: str) -> str:
     if not isinstance(payload, dict):
         raise AccountError("钥匙串中的登录信息格式不正确")
     email = payload.get("id_token_email")
-    return email if isinstance(email, str) and email else "unknown"
+    method = payload.get("auth_method")
+    return Login(
+        email if isinstance(email, str) and email else "unknown",
+        method if isinstance(method, str) else "",
+    )
+
+
+def email_of(raw: str) -> str:
+    """Account e-mail inside a slot value ("unknown" when the token carries none)."""
+    return parse_login(raw).email
 
 
 def load_accounts(path: Path = ACCOUNTS_FILE) -> list[str]:
@@ -126,25 +154,48 @@ class AccountStore:
     def __init__(self, keychain: Keychain | None = None, lock_path: Path = LOCK_FILE) -> None:
         self._keychain: Keychain = keychain or MacKeychain()
         self._lock_path = lock_path
+        self._gate_path = lock_path.with_suffix(".gate")
         self._held = False
 
     @contextmanager
     def locked(
-        self, timeout: float = LOCK_TIMEOUT_SECONDS, on_wait: Callable[[], None] | None = None
+        self,
+        timeout: float = LOCK_TIMEOUT_SECONDS,
+        on_wait: Callable[[], None] | None = None,
+        *,
+        background: bool = False,
     ) -> Iterator[None]:
-        """Exclusive cross-process lock; the kernel drops it if the holder dies."""
+        """Exclusive cross-process lock; the kernel drops it if the holder dies.
+
+        Interactive callers (starting or switching a session) queue on a gate while they
+        wait. Background callers (quota refresh) neither take the lock while the gate is
+        occupied nor keep it: a running one polls `contended()` and lets go.
+        """
         if self._held:
             yield
             return
         self._lock_path.parent.mkdir(parents=True, exist_ok=True)
-        with self._lock_path.open("a") as handle:
-            _acquire(handle, timeout, on_wait)
+        with self._lock_path.open("a") as handle, self._gate_path.open("a") as gate:
+            deadline = time.monotonic() + timeout
+            if background:
+                _wait_for(lambda: _try_background(handle, gate), deadline, on_wait)
+            else:
+                _acquire_interactive(handle, gate, deadline, on_wait)
             self._held = True
             try:
                 yield
             finally:
                 self._held = False
                 fcntl.flock(handle, fcntl.LOCK_UN)
+
+    def contended(self) -> bool:
+        """Whether an interactive caller is waiting for the lock."""
+        self._gate_path.parent.mkdir(parents=True, exist_ok=True)
+        with self._gate_path.open("a") as gate:
+            if not _try_lock(gate, fcntl.LOCK_SH):
+                return True
+            fcntl.flock(gate, fcntl.LOCK_UN)
+            return False
 
     def slot_raw(self) -> str | None:
         return self._keychain.read(SLOT_SERVICE, SLOT_ACCOUNT)
@@ -163,6 +214,22 @@ class AccountStore:
         if self.slot_raw() != raw:
             raise AccountError("槽位写入后校验不一致")
 
+    def clear_slot(self) -> None:
+        """Sign agy out, so its next start asks for a fresh login."""
+        if not self._held:
+            raise RuntimeError("clear_slot requires the slot lock")
+        self._keychain.delete(SLOT_SERVICE, SLOT_ACCOUNT)
+        if self.slot_raw() is not None:
+            raise AccountError("槽位清除后仍有登录信息")
+
+    def write_backup(self, email: str, raw: str) -> None:
+        self._keychain.write(BACKUP_SERVICE, email, raw)
+        if self.backup_raw(email) != raw:
+            raise AccountError("备份写入后校验不一致")
+
+    def delete_backup(self, email: str) -> None:
+        self._keychain.delete(BACKUP_SERVICE, email)
+
     def activate(self, email: str) -> None:
         """Make `email`'s backup login the live one."""
         raw = self.backup_raw(email)
@@ -171,17 +238,43 @@ class AccountStore:
         self.write_slot(raw)
 
 
-def _acquire(handle: IO[str], timeout: float, on_wait: Callable[[], None] | None) -> None:
-    deadline = time.monotonic() + timeout
+def _try_lock(handle: IO[str], mode: int) -> bool:
+    try:
+        fcntl.flock(handle, mode | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    return True
+
+
+def _try_background(handle: IO[str], gate: IO[str]) -> bool:
+    """Take the lock unless an interactive caller is queued for it."""
+    if not _try_lock(gate, fcntl.LOCK_SH):
+        return False
+    try:
+        return _try_lock(handle, fcntl.LOCK_EX)
+    finally:
+        fcntl.flock(gate, fcntl.LOCK_UN)
+
+
+def _acquire_interactive(
+    handle: IO[str], gate: IO[str], deadline: float, on_wait: Callable[[], None] | None
+) -> None:
+    # Holding the gate while waiting is what makes background work step aside.
+    _wait_for(lambda: _try_lock(gate, fcntl.LOCK_EX), deadline, on_wait)
+    try:
+        _wait_for(lambda: _try_lock(handle, fcntl.LOCK_EX), deadline, on_wait)
+    finally:
+        fcntl.flock(gate, fcntl.LOCK_UN)
+
+
+def _wait_for(
+    attempt: Callable[[], bool], deadline: float, on_wait: Callable[[], None] | None
+) -> None:
     notified = False
-    while True:
-        try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return
-        except BlockingIOError:
-            if not notified and on_wait is not None:
-                notified = True
-                on_wait()
-            if time.monotonic() >= deadline:
-                raise AccountError("另一个 agy 工具正在切换账号，等待超时") from None
-            time.sleep(_LOCK_POLL_SECONDS)
+    while not attempt():
+        if not notified and on_wait is not None:
+            notified = True
+            on_wait()
+        if time.monotonic() >= deadline:
+            raise AccountError("另一个 agy 工具正在切换账号，等待超时")
+        time.sleep(_LOCK_POLL_SECONDS)

@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import base64
+import json
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -16,6 +19,7 @@ from agylib.accounts import (
     email_of,
     load_accounts,
     load_rotation_pool,
+    parse_login,
 )
 from tests.support import FakeKeychain, make_token
 
@@ -37,6 +41,16 @@ class EmailOfTest(unittest.TestCase):
         for raw in ("go-keyring-base64:@@@", "go-keyring-base64:bm90LWpzb24=", "e1syXX0=", "WzFd"):
             with self.assertRaises(AccountError, msg=raw):
                 email_of(raw)
+
+
+class ParseLoginTest(unittest.TestCase):
+    def test_reads_email_and_how_the_account_signed_in(self) -> None:
+        login = parse_login(make_token("a@x.com"))
+        self.assertEqual((login.email, login.auth_method), ("a@x.com", "oauth"))
+
+    def test_missing_method_is_empty(self) -> None:
+        payload = base64.b64encode(json.dumps({"id_token_email": "a@x.com"}).encode()).decode()
+        self.assertEqual(parse_login(payload).auth_method, "")
 
 
 class LoadAccountsTest(unittest.TestCase):
@@ -109,6 +123,26 @@ class StoreTest(unittest.TestCase):
         with store.locked(), self.assertRaises(AccountError):
             store.write_slot(make_token("b@x.com"))
 
+    def test_clear_slot_signs_out_and_requires_the_lock(self) -> None:
+        with self.assertRaises(RuntimeError):
+            self.store.clear_slot()
+        with self.store.locked():
+            self.store.clear_slot()
+            self.store.clear_slot()  # already empty is fine
+        self.assertIsNone(self.store.slot_raw())
+
+    def test_backup_round_trip_and_delete(self) -> None:
+        token = make_token("new@x.com")
+        self.store.write_backup("new@x.com", token)
+        self.assertEqual(self.store.backup_raw("new@x.com"), token)
+        self.store.delete_backup("new@x.com")
+        self.assertIsNone(self.store.backup_raw("new@x.com"))
+
+    def test_backup_write_is_verified_by_reading_back(self) -> None:
+        store = AccountStore(FakeKeychain(corrupt_writes=True), self.lock_path)
+        with self.assertRaises(AccountError):
+            store.write_backup("new@x.com", make_token("new@x.com"))
+
 
 class LockTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -151,6 +185,52 @@ class LockTest(unittest.TestCase):
     def test_nesting_is_a_noop(self) -> None:
         store = self._store()
         with store.locked(), store.locked(timeout=0.2):
+            pass
+
+    def test_interactive_waiter_goes_before_an_earlier_background_waiter(self) -> None:
+        holder, background, interactive = self._store(), self._store(), self._store()
+        order: list[str] = []
+        queued = threading.Event()
+
+        def background_waiter() -> None:
+            with background.locked(timeout=10, background=True):
+                order.append("background")
+
+        def interactive_waiter() -> None:
+            with interactive.locked(timeout=10, on_wait=queued.set):
+                order.append("interactive")
+
+        with holder.locked():
+            first = threading.Thread(target=background_waiter)
+            first.start()
+            time.sleep(0.3)  # the background caller has been polling for a while
+            second = threading.Thread(target=interactive_waiter)
+            second.start()
+            self.assertTrue(queued.wait(5))
+        first.join(10)
+        second.join(10)
+        self.assertEqual(order, ["interactive", "background"])
+
+    def test_contended_tells_a_background_holder_to_let_go(self) -> None:
+        holder, interactive = self._store(), self._store()
+        queued, done = threading.Event(), threading.Event()
+
+        def interactive_waiter() -> None:
+            with interactive.locked(timeout=10, on_wait=queued.set):
+                done.set()
+
+        with holder.locked(background=True):
+            self.assertFalse(holder.contended())
+            thread = threading.Thread(target=interactive_waiter)
+            thread.start()
+            self.assertTrue(queued.wait(5))
+            self.assertTrue(holder.contended())
+        thread.join(10)
+        self.assertTrue(done.is_set())
+        self.assertFalse(holder.contended())
+
+    def test_background_caller_takes_a_free_lock_at_once(self) -> None:
+        with self._store().locked(timeout=0.5, background=True):
             pass
 
 

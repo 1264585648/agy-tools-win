@@ -163,8 +163,19 @@ class UsageCache:
                     entries[email] = entry
         return cls(entries, path)
 
+    @property
+    def path(self) -> Path:
+        return self._path
+
     def get(self, email: str) -> Entry | None:
         return self._entries.get(email)
+
+    def absorb(self, other: UsageCache) -> None:
+        """Take over what another process learned since this cache was loaded."""
+        for email, entry in other._entries.items():
+            mine = self._entries.get(email)
+            if mine is None or entry.latest.at > mine.latest.at:
+                self._entries[email] = entry
 
     def record(self, email: str, quota: AccountQuota, at: float) -> None:
         self._entries[email] = advance(self._entries.get(email), quota, at)

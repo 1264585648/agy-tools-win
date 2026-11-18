@@ -9,6 +9,7 @@ import signal
 import subprocess
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Literal, NamedTuple
 
@@ -29,7 +30,9 @@ esac
 exit 0
 """
 
-Outcome = Literal["exited", "oauth_prompt", "timeout"]
+# "yielded": the caller asked to stop early, so the probe says nothing about the account.
+Outcome = Literal["exited", "oauth_prompt", "timeout", "yielded"]
+AbortCheck = Callable[[], bool]
 
 
 class UsageResult(NamedTuple):
@@ -64,13 +67,17 @@ def _install_open_stub() -> Path:
     return PROBE_BIN_DIR
 
 
-def _wait(proc: subprocess.Popen[str], marker: Path, timeout_sec: float) -> UsageResult:
-    """Output of `proc`, cut short as soon as agy asks for a browser login or time is up."""
+def _wait(
+    proc: subprocess.Popen[str], marker: Path, timeout_sec: float, abort: AbortCheck | None
+) -> UsageResult:
+    """Output of `proc`, cut short when agy asks for a browser login, time is up or `abort`."""
     deadline = time.monotonic() + timeout_sec
     while True:
         try:
             stdout, stderr = proc.communicate(timeout=_POLL_SECONDS)
         except subprocess.TimeoutExpired:
+            if abort is not None and abort():
+                return UsageResult(-1, "", "已让位给新的会话", "yielded")
             if marker.exists():
                 message = "登录刷新失败：网络异常或登录已失效"
                 return UsageResult(-1, "", message, "oauth_prompt")
@@ -86,7 +93,9 @@ def _kill_group(proc: subprocess.Popen[str]) -> None:
             os.killpg(proc.pid, signal.SIGKILL)
 
 
-def query_usage(timeout_sec: int = PROBE_TIMEOUT_SECONDS) -> UsageResult:
+def query_usage(
+    timeout_sec: int = PROBE_TIMEOUT_SECONDS, abort: AbortCheck | None = None
+) -> UsageResult:
     """Run `agy -p /usage` for whichever account is in the slot."""
     prepare_quota_dir()
     stub_dir = _install_open_stub()
@@ -121,7 +130,7 @@ def query_usage(timeout_sec: int = PROBE_TIMEOUT_SECONDS) -> UsageResult:
                 start_new_session=True,
             ) as proc:
                 try:
-                    return _wait(proc, marker, timeout_sec)
+                    return _wait(proc, marker, timeout_sec, abort)
                 finally:
                     _kill_group(proc)
         except (OSError, UnicodeDecodeError) as exc:

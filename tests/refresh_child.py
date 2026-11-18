@@ -18,7 +18,7 @@ from unittest import mock
 
 from agylib import probe, refresh
 from agylib.accounts import AccountStore
-from agylib.probe import UsageResult
+from agylib.probe import AbortCheck, UsageResult
 from tests.support import ACCOUNTS, FAKE_USAGE_AGY, FileKeychain
 
 
@@ -26,7 +26,7 @@ def main() -> None:
     tmp, mode = Path(sys.argv[1]), sys.argv[2]
     store = AccountStore(FileKeychain(tmp / "keychain.json"), tmp / "slot.lock")
 
-    def stuck() -> UsageResult:
+    def stuck(abort: AbortCheck | None = None) -> UsageResult:
         (tmp / "probing").touch()
         time.sleep(60)
         return UsageResult(0, "", "")
