@@ -217,7 +217,7 @@ class AccountAdder:
                     chunk = b""
                 if chunk:
                     printed += _ANSI.sub("", chunk.decode(errors="replace"))
-                    self._announce_url(printed)
+                    self._announce_url(printed, deadline)
                 else:
                     agy_open = False
             if self._command_fd in ready:
@@ -229,10 +229,11 @@ class AccountAdder:
                 raise AddAccountError("授权没有完成，请重新添加")
         raise AddAccountError("授权超时，请重新添加")
 
-    def _announce_url(self, printed: str) -> None:
+    def _announce_url(self, printed: str, deadline: float) -> None:
         if not self._url_sent and (found := _URL.search(printed)):
             self._url_sent = True
-            self._emit({"event": "url", "url": found.group(0)})
+            expires_in = max(0, round(deadline - time.monotonic()))
+            self._emit({"event": "url", "url": found.group(0), "expires_in": expires_in})
 
     @staticmethod
     def _apply(command: Command, master: int) -> None:

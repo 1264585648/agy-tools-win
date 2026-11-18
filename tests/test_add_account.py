@@ -109,6 +109,9 @@ class AddAccountTest(TempDirTestCase):
         self.assertEqual(added, Added(NEW, True, "consumer"))
         self.assertEqual(self.kinds(), ["url"])
         self.assertTrue(str(self.events[0]["url"]).startswith("https://accounts.google.com/"))
+        expires_in = self.events[0]["expires_in"]
+        assert isinstance(expires_in, int)
+        self.assertTrue(0 < expires_in <= 30, expires_in)
         self.assertEqual(load_accounts(self.accounts_file), [A, B, NEW])
         backup = self.store.backup_raw(NEW)
         assert backup is not None
