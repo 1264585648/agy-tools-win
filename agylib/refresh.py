@@ -49,7 +49,7 @@ def quota_from_result(result: UsageResult) -> AccountQuota:
     return AccountQuota("error", message=" ".join(result.stderr.split()))
 
 
-class RefreshYielded(Exception):  # noqa: N818 - a signal, not an error
+class RefreshYieldedError(Exception):
     """The run stopped because an interactive caller needs the slot; it can resume later."""
 
 
@@ -59,7 +59,7 @@ def probe_token(
     """Quota of the account behind `token`.
 
     The token is left in the slot; the caller holds the lock and restores the slot.
-    Raises RefreshYielded when `abort` fires mid-probe.
+    Raises RefreshYieldedError when `abort` fires mid-probe.
     """
     if not token:
         return AccountQuota("no_keychain")
@@ -69,7 +69,7 @@ def probe_token(
         return AccountQuota("error", message=str(exc))
     result = query_usage(abort=abort)
     if result.outcome == "yielded":
-        raise RefreshYielded
+        raise RefreshYieldedError
     return quota_from_result(result)
 
 
@@ -166,7 +166,7 @@ def refresh_stale(
 
     `requested_at` is when the caller decided a refresh was needed (default: now). Whatever
     another process probed since then counts as done. A `background` run raises
-    RefreshYielded when an interactive caller needs the slot; what it learned is kept.
+    RefreshYieldedError when an interactive caller needs the slot; what it learned is kept.
     """
     asked_at = clock() if requested_at is None else requested_at
     cache = UsageCache.load(cache_path)

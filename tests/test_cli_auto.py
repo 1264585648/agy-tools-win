@@ -57,7 +57,13 @@ def supervisor_on(account: str) -> mock.MagicMock:
     """A `Supervisor` class whose instances find `account` in the slot and run agy to status 5."""
     supervisor = mock.MagicMock()
     supervisor.return_value.settled_account.return_value = account
-    supervisor.return_value.run.return_value = 5
+
+    def run(_args: list[str]) -> int:
+        # The pool is read while the session runs (as at every switch), with the files patched.
+        supervisor.pool_seen = supervisor.call_args.kwargs["pool"]()
+        return 5
+
+    supervisor.return_value.run.side_effect = run
     return supervisor
 
 
@@ -176,13 +182,13 @@ class SupervisedTest(unittest.TestCase):
         outcome, supervisor = self.supervised(["--model", "m"])
         self.assertEqual((outcome.code, outcome.err), (5, ""))
         kwargs = supervisor.call_args.kwargs
-        self.assertEqual((kwargs["agy_bin"], kwargs["accounts"]), (AGY_BIN, ACCOUNTS))
+        self.assertEqual((kwargs["agy_bin"], supervisor.pool_seen), (AGY_BIN, ACCOUNTS))
         self.assertEqual(kwargs["events_dir"], EVENTS_DIR)
         supervisor.return_value.run.assert_called_once_with(["--model", "m"])
 
     def test_manual_only_accounts_are_not_rotation_candidates(self) -> None:
         _, supervisor = self.supervised([], manual_only=["c@x.com"])
-        self.assertEqual(supervisor.call_args.kwargs["accounts"], ["a@x.com", "b@x.com"])
+        self.assertEqual(supervisor.pool_seen, ["a@x.com", "b@x.com"])
 
     def test_a_slot_with_no_readable_account_is_still_supervised(self) -> None:
         _, supervisor = self.supervised([], manual_only=["c@x.com"], account="")

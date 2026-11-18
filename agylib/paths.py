@@ -23,6 +23,8 @@ QUOTA_CACHE = STATE_DIR / "quota_cache.json"
 # Names the account to put back if a sign-in attempt dies while the slot is empty.
 SLOT_OWNER_FILE = STATE_DIR / "slot-owner"
 EVENTS_DIR = STATE_DIR / "events"
+LAUNCH_LOG_DIR = STATE_DIR / "launch-logs"
+MODELS_CACHE = STATE_DIR / "models.json"
 GUARD_DIR = STATE_DIR / "guard"
 JOURNAL_FILE = STATE_DIR / "events.log"
 VERIFIED_FILE = STATE_DIR / "verified.json"

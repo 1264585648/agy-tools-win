@@ -14,7 +14,7 @@ from agylib import refresh
 from agylib.accounts import AccountError, AccountStore
 from agylib.probe import AbortCheck, UsageResult
 from agylib.quota import AccountQuota
-from agylib.refresh import Progress, ProgressCallback, RefreshYielded
+from agylib.refresh import Progress, ProgressCallback, RefreshYieldedError
 from agylib.usage_cache import (
     CACHE_TTL_SECONDS,
     RETRY_AFTER_SECONDS,
@@ -320,7 +320,7 @@ class RefreshTest(unittest.TestCase):
 
         with (
             mock.patch.object(refresh, "query_usage", side_effect=query),
-            self.assertRaises(RefreshYielded),
+            self.assertRaises(RefreshYieldedError),
         ):
             refresh.refresh_stale(self.store, [B, C], background=True, cache_path=self.cache_path)
         self.assertTrue(got_lock.wait(5))

@@ -1,0 +1,281 @@
+"""agy-core: the command line the desktop app drives everything through.
+
+Short commands print one JSON object when they finish (`{"error": ...}` and exit status 1 on
+failure). The long ones (refresh, add-account) print one `{"event": ...}` object per line.
+`launch` is different: it becomes the terminal session itself.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from agylib import hooks, inventory, models, roster
+from agylib.accounts import (
+    AccountError,
+    AccountStore,
+    load_accounts,
+    load_rotation_pool,
+)
+from agylib.add_account import (
+    AccountAdder,
+    AddAccountCancelledError,
+    AddAccountError,
+    recover_slot,
+)
+from agylib.journal import Journal
+from agylib.launch import AUTO, Anchor, LaunchError, choose_account
+from agylib.paths import (
+    ACCOUNTS_FILE,
+    AGY_BIN,
+    EVENTS_DIR,
+    HOOK_BIN,
+    HOOKS_FILE,
+    JOURNAL_FILE,
+    LAUNCH_LOG_DIR,
+    MANUAL_ONLY_FILE,
+    MODELS_CACHE,
+    QUOTA_CACHE,
+    SLOT_OWNER_FILE,
+)
+from agylib.refresh import Progress, RefreshYieldedError, refresh_stale
+from agylib.selection import pick_account
+from agylib.session_status import SessionStatus
+from agylib.supervisor import Supervisor
+from agylib.usage_cache import UsageCache
+
+_EXIT_CANCELLED = 130
+_EXIT_NOT_STARTED = 2
+_LOG_KEEP_SECONDS = 3 * 24 * 3600
+
+
+@dataclass(frozen=True)
+class Environment:
+    """Everything the commands touch outside their own arguments (injected by tests)."""
+
+    store: AccountStore = field(default_factory=AccountStore)
+    accounts_file: Path = ACCOUNTS_FILE
+    manual_only_file: Path = MANUAL_ONLY_FILE
+    cache_path: Path = QUOTA_CACHE
+    models_cache: Path = MODELS_CACHE
+    owner_file: Path = SLOT_OWNER_FILE
+    agy_bin: Path = AGY_BIN
+    events_dir: Path = EVENTS_DIR
+    launch_log_dir: Path = LAUNCH_LOG_DIR
+    journal_file: Path = JOURNAL_FILE
+    hooks_file: Path = HOOKS_FILE
+    hook_bin: Path = HOOK_BIN
+
+
+Handler = Callable[[argparse.Namespace, Environment], int]
+
+
+def _emit(data: Mapping[str, object]) -> None:
+    print(json.dumps(data, ensure_ascii=False), flush=True)
+
+
+def _health(_args: argparse.Namespace, env: Environment) -> int:
+    try:
+        recovered = recover_slot(env.store, env.owner_file)
+    except AccountError:
+        recovered = False
+    _emit(
+        {
+            "agy_installed": env.agy_bin.is_file(),
+            "hook_problem": hooks.problem(env.hooks_file, env.hook_bin),
+            "recovered_login": recovered,
+        }
+    )
+    return 0
+
+
+def _install_hook(_args: argparse.Namespace, env: Environment) -> int:
+    try:
+        _emit({"changed": hooks.install(env.hooks_file)})
+    except hooks.HookConfigError as exc:
+        _emit({"error": str(exc)})
+        return 1
+    return 0
+
+
+def _accounts(_args: argparse.Namespace, env: Environment) -> int:
+    _emit(
+        inventory.snapshot(
+            env.store, time.time(), env.accounts_file, env.manual_only_file, env.cache_path
+        )
+    )
+    return 0
+
+
+def _models(_args: argparse.Namespace, env: Environment) -> int:
+    found = models.list_models(env.store, env.models_cache)
+    _emit({"models": [{"id": model.id, "name": model.name} for model in found]})
+    return 0
+
+
+def _rotation(args: argparse.Namespace, env: Environment) -> int:
+    if args.email not in load_accounts(env.accounts_file):
+        _emit({"error": f"账号 {args.email} 不在账号列表中"})
+        return 1
+    roster.set_rotation(args.email, args.state == "on", env.manual_only_file)
+    _emit({"ok": True})
+    return 0
+
+
+def _remove(args: argparse.Namespace, env: Environment) -> int:
+    roster.remove_account(args.email, env.accounts_file, env.manual_only_file)
+    env.store.delete_backup(args.email)
+    _emit({"ok": True})
+    return 0
+
+
+def _refresh(args: argparse.Namespace, env: Environment) -> int:
+    def progress(step: Progress) -> None:
+        _emit(
+            {
+                "event": "progress",
+                "position": step.position,
+                "total": step.total,
+                "email": step.email,
+            }
+        )
+
+    try:
+        refresh_stale(
+            env.store,
+            load_accounts(env.accounts_file),
+            force=args.force,
+            background=True,
+            on_progress=progress,
+            cache_path=env.cache_path,
+        )
+    except RefreshYieldedError:
+        _emit({"event": "yielded"})
+        return 0
+    _emit({"event": "done"})
+    return 0
+
+
+def _add_account(_args: argparse.Namespace, env: Environment) -> int:
+    adder = AccountAdder(
+        env.store,
+        _emit,
+        sys.stdin.fileno(),
+        agy_bin=env.agy_bin,
+        accounts_file=env.accounts_file,
+        owner_file=env.owner_file,
+    )
+    try:
+        added = adder.run()
+    except AddAccountCancelledError:
+        _emit({"event": "cancelled"})
+        return _EXIT_CANCELLED
+    except AddAccountError as exc:
+        _emit({"event": "error", "message": str(exc)})
+        return 1
+    _emit(
+        {
+            "event": "added",
+            "email": added.email,
+            "is_new": added.is_new,
+            "auth_method": added.auth_method,
+        }
+    )
+    return 0
+
+
+def _prune_logs(directory: Path) -> None:
+    cutoff = time.time() - _LOG_KEEP_SECONDS
+    for log in directory.glob("*.log"):
+        try:
+            if log.stat().st_mtime < cutoff:
+                log.unlink()
+        except OSError:
+            continue
+
+
+def _launch(args: argparse.Namespace, env: Environment) -> int:
+    status_file = Path(args.status_file)
+    status = SessionStatus(status_file, "auto" if args.account == AUTO else "pinned", args.model)
+    try:
+        email = choose_account(
+            args.account,
+            args.model,
+            load_accounts(env.accounts_file),
+            load_rotation_pool(env.accounts_file, env.manual_only_file),
+            UsageCache.load(env.cache_path).last_known(),
+        )
+        try:
+            os.chdir(args.cwd)
+        except OSError as exc:
+            raise LaunchError(f"找不到工作目录：{args.cwd}") from exc
+    except LaunchError as exc:
+        print(f"agy-core: {exc}", file=sys.stderr)
+        status.set("failed", str(exc))
+        return _EXIT_NOT_STARTED
+    env.launch_log_dir.mkdir(parents=True, exist_ok=True)
+    _prune_logs(env.launch_log_dir)
+    supervisor = Supervisor(
+        agy_bin=env.agy_bin,
+        store=env.store,
+        pool=lambda: load_rotation_pool(env.accounts_file, env.manual_only_file).accounts,
+        pick=pick_account,
+        journal=Journal(env.journal_file),
+        events_dir=env.events_dir,
+        anchor=Anchor(email, env.launch_log_dir / f"{status_file.stem}.log"),
+        pinned=args.account != AUTO,
+        status=status,
+    )
+    agy_args = ["--model", args.model] if args.model else []
+    if args.resume:
+        agy_args.append(f"--conversation={args.resume}")
+    return supervisor.run(agy_args)
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="agy-core", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("health").set_defaults(run=_health)
+    commands.add_parser("install-hook").set_defaults(run=_install_hook)
+    commands.add_parser("accounts").set_defaults(run=_accounts)
+    commands.add_parser("models").set_defaults(run=_models)
+    commands.add_parser("add-account").set_defaults(run=_add_account)
+
+    refresh = commands.add_parser("refresh")
+    refresh.add_argument("--force", action="store_true")
+    refresh.set_defaults(run=_refresh)
+
+    rotation = commands.add_parser("rotation")
+    rotation.add_argument("email")
+    rotation.add_argument("state", choices=("on", "off"))
+    rotation.set_defaults(run=_rotation)
+
+    remove = commands.add_parser("remove")
+    remove.add_argument("email")
+    remove.set_defaults(run=_remove)
+
+    launch = commands.add_parser("launch")
+    launch.add_argument("--account", required=True, help="an e-mail, or 'auto' to rotate")
+    launch.add_argument("--status-file", required=True)
+    launch.add_argument("--model", default="")
+    launch.add_argument("--cwd", default=".")
+    launch.add_argument("--resume", default="", help="conversation id to reopen")
+    launch.set_defaults(run=_launch)
+    return parser
+
+
+def main(argv: Sequence[str], env: Environment | None = None) -> int:
+    args = _parser().parse_args(argv)
+    handler: Handler = args.run
+    try:
+        code = handler(args, env or Environment())
+    except AccountError as exc:
+        _emit({"error": str(exc)})
+        return 1
+    return code

@@ -158,6 +158,7 @@ def main() -> None:
     events_env = os.environ.get("AGY_AUTO_EVENTS")
     entry = {
         "argv": sys.argv[1:],
+        "cwd": str(Path.cwd()),
         "slot": slot_email(plan["keychain"]),
         "events_env": events_env,
         "events_mode": Path(events_env).stat().st_mode & 0o777 if events_env else None,
