@@ -45,7 +45,9 @@ describe('AddAccountDialog', () => {
   });
 
   it('shows at once that the code is being checked', async () => {
-    const { user } = await openDialog();
+    const { bridge, user } = await openDialog();
+    // The check never ends here, so how long the test machine takes cannot end it first.
+    vi.spyOn(bridge, 'submitAuthCode').mockResolvedValue(undefined);
     await user.type(await codeField(), '4/0AbCdEf');
 
     await user.click(screen.getByRole('button', { name: '确认' }));
@@ -54,7 +56,6 @@ describe('AddAccountDialog', () => {
     expect(screen.getByLabelText('授权码')).toBeDisabled();
     expect(screen.getByText('正在验证授权码，通常几秒钟就好。')).toBeInTheDocument();
     expect(screen.queryByText(/秒内完成/)).not.toBeInTheDocument();
-    expect(await screen.findByText('已添加 new.user@gmail.com')).toBeInTheDocument();
   });
 
   it('adds the account once the code is accepted, and shows it in the list', async () => {

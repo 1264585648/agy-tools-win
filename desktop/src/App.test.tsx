@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -242,5 +242,17 @@ describe('menu and window', () => {
     });
 
     expect(quit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('clicks', () => {
+  it('still work when macOS hands the page the release before the press of a quick tap', async () => {
+    launch();
+    const [open] = await screen.findAllByRole('button', { name: /新建会话/ });
+
+    fireEvent.mouseUp(open as HTMLElement, { clientX: 30, clientY: 40 });
+    fireEvent.mouseDown(open as HTMLElement, { clientX: 30, clientY: 40 });
+
+    expect(await screen.findByRole('dialog', { name: '新建会话' })).toBeInTheDocument();
   });
 });

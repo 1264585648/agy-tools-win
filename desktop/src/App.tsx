@@ -5,6 +5,7 @@ import { DialogHost } from './components/DialogHost';
 import { Sidebar } from './components/Sidebar';
 import { Stage } from './components/Stage';
 import { Toasts } from './components/ui/Toasts';
+import { repairSwappedClicks } from './platform/swappedClicks';
 import { useSessions } from './state/sessions';
 import { useUi } from './state/ui';
 import { boot, connect, startQuotaTimer } from './state/wiring';
@@ -26,6 +27,10 @@ function useSessionShortcuts(): void {
       window.removeEventListener('keydown', onKeyDown);
     };
   }, []);
+}
+
+function useSwappedClickRepair(): void {
+  useEffect(() => repairSwappedClicks(document), []);
 }
 
 function useBackend(): void {
@@ -50,6 +55,7 @@ export function App() {
   const state = useUi((ui) => ui.boot);
   useBackend();
   useSessionShortcuts();
+  useSwappedClickRepair();
 
   if (state.phase !== 'ready') return <BootScreen state={state} />;
   return (
