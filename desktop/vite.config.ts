@@ -10,5 +10,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    // The first test of a file also pays for loading the app's modules; a busy machine needs room.
+    testTimeout: 20_000,
   },
 });

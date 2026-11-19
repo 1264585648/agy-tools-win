@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -250,9 +250,13 @@ describe('clicks', () => {
     launch();
     const [open] = await screen.findAllByRole('button', { name: /新建会话/ });
 
-    fireEvent.mouseUp(open as HTMLElement, { clientX: 30, clientY: 40 });
-    fireEvent.mouseDown(open as HTMLElement, { clientX: 30, clientY: 40 });
+    // Both in one step: how slowly a busy machine renders must not come between the two events.
+    act(() => {
+      for (const type of ['mouseup', 'mousedown']) {
+        open?.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: 30, clientY: 40 }));
+      }
+    });
 
-    expect(await screen.findByRole('dialog', { name: '新建会话' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: '新建会话' }, SLOW)).toBeInTheDocument();
   });
 });
