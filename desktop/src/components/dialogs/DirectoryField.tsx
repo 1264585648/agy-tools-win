@@ -61,6 +61,7 @@ export function DirectoryField({ value, onChange, locked = false }: DirectoryFie
           {recent.map((dir) => (
             <button
               key={dir}
+              type="button"
               className="chip chip--button"
               title={dir}
               onClick={() => {

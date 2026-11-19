@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockBridge } from '../../bridge/mock';
 import { sampleSnapshot } from '../../bridge/mock-data';
+import { AUTO } from '../../domain/types';
 import { useAccounts } from '../../state/accounts';
 import { saveLaunch } from '../../state/prefs';
 import { useSessions } from '../../state/sessions';
@@ -145,6 +146,18 @@ describe('NewSessionDialog', () => {
     await waitFor(() => {
       expect(screen.getByRole('textbox', { name: '工作目录' })).toHaveValue('/Users/me/projects/picked-folder');
     });
+  });
+
+  it('fills in a recently used folder without starting the session', async () => {
+    saveLaunch({ cwd: '/Users/me/older', account: AUTO, model: '' });
+    saveLaunch({ cwd: '/Users/me/work', account: AUTO, model: '' });
+    const { user, create } = await openDialog();
+
+    await user.click(screen.getByRole('button', { name: /older/ }));
+
+    expect(screen.getByRole('textbox', { name: '工作目录' })).toHaveValue('/Users/me/older');
+    expect(start()).toBeEnabled();
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('starts from what was chosen last time', async () => {
