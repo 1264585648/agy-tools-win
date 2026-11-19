@@ -38,8 +38,6 @@ def _quota(cache: UsageCache, email: str, now: float) -> JsonObject:
             for key, bucket in view.quota.buckets.items()
         },
     }
-    if view.quota.message:
-        data["message"] = view.quota.message
     if view.stale_for is not None and view.failure is not None:
         # The newest probe failed; the numbers above are the last good ones.
         data["stale_for"] = view.stale_for

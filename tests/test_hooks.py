@@ -49,6 +49,17 @@ class HookConfigTest(unittest.TestCase):
                 hooks.uninstall(self.path)
             self.assertEqual(self.path.read_text(encoding="utf-8"), content)
 
+    def test_the_explanation_leaves_out_the_file_and_its_format_but_keeps_them_as_detail(
+        self,
+    ) -> None:
+        self.path.parent.mkdir(parents=True)
+        for content in ("{not json", "[]"):
+            self.path.write_text(content, encoding="utf-8")
+            with self.assertRaises(HookConfigError) as caught:
+                hooks.install(self.path)
+            self.assertNotIn(str(self.path), str(caught.exception))
+            self.assertIn(str(self.path), caught.exception.detail)
+
     def test_uninstall_removes_only_our_entry(self) -> None:
         other: dict[str, object] = {"audit": {"Stop": []}}
         self.path.parent.mkdir(parents=True)
@@ -73,7 +84,8 @@ class HookConfigTest(unittest.TestCase):
         script.write_text("#!/bin/sh\n", encoding="utf-8")
         self.assertIsNone(hooks.problem(self.path, script))
         self.path.write_text("{oops", encoding="utf-8")
-        self.assertIn("无法读取", hooks.problem(self.path, script) or "")
+        self.assertIn("读取不了", hooks.problem(self.path, script) or "")
+        self.assertIn(str(self.path), hooks.problem(self.path, script) or "")
 
     def test_an_entry_from_an_older_install_is_reported_as_outdated_not_missing(self) -> None:
         script = Path(self._tmp.name) / "agy-auto-hook"

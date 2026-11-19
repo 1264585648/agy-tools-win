@@ -30,31 +30,11 @@ from agylib.journal import Journal
 from agylib.launch import Anchor, LaunchError, put_back, wait_authenticated
 from agylib.selection import Choice, Family, family_of
 from agylib.session_status import SessionState, SessionStatus
+from agylib.supervisor_settings import Settings
 
 Picker = Callable[[AccountStore, Sequence[str], str, Family | None], Choice | None]
 
 _HANDLED_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
-
-
-@dataclass(frozen=True)
-class Settings:
-    # A new quota error this soon after a switch means the switch did not help.
-    fast_fail_seconds: float = 120.0
-    # agy reads the slot once at startup; the lock is kept until it surely has.
-    credential_grace_seconds: float = 2.0
-    # agy waits for its in-flight requests before exiting, which a flaky network stretches.
-    terminate_timeout_seconds: float = 20.0
-    # How long helper processes (MCP servers) left behind by agy get to exit before SIGKILL.
-    helper_grace_seconds: float = 2.0
-    poll_interval_seconds: float = 0.5
-    lock_timeout_seconds: float = 300.0
-    barrier_timeout_seconds: float = 120.0
-    # How long a start waits for agy to confirm the account it signed in as.
-    auth_timeout_seconds: float = 45.0
-    # After giving up, quota errors are not re-examined for this long (each look probes
-    # every account, so a user retrying against an empty pool must not trigger a storm).
-    give_up_cooldown_seconds: float = 600.0
-    continue_prompt: str = "继续"
 
 
 @dataclass
@@ -66,6 +46,10 @@ class _Launch:
 
 def _short(email: str) -> str:
     return email.split("@")[0] or "未知账号"
+
+
+def _print_to_terminal(line: str) -> None:
+    print(line, file=sys.stderr, flush=True)
 
 
 class Supervisor:
@@ -82,12 +66,16 @@ class Supervisor:
         anchor: Anchor | None = None,
         pinned: bool = False,
         status: SessionStatus | None = None,
+        say: Callable[[str], None] | None = None,
     ) -> None:
         """`pool` is asked afresh at every switch, so changes to it apply to running sessions.
 
         With an `anchor` the first agy starts on that account, confirmed by its log; `pinned`
         keeps the session on it. `status` receives the session's state for the desktop app.
+        `say` takes each line meant for the terminal the supervisor shares with agy (stderr
+        by default); the app passes one that prints nothing, as its banner says it instead.
         """
+        self._say = say or _print_to_terminal
         self._agy_bin = agy_bin
         self._store = store
         self._pool = pool
@@ -122,10 +110,13 @@ class Supervisor:
                 if self._conversation_id
                 else ""
             )
-            print(f"agy-auto: 无法启动 agy: {exc}.{hint}", file=sys.stderr)
+            self._journal.record(f"无法启动 agy: {exc}")
+            self._say(f"agy-auto: 无法启动 agy: {exc}.{hint}")
+            self._report("failed", "没能启动 agy，请重试；一直失败的话，请确认它还装在原来的位置")
             return 1
         except (AccountError, LaunchError) as exc:
-            print(f"agy-auto: {exc}", file=sys.stderr)
+            self._journal.record(exc.for_journal())
+            self._say(f"agy-auto: {exc.for_journal()}")
             self._report("failed", str(exc))
             return 1
         finally:
@@ -138,7 +129,7 @@ class Supervisor:
                 if handler is not None:
                     signal.signal(signum, handler)
             for note in self._notes:
-                print(f"[agy-auto] {note}", file=sys.stderr)
+                self._say(f"[agy-auto] {note}")
 
     def settled_account(self) -> str:
         """The slot's account once any switch or quota refresh under way has finished.
@@ -222,7 +213,9 @@ class Supervisor:
     def _warn_suspect(self, event: StopEvent) -> None:
         if event.error not in self._suspects:
             self._suspects.add(event.error)
-            self._journal.alert(f"遇到未识别的额度类错误，自动切换未触发: {event.error[:160]}")
+            self._journal.alert(
+                "额度可能已用完，但没能确认原因，自动切换没有启动", event.error[:160]
+            )
 
     # -- switching --------------------------------------------------------------------
 
@@ -237,7 +230,9 @@ class Supervisor:
             self._give_up(self._exhausted_message(event))
             return
         if not event.conversation_id:
-            self._give_up("事件缺少会话 ID，无法续接")
+            self._give_up(
+                "没能找到当前对话的记录，无法自动接着继续", "the stop event has no conversation id"
+            )
             return
         if not self._switch_budget_left():
             self._give_up("切换后额度立即再次耗尽，已停止自动切换")
@@ -245,7 +240,7 @@ class Supervisor:
         try:
             self._switch(event, args)
         except AccountError as exc:
-            self._give_up(f"切换失败: {exc}")
+            self._give_up(f"切换失败: {exc}", exc.detail)
 
     def _switch_budget_left(self) -> bool:
         """Each consecutive failure right after a switch spends one of the other accounts."""
@@ -298,12 +293,12 @@ class Supervisor:
             f"（剩余 {choice.pct}%），续接会话 {event.conversation_id[:8]}"
         )
         self._journal.record(message)
-        print(f"[agy-auto] {message}", file=sys.stderr, flush=True)
+        self._say(f"[agy-auto] {message}")
 
-    def _give_up(self, reason: str) -> None:
+    def _give_up(self, reason: str, detail: str = "") -> None:
         self._cooldown_until = time.monotonic() + self._settings.give_up_cooldown_seconds
         message = f"{_short(self._account)}: {reason}"
-        self._journal.alert(message)
+        self._journal.alert(message, detail)
         self._notes.append(message)
         self._report("exhausted", reason)
 
@@ -374,11 +369,11 @@ class Supervisor:
     def _wait_for_idle_slot(self) -> None:
         """Let a running quota refresh or switch finish before agy reads the slot."""
 
-        def say() -> None:
-            print("[agy-auto] 正在等待其他账号操作完成…", file=sys.stderr, flush=True)
+        def announce() -> None:
+            self._say("[agy-auto] 正在等待其他账号操作完成…")
 
         try:
-            with self._store.locked(self._settings.barrier_timeout_seconds, on_wait=say):
+            with self._store.locked(self._settings.barrier_timeout_seconds, on_wait=announce):
                 pass
         except AccountError:
             self._journal.record("等待账号锁超时，直接启动")

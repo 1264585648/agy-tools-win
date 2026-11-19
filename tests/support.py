@@ -15,7 +15,8 @@ from agylib.accounts import BACKUP_SERVICE, SLOT_ACCOUNT, SLOT_SERVICE, AccountS
 from agylib.journal import Journal, Notifier
 from agylib.launch import Anchor
 from agylib.session_status import SessionStatus
-from agylib.supervisor import Picker, Settings, Supervisor
+from agylib.supervisor import Picker, Supervisor
+from agylib.supervisor_settings import Settings
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FAKE_AGY = Path(__file__).parent / "fake_agy.py"
@@ -126,6 +127,7 @@ def make_supervisor(
     anchor: Anchor | None = None,
     pinned: bool = False,
     status: SessionStatus | None = None,
+    say: Callable[[str], None] | None = None,
 ) -> tuple[Supervisor, AccountStore, FileKeychain]:
     """A supervisor wired to the fake agy and a keychain shared with it through a file."""
     keychain = FileKeychain(tmp / "keychain.json")
@@ -142,6 +144,7 @@ def make_supervisor(
         anchor=anchor,
         pinned=pinned,
         status=status,
+        say=say,
     )
     return supervisor, store, keychain
 

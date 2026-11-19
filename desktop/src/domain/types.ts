@@ -26,7 +26,6 @@ export interface Quota {
   state: QuotaState;
   checked_at?: number;
   buckets?: Partial<Record<QuotaKey, Bucket>>;
-  message?: string;
   /** Seconds the numbers above are older than the newest (failed) attempt. */
   stale_for?: number;
   failure?: QuotaState;

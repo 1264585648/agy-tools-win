@@ -37,7 +37,7 @@ def _install_hook() -> int:
     try:
         changed = hooks.install()
     except hooks.HookConfigError as exc:
-        print(exc, file=sys.stderr)
+        print(exc.for_journal(), file=sys.stderr)
         return 1
     print(f"已安装 agy 钩子: {HOOKS_FILE}" if changed else f"agy 钩子已是最新: {HOOKS_FILE}")
     for script, effect in ((HOOK_BIN, "自动切换"), (GUARD_BIN, "未监管会话的提示")):
@@ -50,7 +50,7 @@ def _uninstall_hook() -> int:
     try:
         changed = hooks.uninstall()
     except hooks.HookConfigError as exc:
-        print(exc, file=sys.stderr)
+        print(exc.for_journal(), file=sys.stderr)
         return 1
     print(f"已移除 agy 钩子: {HOOKS_FILE}" if changed else "没有需要移除的 agy 钩子")
     return 0

@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Protocol
 
+from agylib.errors import UserFacingError
 from agylib.paths import ACCOUNTS_FILE, LOCK_FILE, MANUAL_ONLY_FILE
 
 SLOT_SERVICE = "gemini"
@@ -32,11 +33,13 @@ LOCK_TIMEOUT_SECONDS = 300.0
 _KEYRING_PREFIX = "go-keyring-base64:"
 _LOCK_POLL_SECONDS = 0.1
 _SECURITY_ITEM_NOT_FOUND = 44  # `security` exit status for a missing item
+_DAMAGED_LOGIN = "保存的登录信息已损坏，请重新添加这个账号"
+_NOT_SAVED = "登录信息没有保存成功，请再试一次"
 # Names and secrets are embedded in a single-quoted `security -i` command line.
 _SAFE_TEXT = re.compile(r"[A-Za-z0-9@+/=:._-]+")
 
 
-class AccountError(RuntimeError):
+class AccountError(UserFacingError):
     """A keychain or slot operation failed."""
 
 
@@ -74,14 +77,19 @@ class MacKeychain:
         if not all(
             _SAFE_TEXT.fullmatch(text) for text in (service, account, secret, target or "-")
         ):
-            raise AccountError("拒绝写入钥匙串: 内容含不安全字符")
+            raise AccountError(
+                "登录信息里有无法保存的字符，请重新添加这个账号",
+                "refused a keychain write: text outside the safe set",
+            )
         command = f"add-generic-password -s {service} -a {account} -w '{secret}' -U {target}\n"
         proc = subprocess.run(
             ["security", "-i"], input=command, capture_output=True, text=True, check=False
         )
         if proc.returncode != 0:
-            detail = proc.stderr.replace(secret, "***").strip()
-            raise AccountError(f"写入钥匙串失败: {detail}")
+            raise AccountError(
+                "没能保存登录信息，请确认钥匙串已解锁后再试",
+                f"keychain write failed: {proc.stderr.replace(secret, '***').strip()}",
+            )
 
     def delete(self, service: str, account: str) -> None:
         cmd = ["security", "delete-generic-password", "-s", service, "-a", account]
@@ -89,7 +97,10 @@ class MacKeychain:
             cmd.append(self._target)
         proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
         if proc.returncode not in (0, _SECURITY_ITEM_NOT_FOUND):
-            raise AccountError(f"删除钥匙串项失败: {proc.stderr.strip()}")
+            raise AccountError(
+                "没能清除登录信息，请确认钥匙串已解锁后再试",
+                f"keychain delete failed: {proc.stderr.strip()}",
+            )
 
 
 @dataclass(frozen=True)
@@ -106,9 +117,9 @@ def parse_login(raw: str) -> Login:
     try:
         payload: object = json.loads(base64.b64decode(body))
     except (binascii.Error, ValueError) as exc:
-        raise AccountError("钥匙串中的登录信息无法解析") from exc
+        raise AccountError(_DAMAGED_LOGIN, f"login is not base64 JSON: {exc}") from exc
     if not isinstance(payload, dict):
-        raise AccountError("钥匙串中的登录信息格式不正确")
+        raise AccountError(_DAMAGED_LOGIN, "login is not a JSON object")
     email = payload.get("id_token_email")
     method = payload.get("auth_method")
     token = payload.get("token")
@@ -216,7 +227,7 @@ class AccountStore:
             raise RuntimeError("write_slot requires the slot lock")
         self._keychain.write(SLOT_SERVICE, SLOT_ACCOUNT, raw)
         if self.slot_raw() != raw:
-            raise AccountError("槽位写入后校验不一致")
+            raise AccountError(_NOT_SAVED, "the slot differs from what was written")
 
     def clear_slot(self) -> None:
         """Sign agy out, so its next start asks for a fresh login."""
@@ -224,12 +235,14 @@ class AccountStore:
             raise RuntimeError("clear_slot requires the slot lock")
         self._keychain.delete(SLOT_SERVICE, SLOT_ACCOUNT)
         if self.slot_raw() is not None:
-            raise AccountError("槽位清除后仍有登录信息")
+            raise AccountError(
+                "没能清除当前的登录信息，请再试一次", "the slot still holds a login after clearing"
+            )
 
     def write_backup(self, email: str, raw: str) -> None:
         self._keychain.write(BACKUP_SERVICE, email, raw)
         if self.backup_raw(email) != raw:
-            raise AccountError("备份写入后校验不一致")
+            raise AccountError(_NOT_SAVED, "the backup differs from what was written")
 
     def delete_backup(self, email: str) -> None:
         self._keychain.delete(BACKUP_SERVICE, email)
@@ -238,7 +251,10 @@ class AccountStore:
         """Make `email`'s backup login the live one."""
         raw = self.backup_raw(email)
         if raw is None:
-            raise AccountError(f"找不到 {email} 的备份登录，请先 OAuth 登录一次")
+            raise AccountError(
+                f"找不到 {email} 保存的登录信息，请在「账号管理」里重新登录这个账号",
+                f"no backup login for {email}",
+            )
         self.write_slot(raw)
 
 
@@ -280,5 +296,8 @@ def _wait_for(
             notified = True
             on_wait()
         if time.monotonic() >= deadline:
-            raise AccountError("另一个 agy 工具正在切换账号，等待超时")
+            raise AccountError(
+                "另一个操作正在使用账号，等了很久还没有结束，请稍后再试",
+                "timed out waiting for the slot lock",
+            )
         time.sleep(_LOCK_POLL_SECONDS)

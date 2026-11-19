@@ -35,6 +35,13 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(sent, ["需要处理"])
         self.assertIn("需要处理", path.read_text(encoding="utf-8"))
 
+    def test_an_alert_keeps_the_technical_cause_in_the_journal_only(self) -> None:
+        path = self.tmp / "events.log"
+        sent: list[str] = []
+        Journal(path, sent.append).alert("没能切换账号", "keychain said no")
+        self.assertEqual(sent, ["没能切换账号"])
+        self.assertIn("没能切换账号（keychain said no）", path.read_text(encoding="utf-8"))
+
     def test_an_unwritable_journal_never_raises(self) -> None:
         blocker = self.tmp / "not-a-directory"
         blocker.write_text("x", encoding="utf-8")
@@ -46,15 +53,20 @@ class JournalTest(unittest.TestCase):
 
 
 class DesktopNotificationTest(unittest.TestCase):
-    def test_message_travels_as_an_argument_never_inside_the_script(self) -> None:
-        message = 'a "quoted" \\ message with `ticks` and $vars'
+    def test_message_and_title_travel_as_arguments_never_inside_the_script(self) -> None:
+        message, title = 'a "quoted" \\ message with `ticks` and $vars', 'T "x"'
         with mock.patch("agylib.journal.subprocess.run") as run:
-            desktop_notification(message)
+            desktop_notification(message, title)
         command = run.call_args.args[0]
-        self.assertEqual((command[0], command[-1]), ("osascript", message))
+        self.assertEqual((command[0], command[-2:]), ("osascript", [message, title]))
         scripts = [command[i + 1] for i, part in enumerate(command) if part == "-e"]
         self.assertTrue(scripts)
-        self.assertTrue(all(message not in script for script in scripts))
+        self.assertTrue(all(text not in script for script in scripts for text in (message, title)))
+
+    def test_the_title_defaults_to_the_command_line_tools_name(self) -> None:
+        with mock.patch("agylib.journal.subprocess.run") as run:
+            desktop_notification("x")
+        self.assertEqual(run.call_args.args[0][-2:], ["x", "agy-auto"])
 
     def test_missing_or_hanging_osascript_is_swallowed(self) -> None:
         for error in (FileNotFoundError("osascript"), subprocess.TimeoutExpired("osascript", 10)):

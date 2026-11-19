@@ -21,7 +21,7 @@ from agylib.accounts import SLOT_ACCOUNT, SLOT_SERVICE, AccountStore
 from agylib.launch import Anchor
 from agylib.selection import Choice, Family
 from agylib.session_status import SessionStatus
-from agylib.supervisor import Settings
+from agylib.supervisor_settings import Settings
 from tests.support import ACCOUNTS, FAKE_AGY, TEST_SETTINGS, make_supervisor, write_plan
 
 CONVERSATION = "conv-0001-aaaa"
@@ -54,6 +54,7 @@ class Scenario:
         pool: Callable[[], Sequence[str]] = lambda: ACCOUNTS,
         anchor: str | None = None,
         pinned: bool = False,
+        say: Callable[[str], None] | None = None,
     ) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="agy-sup-"))
         test.addCleanup(shutil.rmtree, self.tmp, True)
@@ -83,6 +84,7 @@ class Scenario:
             SessionStatus(self.status_file, "pinned" if pinned else "auto", "m")
             if anchor
             else None,
+            say,
         )
 
     def _write_wrapper(self) -> None:

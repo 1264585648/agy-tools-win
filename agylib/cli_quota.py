@@ -100,7 +100,7 @@ def main(argv: Sequence[str]) -> int:
                 on_wait=_announce_wait,
             )
         except AccountError as exc:
-            print(exc, file=sys.stderr)
+            print(exc.for_journal(), file=sys.stderr)
             return 1
         except KeyboardInterrupt:
             print("\n已取消", file=sys.stderr)

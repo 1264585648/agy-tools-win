@@ -77,6 +77,40 @@ class AnchoredStartTest(unittest.TestCase):
         self.assertEqual(s.status()["state"], "failed")
 
 
+class SpokenLinesTest(unittest.TestCase):
+    """What the supervisor says goes through `say`; the app passes one that prints nothing."""
+
+    def test_a_failed_start_reaches_the_banner_and_not_the_terminal(self) -> None:
+        said: list[str] = []
+        s = Scenario(self, [{"signed_in_as": C}], anchor=B, say=said.append)
+        code, err = s.run()
+        self.assertEqual((code, err), (1, ""))
+        self.assertEqual(len(said), 1)
+        self.assertIn("不一致", said[0])
+        self.assertIn("不一致", str(s.status()["message"]))
+
+    def test_the_auto_switch_notice_goes_through_say_too(self) -> None:
+        said: list[str] = []
+        s = Scenario(
+            self,
+            [{"events": [quota_event()]}, {"exit_after": 0.2}],
+            [Choice(C, 80)],
+            anchor=B,
+            say=said.append,
+        )
+        self.assertEqual(s.run(), (0, ""))
+        self.assertTrue(any("切换到" in line for line in said))
+
+    def test_an_agy_that_cannot_be_started_is_explained_in_plain_words(self) -> None:
+        s = Scenario(self, [{"exit_after": 0.1}], anchor=B, agy_wrapper=True, say=lambda _: None)
+        s.wrapper.unlink()
+        self.assertEqual(s.run(), (1, ""))
+        status = s.status()
+        self.assertEqual(status["state"], "failed")
+        self.assertNotIn("Errno", str(status["message"]))
+        self.assertIn("Errno", s.journal())
+
+
 class PinnedSessionTest(unittest.TestCase):
     def test_an_exhausted_quota_is_reported_and_not_worked_around(self) -> None:
         s = Scenario(

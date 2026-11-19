@@ -119,10 +119,13 @@ class MainTest(unittest.TestCase):
 
     def test_refresh_errors_exit_with_status_1_and_a_message(self) -> None:
         self.load.return_value = self._cache(GOOD, age=3600)
-        self.refresh.side_effect = AccountError("另一个 agy 工具正在切换账号，等待超时")
+        self.refresh.side_effect = AccountError(
+            "另一个操作正在使用账号，请稍后再试", "lock timeout"
+        )
         code, out, err = self._run()
         self.assertEqual((code, out), (1, ""))
-        self.assertIn("等待超时", err)
+        # A terminal user gets the cause as well as the plain words.
+        self.assertIn("请稍后再试（lock timeout）", err)
 
     def test_ctrl_c_ends_quietly_with_status_130(self) -> None:
         self.load.return_value = self._cache(GOOD, age=3600)

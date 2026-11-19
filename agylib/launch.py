@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from agylib.accounts import AccountStore, RotationPool
+from agylib.errors import UserFacingError
 from agylib.quota import AccountQuota
 from agylib.selection import family_of, rank
 
@@ -25,7 +26,7 @@ _SIGNED_IN = re.compile(r"OAuth: authenticated successfully as (\S+)")
 _LOG_POLL_SECONDS = 0.1
 
 
-class LaunchError(RuntimeError):
+class LaunchError(UserFacingError):
     """The session could not be started on the requested account."""
 
 

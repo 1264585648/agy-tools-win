@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import base64
 import json
+import subprocess
 import tempfile
 import threading
 import time
 import unittest
+from contextlib import AbstractContextManager
 from pathlib import Path
+from unittest import mock
 
 from agylib.accounts import (
     BACKUP_SERVICE,
@@ -109,9 +112,12 @@ class StoreTest(unittest.TestCase):
         )
 
     def test_activate_without_backup_raises_and_keeps_slot(self) -> None:
-        with self.store.locked(), self.assertRaises(AccountError):
+        with self.store.locked(), self.assertRaises(AccountError) as caught:
             self.store.activate("nobody@x.com")
         self.assertEqual(self.store.current_email(), "a@x.com")
+        # The message names the account and what to do about it, in the app's own words.
+        self.assertIn("nobody@x.com", str(caught.exception))
+        self.assertIn("重新登录", str(caught.exception))
 
     def test_write_requires_lock(self) -> None:
         with self.assertRaises(RuntimeError):
@@ -232,6 +238,29 @@ class LockTest(unittest.TestCase):
     def test_background_caller_takes_a_free_lock_at_once(self) -> None:
         with self._store().locked(timeout=0.5, background=True):
             pass
+
+
+class MacKeychainRefusalTest(unittest.TestCase):
+    """`security` explains a refusal in its own words; those belong in `detail`, not the message."""
+
+    REASON = "User interaction is not allowed."
+
+    def refusing(self) -> AbstractContextManager[mock.MagicMock]:
+        done = subprocess.CompletedProcess(["security"], 36, "", f"security: {self.REASON} s3cret")
+        return mock.patch("agylib.accounts.subprocess.run", return_value=done)
+
+    def test_a_refused_write(self) -> None:
+        with self.refusing(), self.assertRaises(AccountError) as caught:
+            MacKeychain().write("svc", "acct", "s3cret")
+        self.assertNotIn(self.REASON, str(caught.exception))
+        self.assertIn(self.REASON, caught.exception.detail)
+        self.assertNotIn("s3cret", caught.exception.detail)
+
+    def test_a_refused_delete(self) -> None:
+        with self.refusing(), self.assertRaises(AccountError) as caught:
+            MacKeychain().delete("svc", "acct")
+        self.assertNotIn(self.REASON, str(caught.exception))
+        self.assertIn(self.REASON, caught.exception.detail)
 
 
 class MacKeychainValidationTest(unittest.TestCase):

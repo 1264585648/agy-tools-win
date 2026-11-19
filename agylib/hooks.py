@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from agylib.errors import UserFacingError
 from agylib.paths import HOOK_BIN, HOOKS_FILE
 
 HOOK_NAME = "agy-auto"
@@ -24,7 +25,7 @@ _HOOK_COMMAND = "[ -x ~/.local/bin/agy-auto-hook ] && ~/.local/bin/agy-auto-hook
 _GUARD_COMMAND = "[ -x ~/.local/bin/agy-auto-guard ] && ~/.local/bin/agy-auto-guard || echo '{}'"
 
 
-class HookConfigError(RuntimeError):
+class HookConfigError(UserFacingError):
     """hooks.json exists but cannot be safely edited."""
 
 
@@ -41,9 +42,14 @@ def _read(path: Path) -> dict[str, object]:
     try:
         content: object = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        raise HookConfigError(f"{path} 无法读取为 JSON，未做任何改动") from exc
+        raise HookConfigError(
+            "agy 的设置文件读取不了，为了安全没有做任何改动", f"{path} is not readable JSON: {exc}"
+        ) from exc
     if not isinstance(content, dict):
-        raise HookConfigError(f"{path} 不是 JSON 对象，未做任何改动")
+        raise HookConfigError(
+            "agy 的设置文件内容不符合要求，为了安全没有做任何改动",
+            f"{path} does not hold a JSON object",
+        )
     return content
 
 
@@ -83,7 +89,7 @@ def problem(path: Path = HOOKS_FILE, hook_bin: Path = HOOK_BIN) -> str | None:
     try:
         installed = _read(path).get(HOOK_NAME)
     except HookConfigError as exc:
-        return str(exc)
+        return exc.for_journal()
     if installed is None:
         return "未安装 agy 钩子，自动切换不会生效（运行 agy-auto --install-hook）"
     if installed != hook_entry():

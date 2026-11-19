@@ -70,7 +70,7 @@ def probe_token(
     try:
         store.write_slot(token)
     except AccountError as exc:
-        return AccountQuota("error", message=str(exc))
+        return AccountQuota("error", message=exc.for_journal())
     result = query_usage(abort=abort)
     if result.outcome == "yielded":
         raise RefreshYieldedError
@@ -139,7 +139,10 @@ class _Run:
                 return None
             original = self._store.slot_raw()
             if original is None:
-                raise AccountError("not signed in")
+                raise AccountError(
+                    "agy 目前没有登录任何账号，暂时无法更新额度",
+                    "the slot is empty, so there is no login to put back after probing",
+                )
             token = original if email == email_of(original) else self._store.backup_raw(email)
             try:
                 abort = self._store.contended if self._background else None

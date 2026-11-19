@@ -264,10 +264,11 @@ class RefreshTest(unittest.TestCase):
         self._refresh([B])
         self.assertEqual(self.keychain.writes, [])
 
-    def test_signed_out_slot_raises(self) -> None:
+    def test_signed_out_slot_raises_an_error_that_says_so_in_plain_words(self) -> None:
         del self.keychain.items[("gemini", "antigravity")]
-        with self.assertRaises(AccountError):
+        with self.assertRaises(AccountError) as caught:
             self._refresh()
+        self.assertIn("没有登录", str(caught.exception))
 
     def test_holds_the_slot_lock_while_probing(self) -> None:
         other = AccountStore(self.keychain, self.lock_path)
@@ -369,7 +370,9 @@ class RefreshTest(unittest.TestCase):
     def test_probe_token_reports_slot_write_failures(self) -> None:
         store = AccountStore(FakeKeychain(corrupt_writes=True), self.tmp / "other.lock")
         with store.locked():
-            self.assertEqual(refresh.probe_token(store, "tok").status, "error")
+            quota = refresh.probe_token(store, "tok")
+        self.assertEqual(quota.status, "error")
+        self.assertIn("the slot differs", quota.message)  # the cause, for whoever reads the table
 
     def test_probe_token_without_credentials_does_not_run_agy(self) -> None:
         with mock.patch.object(refresh, "query_usage") as query, self.store.locked():

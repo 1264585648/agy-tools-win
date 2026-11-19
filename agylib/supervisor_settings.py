@@ -1,0 +1,26 @@
+"""The timings a supervised session runs on."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Settings:
+    # A new quota error this soon after a switch means the switch did not help.
+    fast_fail_seconds: float = 120.0
+    # agy reads the slot once at startup; the lock is kept until it surely has.
+    credential_grace_seconds: float = 2.0
+    # agy waits for its in-flight requests before exiting, which a flaky network stretches.
+    terminate_timeout_seconds: float = 20.0
+    # How long helper processes (MCP servers) left behind by agy get to exit before SIGKILL.
+    helper_grace_seconds: float = 2.0
+    poll_interval_seconds: float = 0.5
+    lock_timeout_seconds: float = 300.0
+    barrier_timeout_seconds: float = 120.0
+    # How long a start waits for agy to confirm the account it signed in as.
+    auth_timeout_seconds: float = 45.0
+    # After giving up, quota errors are not re-examined for this long (each look probes
+    # every account, so a user retrying against an empty pool must not trigger a storm).
+    give_up_cooldown_seconds: float = 600.0
+    continue_prompt: str = "继续"

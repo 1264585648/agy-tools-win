@@ -89,7 +89,7 @@ class GiveUpTest(unittest.TestCase):
         )
         s.run()
         self.assertEqual((s.pick_calls, len(s.launches())), ([], 1))
-        self.assertIn("会话 ID", s.alerts[0])
+        self.assertIn("无法自动接着继续", s.alerts[0])
 
     def test_after_giving_up_further_errors_are_not_re_examined(self) -> None:
         s = Scenario(self, [{"events": [quota_event(0.1), quota_event(0.5)], "exit_after": 1.0}])
@@ -149,7 +149,10 @@ class AlarmTest(unittest.TestCase):
         self.assertEqual(s.run()[0], 0)
         self.assertEqual((s.pick_calls, len(s.launches())), ([], 1))
         self.assertEqual(len(s.alerts), 1)
-        self.assertIn("未识别", s.alerts[0])
+        self.assertIn("没能确认", s.alerts[0])
+        # What agy actually said is for the journal, not for the notification.
+        self.assertNotIn("Rate limit", s.alerts[0])
+        self.assertIn("Rate limit exceeded", s.journal())
 
 
 if __name__ == "__main__":

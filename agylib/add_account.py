@@ -29,6 +29,7 @@ from agylib.accounts import (
     load_accounts,
     parse_login,
 )
+from agylib.errors import UserFacingError
 from agylib.paths import ACCOUNTS_FILE, AGY_BIN, QUOTA_GEMINI_DIR, SLOT_OWNER_FILE
 from agylib.probe import OAUTH_MARKER_ENV, install_open_stub, prepare_quota_dir
 from agylib.termination import exit_on_termination
@@ -47,8 +48,8 @@ Emit = Callable[[Mapping[str, object]], None]
 Command = Mapping[str, object]
 
 
-class AddAccountError(RuntimeError):
-    """The attempt ended without a new account; the message is meant for the user."""
+class AddAccountError(UserFacingError):
+    """The attempt ended without a new account."""
 
 
 class AddAccountCancelledError(AddAccountError):
@@ -248,7 +249,7 @@ class AccountAdder:
         try:
             login = parse_login(raw)
         except AccountError as exc:
-            raise AddAccountError("无法识别登录信息，请重新添加") from exc
+            raise AddAccountError("无法识别登录信息，请重新添加", exc.for_journal()) from exc
         if login.email == "unknown":
             raise AddAccountError("无法识别账号邮箱，请重新添加")
         if login.refresh_token in known:

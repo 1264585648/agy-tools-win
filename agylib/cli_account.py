@@ -15,7 +15,7 @@ def who_main() -> int:
     try:
         email = AccountStore().current_email()
     except AccountError as exc:
-        print(exc, file=sys.stderr)
+        print(exc.for_journal(), file=sys.stderr)
         return 1
     if email is None:
         print("not signed in")
@@ -64,7 +64,7 @@ def use_main(argv: Sequence[str]) -> int:
         with store.locked():
             store.activate(target)
     except AccountError as exc:
-        print(exc)
+        print(exc.for_journal())
         return 1
     print(f"已切换: {target}")
     return cli_quota.main([])

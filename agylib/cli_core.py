@@ -29,7 +29,8 @@ from agylib.add_account import (
     AddAccountError,
     recover_slot,
 )
-from agylib.journal import Journal
+from agylib.errors import UserFacingError
+from agylib.journal import Journal, desktop_notification
 from agylib.launch import AUTO, Anchor, LaunchError, choose_account
 from agylib.paths import (
     ACCOUNTS_FILE,
@@ -53,6 +54,7 @@ from agylib.usage_cache import UsageCache
 _EXIT_CANCELLED = 130
 _EXIT_NOT_STARTED = 2
 _LOG_KEEP_SECONDS = 3 * 24 * 3600
+_NOTIFICATION_TITLE = "Agy 管家"
 
 
 @dataclass(frozen=True)
@@ -80,6 +82,19 @@ def _emit(data: Mapping[str, object]) -> None:
     print(json.dumps(data, ensure_ascii=False), flush=True)
 
 
+def _log(env: Environment, error: UserFacingError) -> None:
+    """The app shows only the plain message; the journal keeps the technical cause."""
+    Journal(env.journal_file).record(error.for_journal())
+
+
+def _notify(message: str) -> None:
+    desktop_notification(message, title=_NOTIFICATION_TITLE)
+
+
+def _say_nothing(_line: str) -> None:
+    """The app's banner says what the supervisor would otherwise print into the terminal."""
+
+
 def _health(_args: argparse.Namespace, env: Environment) -> int:
     try:
         recovered = recover_slot(env.store, env.owner_file)
@@ -96,11 +111,7 @@ def _health(_args: argparse.Namespace, env: Environment) -> int:
 
 
 def _install_hook(_args: argparse.Namespace, env: Environment) -> int:
-    try:
-        _emit({"changed": hooks.install(env.hooks_file)})
-    except hooks.HookConfigError as exc:
-        _emit({"error": str(exc)})
-        return 1
+    _emit({"changed": hooks.install(env.hooks_file)})
     return 0
 
 
@@ -177,6 +188,7 @@ def _add_account(_args: argparse.Namespace, env: Environment) -> int:
         _emit({"event": "cancelled"})
         return _EXIT_CANCELLED
     except AddAccountError as exc:
+        _log(env, exc)
         _emit({"event": "error", "message": str(exc)})
         return 1
     _emit(
@@ -216,7 +228,7 @@ def _launch(args: argparse.Namespace, env: Environment) -> int:
         except OSError as exc:
             raise LaunchError(f"找不到工作目录：{args.cwd}") from exc
     except LaunchError as exc:
-        print(f"agy-core: {exc}", file=sys.stderr)
+        _log(env, exc)
         status.set("failed", str(exc))
         return _EXIT_NOT_STARTED
     env.launch_log_dir.mkdir(parents=True, exist_ok=True)
@@ -226,11 +238,12 @@ def _launch(args: argparse.Namespace, env: Environment) -> int:
         store=env.store,
         pool=lambda: load_rotation_pool(env.accounts_file, env.manual_only_file).accounts,
         pick=pick_account,
-        journal=Journal(env.journal_file),
+        journal=Journal(env.journal_file, _notify),
         events_dir=env.events_dir,
         anchor=Anchor(email, env.launch_log_dir / f"{status_file.stem}.log"),
         pinned=args.account != AUTO,
         status=status,
+        say=_say_nothing,
     )
     agy_args = ["--model", args.model] if args.model else []
     if args.resume:
@@ -273,9 +286,10 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str], env: Environment | None = None) -> int:
     args = _parser().parse_args(argv)
     handler: Handler = args.run
+    env = env or Environment()
     try:
-        code = handler(args, env or Environment())
-    except AccountError as exc:
+        return handler(args, env)
+    except UserFacingError as exc:
+        _log(env, exc)
         _emit({"error": str(exc)})
         return 1
-    return code

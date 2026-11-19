@@ -13,7 +13,7 @@ from pathlib import Path
 
 from agylib.accounts import AccountStore
 from agylib.selection import Choice, Family
-from agylib.supervisor import Settings
+from agylib.supervisor_settings import Settings
 from tests.support import make_supervisor
 
 
