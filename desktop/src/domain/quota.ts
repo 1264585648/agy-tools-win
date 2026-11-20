@@ -61,7 +61,7 @@ export function toneOf(pct: number | null): Tone {
   return pct >= LOW_PCT ? 'warn' : 'low';
 }
 
-export type AccountHealth = 'ok' | 'pending' | 'login' | 'unavailable' | 'unreachable';
+export type AccountHealth = 'ok' | 'pending' | 'login' | 'region' | 'unavailable' | 'unreachable';
 
 export function healthOf(account: Account): AccountHealth {
   if (!account.has_login) return 'login';
@@ -73,6 +73,8 @@ export function healthOf(account: Account): AccountHealth {
     case 'no_keychain':
     case 'auth_failed':
       return 'login';
+    case 'unsupported_region':
+      return 'region';
     case 'ineligible':
       return 'unavailable';
     case 'parse_err':
@@ -85,14 +87,17 @@ export function healthOf(account: Account): AccountHealth {
 export const HEALTH_TEXT: Record<Exclude<AccountHealth, 'ok'>, string> = {
   pending: '正在获取额度',
   login: '需要重新登录',
-  unavailable: '当前地区或账号暂未开通',
+  region: '地区受限',
+  unavailable: '暂无使用资格',
   unreachable: '暂时无法获取额度',
 };
 
+/** Health values that rule an account out: a session pinned to it would be refused. */
+const REFUSED: readonly AccountHealth[] = ['login', 'region', 'unavailable'];
+
 /** Whether a session can be pinned to the account right now. */
 export function selectable(account: Account): boolean {
-  const health = healthOf(account);
-  return health !== 'login' && health !== 'unavailable';
+  return !REFUSED.includes(healthOf(account));
 }
 
 /** The account auto rotation starts on: the rotation member with the most quota left. */

@@ -108,16 +108,18 @@ describe('healthOf and selectable', () => {
     expect(healthOf(states('unknown'))).toBe('pending');
     expect(healthOf(states('no_keychain'))).toBe('login');
     expect(healthOf(states('auth_failed'))).toBe('login');
+    expect(healthOf(states('unsupported_region'))).toBe('region');
     expect(healthOf(states('ineligible'))).toBe('unavailable');
     expect(healthOf(states('timeout'))).toBe('unreachable');
     expect(healthOf(account('a', { has_login: false }))).toBe('login');
   });
 
-  it('only blocks accounts that cannot sign in', () => {
+  it('only blocks accounts that cannot sign in or that Google refuses', () => {
     expect(selectable(account('a'))).toBe(true);
     expect(selectable(account('a', { quota: { state: 'timeout' } }))).toBe(true);
     expect(selectable(account('a', { quota: { state: 'unknown' } }))).toBe(true);
     expect(selectable(account('a', { has_login: false }))).toBe(false);
+    expect(selectable(account('a', { quota: { state: 'unsupported_region' } }))).toBe(false);
     expect(selectable(account('a', { quota: { state: 'ineligible' } }))).toBe(false);
   });
 });

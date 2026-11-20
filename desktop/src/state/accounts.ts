@@ -3,6 +3,7 @@ import { getBridge } from '../bridge';
 import type { RefreshEvent } from '../bridge';
 import { assignColors } from '../domain/palette';
 import type { ColorAssignments } from '../domain/palette';
+import { countryPageUrl } from '../domain/region';
 import type { Account, AccountsSnapshot, Model } from '../domain/types';
 import { loadColors, saveColors } from './prefs';
 import { errorMessage, useUi } from './ui';
@@ -29,6 +30,8 @@ interface AccountsState {
   handleRefresh: (event: RefreshEvent) => void;
   setRotation: (email: string, enabled: boolean) => Promise<void>;
   remove: (email: string) => Promise<void>;
+  /** Opens Google's page naming the country the account is associated with. */
+  openCountryPage: (email: string) => Promise<void>;
 }
 
 export function accountOf(snapshot: AccountsSnapshot | null, email: string): Account | undefined {
@@ -125,6 +128,14 @@ export const useAccounts = create<AccountsState>()((set, get) => {
         await get().reload();
       } catch (error) {
         useUi.getState().notify(errorMessage(error), 'error');
+      }
+    },
+
+    openCountryPage: async (email) => {
+      try {
+        await getBridge().openUrl(countryPageUrl(email));
+      } catch {
+        useUi.getState().notify('没能打开链接', 'error');
       }
     },
   };

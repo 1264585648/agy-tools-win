@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { sampleSnapshot } from '../../bridge/mock-data';
+import { account, sampleSnapshot } from '../../bridge/mock-data';
 import { accountOf, useAccounts } from '../../state/accounts';
 import { useUi } from '../../state/ui';
 import { installBridge, resetApp } from '../../test/harness';
@@ -62,6 +62,29 @@ describe('AccountsDialog', () => {
     await user.click(dave.getByRole('button', { name: '重新登录' }));
 
     expect(useUi.getState().dialogs).toEqual([{ kind: 'add-account' }]);
+  });
+
+  it('says whether Google serves each account’s region, and claims nothing without an answer', async () => {
+    const snapshot = sampleSnapshot();
+    snapshot.accounts.push(account('erin@gmail.com', { quota: { state: 'unsupported_region' } }));
+    await openDialog(snapshot);
+
+    expect(within(card('alice@gmail.com')).getByText('地区可用')).toBeInTheDocument();
+    const erin = within(card('erin@gmail.com'));
+    expect(erin.getByText('地区受限')).toBeInTheDocument();
+    expect(erin.getByText('Google 判定该账号所在地区暂不支持 Antigravity。')).toBeInTheDocument();
+    expect(within(card('dave@gmail.com')).queryByText(/地区/)).not.toBeInTheDocument();
+  });
+
+  it('opens the page where Google names the country an account is associated with', async () => {
+    const { bridge, user } = await openDialog();
+    const open = vi.spyOn(bridge, 'openUrl');
+
+    await user.click(within(card('bob.work@gmail.com')).getByRole('button', { name: '查看所属国家' }));
+
+    expect(open).toHaveBeenCalledWith(
+      'https://policies.google.com/country-association-form?source=policies-site&pageId=none&authuser=bob.work%40gmail.com',
+    );
   });
 
   it('turns an account’s part in automatic rotation on and off', async () => {

@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockBridge } from '../../bridge/mock';
-import { sampleSnapshot } from '../../bridge/mock-data';
+import { account, sampleSnapshot } from '../../bridge/mock-data';
 import { AUTO } from '../../domain/types';
 import { useAccounts } from '../../state/accounts';
 import { saveLaunch } from '../../state/prefs';
@@ -77,6 +77,15 @@ describe('NewSessionDialog', () => {
 
     expect(radio('dave@gmail.com')).toBeDisabled();
     expect(screen.getByText('需要重新登录')).toBeInTheDocument();
+  });
+
+  it('does not offer an account whose region Google refuses, and says so', async () => {
+    const snapshot = sampleSnapshot();
+    snapshot.accounts.push(account('erin@gmail.com', { quota: { state: 'unsupported_region' } }));
+    await openDialog(undefined, { snapshot });
+
+    expect(radio('erin@gmail.com')).toBeDisabled();
+    expect(screen.getByText('地区受限')).toBeInTheDocument();
   });
 
   it('moves between accounts with the arrow keys, skipping the ones it cannot use', async () => {

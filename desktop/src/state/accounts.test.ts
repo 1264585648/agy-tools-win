@@ -86,6 +86,17 @@ describe('remove', () => {
   });
 });
 
+describe('openCountryPage', () => {
+  it('says so when the browser cannot be opened', async () => {
+    const bridge = installBridge();
+    vi.spyOn(bridge, 'openUrl').mockRejectedValueOnce(new Error('not allowed'));
+
+    await useAccounts.getState().openCountryPage('alice@gmail.com');
+
+    expect(toasts()).toEqual(['没能打开链接']);
+  });
+});
+
 describe('refreshQuota', () => {
   it('runs one refresh at a time', async () => {
     const bridge = installBridge();

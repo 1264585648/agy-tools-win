@@ -10,6 +10,7 @@ export type QuotaState =
   | 'ok'
   | 'no_keychain'
   | 'ineligible'
+  | 'unsupported_region'
   | 'parse_err'
   | 'auth_failed'
   | 'timeout'

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import type { MockBridge, MockOptions } from './bridge/mock';
-import { sampleSnapshot } from './bridge/mock-data';
+import { account, sampleSnapshot } from './bridge/mock-data';
 import { useSessions } from './state/sessions';
 import { useUi } from './state/ui';
 import { installBridge, resetApp } from './test/harness';
@@ -56,6 +56,14 @@ describe('opening the app', () => {
     expect(screen.getByRole('button', { name: /^alice.*78%/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^dave.*需要重新登录/ })).toBeInTheDocument();
     expect(screen.getByText('还没有会话')).toBeInTheDocument();
+  });
+
+  it('marks an account whose region Google refuses', async () => {
+    const snapshot = sampleSnapshot();
+    snapshot.accounts.push(account('erin@gmail.com', { quota: { state: 'unsupported_region' } }));
+    launch({ snapshot });
+
+    expect(await screen.findByRole('button', { name: /^erin.*地区受限/ })).toBeInTheDocument();
   });
 
   it('explains what to do when agy is not installed', async () => {

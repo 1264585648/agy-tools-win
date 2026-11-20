@@ -10,6 +10,7 @@ import {
   sharedModels,
   toneOf,
 } from '../../domain/quota';
+import { REGION_MARK, RESTRICTED_NOTE, regionOf } from '../../domain/region';
 import type { Account, Family, ModelGroups } from '../../domain/types';
 import { useAccounts } from '../../state/accounts';
 import { useUi } from '../../state/ui';
@@ -74,9 +75,11 @@ export function AccountCard({
 }) {
   const setRotation = useAccounts((state) => state.setRotation);
   const remove = useAccounts((state) => state.remove);
+  const openCountryPage = useAccounts((state) => state.openCountryPage);
   const openDialog = useUi((state) => state.open);
   const [confirming, setConfirming] = useState(false);
   const health = healthOf(account);
+  const region = regionOf(account);
   const showQuota = health === 'ok' || health === 'unreachable';
   const stale = account.quota.failure !== undefined && showQuota;
 
@@ -86,7 +89,14 @@ export function AccountCard({
         <Avatar email={account.email} size={32} />
         <div className="account-card__who">
           <span className="account-card__email">{account.email}</span>
-          <span className="faint">{account.auth_method === 'consumer' ? '个人账号' : 'Google 账号'}</span>
+          <span className="faint">
+            {account.auth_method === 'consumer' ? '个人账号' : 'Google 账号'}
+            {region !== 'unknown' && (
+              <span className={`account-card__region tone-${REGION_MARK[region].tone}`}>
+                {REGION_MARK[region].label}
+              </span>
+            )}
+          </span>
         </div>
         <label className="account-card__rotation">
           <span className="muted">参与自动轮换</span>
@@ -105,7 +115,7 @@ export function AccountCard({
       ) : (
         <p className="account-card__note">
           <Icon name="alert" size={14} />
-          {HEALTH_TEXT[health]}
+          {health === 'region' ? RESTRICTED_NOTE : HEALTH_TEXT[health]}
         </p>
       )}
       {stale && <p className="account-card__stale">最近一次更新没有成功，显示的是之前的数据。</p>}
@@ -134,6 +144,17 @@ export function AccountCard({
           </>
         ) : (
           <>
+            <Button
+              small
+              variant="ghost"
+              icon={<Icon name="external" size={13} />}
+              title="在 Google 官方页面查看账号所属国家（需要在浏览器里登录这个账号）"
+              onClick={() => {
+                void openCountryPage(account.email);
+              }}
+            >
+              查看所属国家
+            </Button>
             {(health === 'login' || health === 'unreachable') && (
               <Button
                 small
