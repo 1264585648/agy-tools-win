@@ -1,0 +1,34 @@
+import { Icon } from './Icon';
+
+const BASIS = 'agy 的额度报告里，这个账号';
+
+interface Gemini4BadgeProps {
+  /** From `hasGemini4`: nothing is shown while it is not known. */
+  support: boolean | null;
+  /** For tight lists: just the icon, and nothing at all for an account without Gemini 4. */
+  compact?: boolean;
+  label?: string;
+}
+
+/** Whether an account can use the Gemini 4 models, in the same look wherever accounts appear. */
+export function Gemini4Badge({ support, compact = false, label = '支持 Gemini 4' }: Gemini4BadgeProps) {
+  if (support === null) return null;
+  if (!support) {
+    return compact ? null : (
+      <span className="g4 g4--no" title={`${BASIS}没有 Gemini 4 系列模型`}>
+        无 Gemini 4
+      </span>
+    );
+  }
+  return (
+    <span
+      className={compact ? 'g4 g4--yes g4--icon' : 'g4 g4--yes'}
+      title={`${BASIS}可以使用 Gemini 4 系列模型`}
+      role={compact ? 'img' : undefined}
+      aria-label={compact ? label : undefined}
+    >
+      <Icon name="spark" size={10} />
+      {!compact && label}
+    </span>
+  );
+}

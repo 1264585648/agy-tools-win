@@ -151,6 +151,36 @@
   font-size: 12px;
   white-space: nowrap;
 }
+/* Gemini 4 badge: the accent says "has it"; the muted one says "does not", without shouting. */
+.g4 {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.g4--yes {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.g4--yes svg path {
+  fill: currentColor;
+}
+.g4--no {
+  background: var(--bg-hover);
+  color: var(--text-3);
+  font-weight: 500;
+}
+.g4--icon {
+  justify-content: center;
+  width: 18px;
+  padding: 0;
+}
 .dot {
   width: 7px;
   height: 7px;

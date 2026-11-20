@@ -7,7 +7,6 @@ import {
   healthOf,
   remaining,
   selectable,
-  sharedModels,
   toneOf,
   WINDOW_LABELS,
 } from './quota';
@@ -41,20 +40,6 @@ describe('familyOf', () => {
     expect(familyOf('claude-opus-4-6-thinking')).toBe('claude');
     expect(familyOf('gpt-oss-120b-medium')).toBe('claude');
     expect(familyOf('')).toBeNull();
-  });
-});
-
-describe('sharedModels', () => {
-  const groups = { gemini: ['Gemini 3.8 Flash'], claude: ['Claude Opus 4.6', 'GPT-OSS 120B'] };
-
-  it('lists the models drawing from one family’s quota', () => {
-    expect(sharedModels(groups, 'gemini')).toBe('Gemini 3.8 Flash');
-    expect(sharedModels(groups, 'claude')).toBe('Claude Opus 4.6、GPT-OSS 120B');
-  });
-
-  it('is empty while agy has not said, so nothing is made up', () => {
-    expect(sharedModels({}, 'claude')).toBe('');
-    expect(sharedModels({ claude: [] }, 'claude')).toBe('');
   });
 });
 

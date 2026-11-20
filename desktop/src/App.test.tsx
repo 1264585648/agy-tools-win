@@ -84,23 +84,22 @@ describe('opening the app', () => {
     expect(screen.getByText('已启用额度用尽提醒')).toBeInTheDocument();
   });
 
-  it('says which models share the quota the sidebar is showing', async () => {
-    const { user } = launch();
-    await screen.findByRole('heading', { name: '开始一个新会话' });
+  it('marks, in the sidebar, the accounts that can use Gemini 4 and only those', async () => {
+    launch();
 
-    expect(screen.getByText('共用额度的模型：Gemini 3.8 Flash')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Claude · GPT' }));
-    expect(
-      screen.getByText('共用额度的模型：Claude Sonnet 4.6、Claude Opus 4.6、GPT-OSS 120B'),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/共用额度的模型：Gemini/)).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^alice.*支持 Gemini 4.*78%/ })).toBeInTheDocument();
+    expect(screen.getAllByRole('img', { name: '支持 Gemini 4' })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /^bob\.work/ })).not.toHaveAccessibleName(/Gemini 4/);
+    // What accounts may use differs, so the sidebar does not pool the models of all of them.
+    expect(screen.queryByText(/共用额度的模型/)).not.toBeInTheDocument();
   });
 
-  it('says nothing about shared models before agy has named them', async () => {
-    launch({ snapshot: { ...sampleSnapshot(), groups: {} } });
+  it('marks nothing before agy has said what an account may use', async () => {
+    const unlisted = { slot_email: null, accounts: [account('alice@gmail.com', { quota: { state: 'ok' } })] };
+    launch({ snapshot: unlisted });
     await screen.findByRole('heading', { name: '开始一个新会话' });
 
-    expect(screen.queryByText(/共用额度的模型/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: /Gemini 4/ })).not.toBeInTheDocument();
   });
 
   it('switches which family of quota the sidebar shows', async () => {

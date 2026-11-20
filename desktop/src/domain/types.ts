@@ -23,10 +23,15 @@ export interface Bucket {
   reset: string;
 }
 
+/** The models of each family, by their names in agy's own usage report. */
+export type ModelGroups = Partial<Record<Family, string[]>>;
+
 export interface Quota {
   state: QuotaState;
   checked_at?: number;
   buckets?: Partial<Record<QuotaKey, Bucket>>;
+  /** The models this account may use; absent until agy has listed them for it. */
+  models?: ModelGroups;
   /** Seconds the numbers above are older than the newest (failed) attempt. */
   stale_for?: number;
   failure?: QuotaState;
@@ -40,13 +45,9 @@ export interface Account {
   quota: Quota;
 }
 
-/** The models drawing from each family's quota, by their names in agy's own usage report. */
-export type ModelGroups = Partial<Record<Family, string[]>>;
-
 export interface AccountsSnapshot {
   slot_email: string | null;
   accounts: Account[];
-  groups: ModelGroups;
 }
 
 export interface Model {

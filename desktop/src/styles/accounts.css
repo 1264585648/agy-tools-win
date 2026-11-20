@@ -9,6 +9,14 @@
   margin: 0;
   line-height: 1.55;
 }
+.accounts-intro .accounts-intro__count {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  color: var(--text-3);
+  font-size: 12px;
+}
 .account-cards {
   display: flex;
   flex-direction: column;
@@ -44,6 +52,10 @@
   margin-left: 8px;
   color: var(--tone);
 }
+.account-card__who .g4 {
+  margin-left: 8px;
+  vertical-align: 1px;
+}
 .account-card__rotation {
   display: flex;
   align-items: center;
@@ -73,13 +85,16 @@
 .quotas {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 16px;
+  column-gap: 16px;
   margin-top: 14px;
 }
+/* A family's name, model list and two windows are rows of the card's grid, so both families'
+   bars stay level however many lines a model list takes. */
 .quotas__family {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  row-gap: 7px;
 }
 .quotas__name {
   color: var(--text-2);
@@ -91,6 +106,10 @@
   color: var(--text-3);
   font-size: 11px;
   line-height: 1.35;
+}
+.quotas__model--next {
+  color: var(--accent);
+  font-weight: 600;
 }
 .quota-row {
   display: grid;

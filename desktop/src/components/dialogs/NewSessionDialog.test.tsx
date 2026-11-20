@@ -116,22 +116,44 @@ describe('NewSessionDialog', () => {
     const choose = (id: string) => user.selectOptions(screen.getByRole('combobox', { name: '模型' }), id);
     expect(screen.queryByText(/共用额度的模型/)).not.toBeInTheDocument();
 
+    // Auto rotation starts on alice, so these are the models agy lists for alice.
     await choose('claude-opus-4-6-thinking');
     expect(
-      screen.getByText('共用额度的模型：Claude Sonnet 4.6、Claude Opus 4.6、GPT-OSS 120B'),
+      screen.getByText('共用额度的模型：Claude Opus 5.5、Claude Sonnet 5.5、GPT-OSS 120B'),
     ).toBeInTheDocument();
     await choose('gemini-3.8-flash-low');
-    expect(screen.getByText('共用额度的模型：Gemini 3.8 Flash')).toBeInTheDocument();
+    expect(
+      screen.getByText('共用额度的模型：Gemini 4 Neon、Gemini 4 Hydrogen、Orchestrator (Neon)、Gemini 3.8 Flash'),
+    ).toBeInTheDocument();
     await choose('');
     expect(screen.queryByText(/共用额度的模型/)).not.toBeInTheDocument();
   });
 
+  it('lists the models of the account chosen, never a pool of every account’s', async () => {
+    const { user } = await openDialog();
+    await user.selectOptions(screen.getByRole('combobox', { name: '模型' }), 'gemini-3.8-flash-low');
+
+    await user.click(radio('bob.work@gmail.com'));
+    expect(screen.getByText('共用额度的模型：Gemini 3.8 Flash')).toBeInTheDocument();
+    await user.click(radio('alice@gmail.com'));
+    expect(screen.getByText(/共用额度的模型：Gemini 4 Neon/)).toBeInTheDocument();
+  });
+
   it('does not guess the shared models before agy has named them', async () => {
-    const { user } = await openDialog(undefined, { snapshot: { ...sampleSnapshot(), groups: {} } });
+    const unlisted = { slot_email: null, accounts: [account('alice@gmail.com', { quota: { state: 'ok' } })] };
+    const { user } = await openDialog(undefined, { snapshot: unlisted });
 
     await user.selectOptions(screen.getByRole('combobox', { name: '模型' }), 'claude-sonnet-4-6');
 
     expect(screen.queryByText(/共用额度的模型/)).not.toBeInTheDocument();
+  });
+
+  it('tells which accounts can use Gemini 4 where one is picked, and claims nothing it does not know', async () => {
+    await openDialog();
+
+    expect(radio('alice@gmail.com')).toHaveTextContent('支持 Gemini 4');
+    expect(radio('bob.work@gmail.com')).toHaveTextContent('无 Gemini 4');
+    expect(radio('dave@gmail.com')).not.toHaveTextContent('Gemini 4');
   });
 
   it('reads ~ as the home folder', async () => {

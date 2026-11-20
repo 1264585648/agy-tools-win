@@ -1,9 +1,11 @@
 import type { KeyboardEvent, ReactNode } from 'react';
 import { HEALTH_TEXT, autoPick, healthOf, remaining, selectable, toneOf } from '../../domain/quota';
 import { localPart } from '../../domain/format';
+import { hasGemini4 } from '../../domain/gemini4';
 import { AUTO } from '../../domain/types';
 import type { Account, Family } from '../../domain/types';
 import { Avatar } from '../ui/Avatar';
+import { Gemini4Badge } from '../ui/Gemini4Badge';
 import { Icon } from '../ui/Icon';
 import { QuotaBar } from '../ui/QuotaBar';
 
@@ -120,7 +122,10 @@ export function AccountChoice({ accounts, value, onChange, family, now }: Accoun
           >
             <Avatar email={account.email} size={26} />
             <span className="choice__text">
-              <span className="choice__title">{account.email}</span>
+              <span className="choice__head">
+                <span className="choice__title">{account.email}</span>
+                <Gemini4Badge support={hasGemini4(account)} />
+              </span>
               {health === 'ok' || health === 'unreachable' ? (
                 <span className="choice__quota">
                   <QuotaBar pct={pct} tone={tone} label={`${account.email} 的额度`} />

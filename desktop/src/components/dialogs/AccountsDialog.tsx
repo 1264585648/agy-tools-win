@@ -1,8 +1,10 @@
+import { countGemini4 } from '../../domain/gemini4';
 import { useAccounts } from '../../state/accounts';
 import { useUi } from '../../state/ui';
 import { useNow } from '../../state/useNow';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
+import { Gemini4Badge } from '../ui/Gemini4Badge';
 import { Icon } from '../ui/Icon';
 import { AccountCard } from './AccountCard';
 
@@ -10,7 +12,7 @@ export function AccountsDialog({ inert }: { inert: boolean }) {
   const close = useUi((state) => state.close);
   const openDialog = useUi((state) => state.open);
   const accounts = useAccounts((state) => state.snapshot?.accounts ?? []);
-  const groups = useAccounts((state) => state.snapshot?.groups);
+  const gemini4Accounts = countGemini4(accounts);
   const refreshing = useAccounts((state) => state.refresh !== null);
   const refreshQuota = useAccounts((state) => state.refreshQuota);
   const now = useNow(30_000);
@@ -38,9 +40,19 @@ export function AccountsDialog({ inert }: { inert: boolean }) {
       }
     >
       <div className="accounts-intro">
-        <p className="muted">
-          打开「参与自动轮换」的账号，会在自动轮换的会话额度用完时依次接替。固定账号的会话不受影响。
-        </p>
+        <div>
+          <p className="muted">
+            打开「参与自动轮换」的账号，会在自动轮换的会话额度用完时依次接替。固定账号的会话不受影响。
+          </p>
+          {accounts.length > 0 && (
+            <p className="accounts-intro__count">
+              共 {accounts.length} 个账号
+              {gemini4Accounts > 0 && (
+                <Gemini4Badge support label={`${String(gemini4Accounts)} 个支持 Gemini 4`} />
+              )}
+            </p>
+          )}
+        </div>
         <Button
           variant="primary"
           icon={<Icon name="plus" />}
@@ -56,7 +68,7 @@ export function AccountsDialog({ inert }: { inert: boolean }) {
       ) : (
         <ul className="account-cards">
           {accounts.map((account) => (
-            <AccountCard key={account.email} account={account} groups={groups ?? {}} now={now} />
+            <AccountCard key={account.email} account={account} now={now} />
           ))}
         </ul>
       )}

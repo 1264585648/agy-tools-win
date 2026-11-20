@@ -8,7 +8,17 @@ function iso(offsetMs: number): string {
   return new Date(Date.now() + offsetMs).toISOString();
 }
 
-export function quotaOf(pcts: Record<QuotaKey, number>): Quota {
+/** What agy lists for an ordinary account, and for one that also gets the Gemini 4 models. */
+export const STANDARD_MODELS: ModelGroups = {
+  gemini: ['Gemini 3.8 Flash'],
+  claude: ['Claude Sonnet 4.6', 'Claude Opus 4.6', 'GPT-OSS 120B'],
+};
+export const GEMINI_4_MODELS: ModelGroups = {
+  gemini: ['Gemini 4 Neon', 'Gemini 4 Hydrogen', 'Orchestrator (Neon)', 'Gemini 3.8 Flash'],
+  claude: ['Claude Opus 5.5', 'Claude Sonnet 5.5', 'GPT-OSS 120B'],
+};
+
+export function quotaOf(pcts: Record<QuotaKey, number>, models: ModelGroups = STANDARD_MODELS): Quota {
   const resets: Record<QuotaKey, number> = {
     g5: 2.3 * HOUR,
     c5: 3.1 * HOUR,
@@ -21,7 +31,7 @@ export function quotaOf(pcts: Record<QuotaKey, number>): Quota {
       { pct: pcts[key], reset: iso(resets[key]) },
     ]),
   );
-  return { state: 'ok', checked_at: Date.now() / 1000 - 240, buckets };
+  return { state: 'ok', checked_at: Date.now() / 1000 - 240, buckets, models };
 }
 
 export function account(email: string, overrides: Partial<Account> = {}): Account {
@@ -35,16 +45,13 @@ export function account(email: string, overrides: Partial<Account> = {}): Accoun
   };
 }
 
-const SAMPLE_GROUPS: ModelGroups = {
-  gemini: ['Gemini 3.8 Flash'],
-  claude: ['Claude Sonnet 4.6', 'Claude Opus 4.6', 'GPT-OSS 120B'],
-};
-
 export function sampleSnapshot(): AccountsSnapshot {
   return {
     slot_email: 'alice@gmail.com',
     accounts: [
-      account('alice@gmail.com', { quota: quotaOf({ gw: 92, g5: 78, cw: 100, c5: 100 }) }),
+      account('alice@gmail.com', {
+        quota: quotaOf({ gw: 92, g5: 78, cw: 100, c5: 100 }, GEMINI_4_MODELS),
+      }),
       account('bob.work@gmail.com', { quota: quotaOf({ gw: 41, g5: 12, cw: 66, c5: 54 }) }),
       account('carol@gmail.com', {
         in_rotation: false,
@@ -52,7 +59,6 @@ export function sampleSnapshot(): AccountsSnapshot {
       }),
       account('dave@gmail.com', { quota: { state: 'auth_failed' } }),
     ],
-    groups: SAMPLE_GROUPS,
   };
 }
 

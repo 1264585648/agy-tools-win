@@ -46,12 +46,55 @@ describe('AccountsDialog', () => {
     expect(bob.getByRole('progressbar', { name: 'Claude · GPT 每周额度' })).toHaveAttribute('aria-valuenow', '66');
   });
 
-  it('names the models behind each quota group', async () => {
+  it('names, on each card, the models that account itself may use', async () => {
     await openDialog();
 
     const alice = within(card('alice@gmail.com'));
+    expect(alice.getByText('Gemini 4 Neon')).toBeInTheDocument();
     expect(alice.getByText('Gemini 3.8 Flash')).toBeInTheDocument();
-    expect(alice.getByText('Claude Sonnet 4.6、Claude Opus 4.6、GPT-OSS 120B')).toBeInTheDocument();
+    expect(alice.getByText('Claude Opus 5.5')).toBeInTheDocument();
+    const bob = within(card('bob.work@gmail.com'));
+    expect(bob.getByText('Gemini 3.8 Flash')).toBeInTheDocument();
+    expect(bob.getByText('Claude Opus 4.6')).toBeInTheDocument();
+    expect(bob.queryByText('Gemini 4 Neon')).not.toBeInTheDocument();
+    expect(bob.queryByText(/5\.5/)).not.toBeInTheDocument();
+  });
+
+  it('makes the Gemini 4 models of an account stand out from its other models', async () => {
+    await openDialog();
+
+    const alice = within(card('alice@gmail.com'));
+    expect(alice.getByText('Gemini 4 Neon')).toHaveClass('quotas__model--next');
+    expect(alice.getByText('Gemini 4 Hydrogen')).toHaveClass('quotas__model--next');
+    expect(alice.getByText('Gemini 3.8 Flash')).not.toHaveClass('quotas__model--next');
+    expect(alice.getByText('Orchestrator (Neon)')).not.toHaveClass('quotas__model--next');
+  });
+
+  it('says on each card whether the account can use Gemini 4, and claims nothing it does not know', async () => {
+    const snapshot = sampleSnapshot();
+    snapshot.accounts.push(account('erin@gmail.com', { quota: { state: 'unsupported_region' } }));
+    await openDialog(snapshot);
+
+    expect(within(card('alice@gmail.com')).getByText('支持 Gemini 4')).toBeInTheDocument();
+    expect(within(card('bob.work@gmail.com')).getByText('无 Gemini 4')).toBeInTheDocument();
+    expect(within(card('carol@gmail.com')).getByText('无 Gemini 4')).toBeInTheDocument();
+    expect(within(card('dave@gmail.com')).queryByText(/Gemini 4/)).not.toBeInTheDocument();
+    expect(within(card('erin@gmail.com')).queryByText(/Gemini 4/)).not.toBeInTheDocument();
+  });
+
+  it('counts the accounts and how many of them can use Gemini 4', async () => {
+    await openDialog();
+
+    expect(screen.getByText('共 4 个账号')).toBeInTheDocument();
+    expect(screen.getByText('1 个支持 Gemini 4')).toBeInTheDocument();
+  });
+
+  it('counts the accounts without a Gemini 4 tally when none of them can use it', async () => {
+    const standard = account('bob@gmail.com');
+    await openDialog({ slot_email: null, accounts: [standard] });
+
+    expect(screen.getByText('共 1 个账号')).toBeInTheDocument();
+    expect(screen.queryByText(/个支持 Gemini 4/)).not.toBeInTheDocument();
   });
 
   it('says what is wrong with an account that cannot be used, and offers to sign in again', async () => {

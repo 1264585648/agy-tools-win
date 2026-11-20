@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { resetLabel, localPart } from '../../domain/format';
+import { hasGemini4, isGemini4, modelsOf } from '../../domain/gemini4';
 import {
   FAMILY_LABEL,
   HEALTH_TEXT,
@@ -7,15 +8,15 @@ import {
   bucketPct,
   familyKeys,
   healthOf,
-  sharedModels,
   toneOf,
 } from '../../domain/quota';
 import { REGION_MARK, RESTRICTED_NOTE, regionOf } from '../../domain/region';
-import type { Account, Family, ModelGroups } from '../../domain/types';
+import type { Account, Family } from '../../domain/types';
 import { useAccounts } from '../../state/accounts';
 import { useUi } from '../../state/ui';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
+import { Gemini4Badge } from '../ui/Gemini4Badge';
 import { Icon } from '../ui/Icon';
 import { QuotaBar } from '../ui/QuotaBar';
 import { Switch } from '../ui/Switch';
@@ -46,33 +47,36 @@ function QuotaRow({
   );
 }
 
-function Quotas({ account, groups, now }: { account: Account; groups: ModelGroups; now: number }) {
+/** The account's own models of a family; the Gemini 4 ones stand out. Always one grid row. */
+function Models({ names }: { names: readonly string[] }) {
+  return (
+    <span className="quotas__members">
+      {names.map((name, index) => (
+        <Fragment key={name}>
+          {index > 0 && '、'}
+          <span className={isGemini4(name) ? 'quotas__model--next' : undefined}>{name}</span>
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
+function Quotas({ account, now }: { account: Account; now: number }) {
   return (
     <div className="quotas">
-      {FAMILIES.map((family) => {
-        const members = sharedModels(groups, family);
-        return (
-          <div key={family} className="quotas__family">
-            <span className="quotas__name">{FAMILY_LABEL[family]}</span>
-            {members !== '' && <span className="quotas__members">{members}</span>}
-            <QuotaRow account={account} family={family} index={0} now={now} />
-            <QuotaRow account={account} family={family} index={1} now={now} />
-          </div>
-        );
-      })}
+      {FAMILIES.map((family) => (
+        <div key={family} className="quotas__family">
+          <span className="quotas__name">{FAMILY_LABEL[family]}</span>
+          <Models names={modelsOf(account, family)} />
+          <QuotaRow account={account} family={family} index={0} now={now} />
+          <QuotaRow account={account} family={family} index={1} now={now} />
+        </div>
+      ))}
     </div>
   );
 }
 
-export function AccountCard({
-  account,
-  groups,
-  now,
-}: {
-  account: Account;
-  groups: ModelGroups;
-  now: number;
-}) {
+export function AccountCard({ account, now }: { account: Account; now: number }) {
   const setRotation = useAccounts((state) => state.setRotation);
   const remove = useAccounts((state) => state.remove);
   const openCountryPage = useAccounts((state) => state.openCountryPage);
@@ -96,6 +100,7 @@ export function AccountCard({
                 {REGION_MARK[region].label}
               </span>
             )}
+            <Gemini4Badge support={hasGemini4(account)} />
           </span>
         </div>
         <label className="account-card__rotation">
@@ -111,7 +116,7 @@ export function AccountCard({
       </div>
 
       {showQuota ? (
-        <Quotas account={account} groups={groups} now={now} />
+        <Quotas account={account} now={now} />
       ) : (
         <p className="account-card__note">
           <Icon name="alert" size={14} />
