@@ -23,6 +23,12 @@ USAGE = quota.parse_usage((FIXTURES / "usage_real.json").read_text(encoding="utf
 assert USAGE is not None
 OK = AccountQuota("ok", USAGE.buckets(), USAGE.members)
 TIMEOUT = AccountQuota("timeout")
+# Answers about the account itself that are not quota.
+SETTLED = (
+    AccountQuota("ineligible"),
+    AccountQuota("unsupported_region"),
+    AccountQuota("no_keychain"),
+)
 NOW = 10_000.0
 
 
@@ -45,7 +51,7 @@ class AdvanceTest(unittest.TestCase):
 
     def test_settled_answer_supersedes_older_data_and_streak(self) -> None:
         previous = advance(advance(None, OK, 1.0), TIMEOUT, 2.0)
-        for settled in (AccountQuota("ineligible"), AccountQuota("no_keychain")):
+        for settled in SETTLED:
             self.assertEqual(advance(previous, settled, 3.0), Entry(Snapshot(settled, 3.0)))
 
 
@@ -59,7 +65,7 @@ class NeedsProbeTest(unittest.TestCase):
         self.assertTrue(self._needs(None))
 
     def test_settled_and_good_answers_live_for_the_ttl(self) -> None:
-        for quota_ in (OK, AccountQuota("ineligible"), AccountQuota("no_keychain")):
+        for quota_ in (OK, *SETTLED):
             young = advance(None, quota_, NOW - CACHE_TTL_SECONDS + 1)
             old = advance(None, quota_, NOW - CACHE_TTL_SECONDS)
             self.assertFalse(self._needs(young), quota_.status)

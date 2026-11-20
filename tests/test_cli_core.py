@@ -124,6 +124,16 @@ class AccountsCommandTest(CoreCommandTest):
         self.assertEqual(quota["state"], "error")
         self.assertNotIn("message", quota)
 
+    def test_a_refused_location_is_told_apart_from_other_refusals(self) -> None:
+        cache = UsageCache(path=self.env.cache_path)
+        cache.record(A, AccountQuota("unsupported_region"), 1.0)
+        cache.record(B, AccountQuota("ineligible"), 1.0)
+        cache.save()
+        listed = self.accounts()
+        region, other = listed[0]["quota"], listed[1]["quota"]
+        assert isinstance(region, dict) and isinstance(other, dict)
+        self.assertEqual((region["state"], other["state"]), ("unsupported_region", "ineligible"))
+
     def test_groups_name_the_models_sharing_each_limit_from_the_last_good_answers(self) -> None:
         self.assertEqual(self.result("accounts")["groups"], {})
         cache = UsageCache(path=self.env.cache_path)

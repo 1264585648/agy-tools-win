@@ -27,6 +27,13 @@ REAL_USAGE = (FIXTURES / "usage_real.json").read_text(encoding="utf-8")
 GOOD = UsageResult(0, REAL_USAGE, "")
 LOGIN_PROMPT = UsageResult(-1, "", "login failed", "oauth_prompt")
 TIMED_OUT = UsageResult(-1, "", "timed out", "timeout")
+# What agy prints when Google refuses the account's location; it also says "not eligible".
+LOCATION_REFUSAL = UsageResult(
+    1,
+    "",
+    "Eligibility check failed: Your current account is not eligible for Antigravity, "
+    "because it is not currently available in your location.",
+)
 NOW = 50_000.0
 A, B, C = ACCOUNTS
 
@@ -39,7 +46,9 @@ class QuotaFromResultTest(unittest.TestCase):
             (LOGIN_PROMPT, "auth_failed"),
             (TIMED_OUT, "timeout"),
             (UsageResult(1, "", "Account is NOT ELIGIBLE"), "ineligible"),
-            (UsageResult(1, "", "Not available in your location"), "ineligible"),
+            (UsageResult(1, "", "This account is not eligible for Antigravity."), "ineligible"),
+            (LOCATION_REFUSAL, "unsupported_region"),
+            (UsageResult(1, "", "Not available in your location"), "unsupported_region"),
             (UsageResult(1, "", "proxyconnect tcp: dial tcp: i/o timeout"), "error"),
             (UsageResult(-1, "", "no such file"), "error"),
         ]
@@ -223,6 +232,15 @@ class RefreshTest(unittest.TestCase):
         self.assertEqual(self.probed, ACCOUNTS)
         self.assertEqual([self._status(cache, e) for e in ACCOUNTS], [("timeout", 1)] * 3)
 
+    def test_a_refused_location_still_proves_the_network_reaches_google(self) -> None:
+        self.script[A] = [LOCATION_REFUSAL]
+        self.script[B] = [TIMED_OUT, GOOD]
+        self.script[C] = [TIMED_OUT, GOOD]
+        cache = self._refresh()
+        self.assertEqual(self.probed, [A, B, C, B, C])
+        statuses = [self._status(cache, email) for email in ACCOUNTS]
+        self.assertEqual(statuses, [("unsupported_region", 0), ("ok", 0), ("ok", 0)])
+
     def test_a_lone_account_is_retried_as_nothing_else_vouches_for_the_network(self) -> None:
         self.script[B] = [TIMED_OUT, GOOD]
         cache = self._refresh([B])
@@ -234,6 +252,12 @@ class RefreshTest(unittest.TestCase):
         cache = self._refresh()
         self.assertEqual(self.probed, ACCOUNTS)
         self.assertEqual(self._status(cache, B), ("ineligible", 0))
+
+    def test_a_refused_location_is_final_too(self) -> None:
+        self.script[B] = [LOCATION_REFUSAL, GOOD]
+        cache = self._refresh()
+        self.assertEqual(self.probed, ACCOUNTS)
+        self.assertEqual(self._status(cache, B), ("unsupported_region", 0))
 
     def test_each_answer_is_saved_as_it_arrives(self) -> None:
         self.script[B] = [KeyboardInterrupt()]

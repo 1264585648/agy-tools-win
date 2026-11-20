@@ -265,9 +265,12 @@ def render_matrix_view(
             acc_label = f"{green}{bold}{acc_label}{reset}"
 
         span_text = ""
-        if quota.status == "ineligible":
-            span_text = f"{yellow}[ 地区受限 / 当前无可用资格 ]{reset}"
-            special_notes.append(f"{acc}: 账号当前地区未开通 Antigravity 资格。")
+        if quota.status == "unsupported_region":
+            span_text = f"{yellow}[ 地区受限 ]{reset}"
+            special_notes.append(f"{acc}: Google 判定该账号所在地区暂不支持 Antigravity。")
+        elif quota.status == "ineligible":
+            span_text = f"{yellow}[ 当前无可用资格 ]{reset}"
+            special_notes.append(f"{acc}: 该账号暂无 Antigravity 使用资格。")
         elif quota.status == "no_keychain":
             span_text = f"{dim}[ 未在钥匙串配置备份凭据 ]{reset}"
         elif quota.failed:

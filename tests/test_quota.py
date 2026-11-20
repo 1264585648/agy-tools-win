@@ -15,6 +15,7 @@ ALL_STATUSES: tuple[Status, ...] = (
     "ok",
     "no_keychain",
     "ineligible",
+    "unsupported_region",
     "parse_err",
     "auth_failed",
     "timeout",

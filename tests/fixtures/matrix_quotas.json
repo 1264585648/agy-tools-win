@@ -87,5 +87,8 @@
       "reset": "later"
     },
     "status": "ok"
+  },
+  "i@x.com": {
+    "status": "unsupported_region"
   }
 }

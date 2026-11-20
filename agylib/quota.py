@@ -16,7 +16,18 @@ _WINDOW_LETTER = {"weekly": "w", "5h": "5"}
 # How a group's description introduces the models that share its limits.
 _MEMBERS_PREFIX = "Models within this group: "
 
-Status = Literal["ok", "no_keychain", "ineligible", "parse_err", "auth_failed", "timeout", "error"]
+# `unsupported_region` is Google saying the account's location is not served; `ineligible` is
+# any other refusal of the account.
+Status = Literal[
+    "ok",
+    "no_keychain",
+    "ineligible",
+    "unsupported_region",
+    "parse_err",
+    "auth_failed",
+    "timeout",
+    "error",
+]
 Members = Mapping[str, tuple[str, ...]]
 
 _STATUSES: frozenset[str] = frozenset(get_args(Status))

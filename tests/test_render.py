@@ -97,7 +97,7 @@ class GoldenTest(unittest.TestCase):
 
     def test_matrix_matches_golden(self) -> None:
         data = _matrix_data()
-        self.assertEqual(len(data), 8)
+        self.assertEqual(len(data), 9)
         for is_tty, name in ((True, "matrix_color.bin"), (False, "matrix_plain.bin")):
             self._assert_golden(_render_matrix(data, is_tty), name)
 

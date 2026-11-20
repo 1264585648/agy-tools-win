@@ -8,6 +8,7 @@ someone interactive (starting a session) is waiting for the slot.
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -21,7 +22,9 @@ from agylib.termination import exit_on_termination
 from agylib.usage_cache import UsageCache, needs_probe
 
 # Answers that prove the network reaches Google: failures next to them are worth a retry.
-_REACHED_GOOGLE = frozenset({"ok", "ineligible"})
+_REACHED_GOOGLE = frozenset({"ok", "ineligible", "unsupported_region"})
+# How Google's refusal for an unserved location reads in agy's error output.
+_REGION_REFUSAL = re.compile(r"not (?:currently )?available in your location")
 
 
 class Progress(NamedTuple):
@@ -48,7 +51,10 @@ def quota_from_result(result: UsageResult) -> AccountQuota:
             else AccountQuota("parse_err")
         )
     lowered = result.stderr.lower()
-    if "not eligible" in lowered or "not available in your location" in lowered:
+    # The location refusal also says "not eligible", so it has to be recognised first.
+    if _REGION_REFUSAL.search(lowered):
+        return AccountQuota("unsupported_region")
+    if "not eligible" in lowered:
         return AccountQuota("ineligible")
     return AccountQuota("error", message=" ".join(result.stderr.split()))
 
