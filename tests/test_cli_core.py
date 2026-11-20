@@ -81,6 +81,12 @@ class AccountsCommandTest(CoreCommandTest):
         assert isinstance(listed, list)
         return listed
 
+    @staticmethod
+    def quota_of(item: Mapping[str, object]) -> Mapping[str, object]:
+        quota = item["quota"]
+        assert isinstance(quota, dict)
+        return quota
+
     def test_lists_accounts_with_login_type_rotation_and_the_live_slot(self) -> None:
         self.env.manual_only_file.write_text(f"{B}\n")
         payload = self.result("accounts")
@@ -134,18 +140,33 @@ class AccountsCommandTest(CoreCommandTest):
         assert isinstance(region, dict) and isinstance(other, dict)
         self.assertEqual((region["state"], other["state"]), ("unsupported_region", "ineligible"))
 
-    def test_groups_name_the_models_sharing_each_limit_from_the_last_good_answers(self) -> None:
-        self.assertEqual(self.result("accounts")["groups"], {})
+    def test_each_account_lists_the_models_from_its_own_last_good_answer(self) -> None:
         cache = UsageCache(path=self.env.cache_path)
-        cache.record(A, AccountQuota("ok", members={"gemini": ("Gemini 3.8 Flash",)}), 1.0)
-        both = {"gemini": ("Gemini 3.8 Flash", "Gemini Next"), "claude": ("Claude Opus 4.6",)}
-        cache.record(B, AccountQuota("ok", members=both), 1.0)
-        cache.record(C, AccountQuota("timeout"), 1.0)
+        flash = {"gemini": ("Gemini 3.8 Flash",)}
+        newer = {"gemini": ("Gemini 4 Neon", "Gemini 3.8 Flash"), "claude": ("Claude Opus 5.5",)}
+        cache.record(A, AccountQuota("ok", members=flash), 1.0)
+        cache.record(B, AccountQuota("ok", members=newer), 1.0)
+        cache.record(C, AccountQuota("ok", members=newer), 1.0)
+        # A failed probe says nothing about what the account may use.
+        cache.record(C, AccountQuota("timeout"), 2.0)
         cache.save()
         self.assertEqual(
-            self.result("accounts")["groups"],
-            {"gemini": ["Gemini 3.8 Flash", "Gemini Next"], "claude": ["Claude Opus 4.6"]},
+            [self.quota_of(item).get("models") for item in self.accounts()],
+            [
+                {"gemini": ["Gemini 3.8 Flash"]},
+                {"gemini": ["Gemini 4 Neon", "Gemini 3.8 Flash"], "claude": ["Claude Opus 5.5"]},
+                {"gemini": ["Gemini 4 Neon", "Gemini 3.8 Flash"], "claude": ["Claude Opus 5.5"]},
+            ],
         )
+
+    def test_an_answer_that_names_no_models_adds_no_model_list(self) -> None:
+        cache = UsageCache(path=self.env.cache_path)
+        cache.record(A, AccountQuota("ok", {"gw": Bucket(90, "t")}), 1.0)
+        cache.record(B, AccountQuota("unsupported_region"), 1.0)
+        cache.save()
+        for item in self.accounts()[:2]:
+            self.assertNotIn("models", self.quota_of(item))
+        self.assertNotIn("groups", self.result("accounts"))
 
     def test_no_slot_login_is_reported_as_none(self) -> None:
         self.keychain.delete("gemini", "antigravity")

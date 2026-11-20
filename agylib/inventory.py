@@ -38,23 +38,14 @@ def _quota(cache: UsageCache, email: str, now: float) -> JsonObject:
             for key, bucket in view.quota.buckets.items()
         },
     }
+    if view.quota.members:
+        # What this account may use differs from account to account, so it is never pooled.
+        data["models"] = {family: list(names) for family, names in view.quota.members.items()}
     if view.stale_for is not None and view.failure is not None:
         # The newest probe failed; the numbers above are the last good ones.
         data["stale_for"] = view.stale_for
         data["failure"] = view.failure.status
     return data
-
-
-def _shared_models(cache: UsageCache, emails: list[str], now: float) -> dict[str, list[str]]:
-    """The models that share each family's limits, as the accounts' last answers list them."""
-    shared: dict[str, list[str]] = {}
-    for email in emails:
-        if cache.get(email) is None:
-            continue
-        for family, names in cache.views([email], now)[email].quota.members.items():
-            known = shared.setdefault(family, [])
-            known += [name for name in names if name not in known]
-    return shared
 
 
 def _account(
@@ -77,8 +68,7 @@ def snapshot(
     manual_only_file: Path = MANUAL_ONLY_FILE,
     cache_path: Path = QUOTA_CACHE,
 ) -> JsonObject:
-    """Every listed account in list order, the account the slot holds right now and `groups`:
-    the models that share each family's limits."""
+    """Every listed account in list order, and the account the slot holds right now."""
     pool = load_rotation_pool(accounts_file, manual_only_file)
     cache = UsageCache.load(cache_path)
     try:
@@ -89,5 +79,4 @@ def snapshot(
     return {
         "slot_email": slot_email,
         "accounts": [_account(store, cache, pool, email, now) for email in emails],
-        "groups": _shared_models(cache, emails, now),
     }
