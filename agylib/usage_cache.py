@@ -11,7 +11,7 @@ from pathlib import Path
 from agylib.paths import QUOTA_CACHE
 from agylib.quota import AccountQuota
 
-# Settled answers (quota, ineligible, no credentials) are reused for this long.
+# Settled answers (quota, a refusal, no credentials) are reused for this long.
 CACHE_TTL_SECONDS = 600
 # A failed probe says little about the account, so the next call tries again soon, but not so
 # soon that repeated calls hammer a network that is down.
@@ -53,7 +53,7 @@ def advance(previous: Entry | None, quota: AccountQuota, at: float) -> Entry:
     if quota.status == "ok":
         return Entry(snapshot, good=snapshot)
     if not quota.failed:
-        # A settled answer (ineligible, no credentials) supersedes whatever was known before.
+        # A settled answer (a refusal, no credentials) supersedes whatever was known before.
         return Entry(snapshot)
     return Entry(
         snapshot,
