@@ -34,6 +34,14 @@ LOCATION_REFUSAL = UsageResult(
     "Eligibility check failed: Your current account is not eligible for Antigravity, "
     "because it is not currently available in your location.",
 )
+# The same prefix as the refusal above, but the connection dropped before Google answered, so
+# there is no verdict to report.
+CONNECTION_DROPPED = UsageResult(
+    1,
+    "",
+    'Eligibility check failed: Post "https://daily-cloudcode-pa.googleapis.com/v1internal:'
+    'loadCodeAssist": EOF',
+)
 NOW = 50_000.0
 A, B, C = ACCOUNTS
 
@@ -49,6 +57,7 @@ class QuotaFromResultTest(unittest.TestCase):
             (UsageResult(1, "", "This account is not eligible for Antigravity."), "ineligible"),
             (LOCATION_REFUSAL, "unsupported_region"),
             (UsageResult(1, "", "Not available in your location"), "unsupported_region"),
+            (CONNECTION_DROPPED, "error"),
             (UsageResult(1, "", "proxyconnect tcp: dial tcp: i/o timeout"), "error"),
             (UsageResult(-1, "", "no such file"), "error"),
         ]
