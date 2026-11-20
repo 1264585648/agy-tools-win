@@ -1,0 +1,114 @@
+"""agy-core `accounts`: what the app is told about each account."""
+
+from __future__ import annotations
+
+import unittest
+from collections.abc import Mapping
+from unittest import mock
+
+from agylib.quota import AccountQuota, Bucket
+from agylib.usage_cache import UsageCache
+from tests.core_command import A, B, C, CoreCommandTest
+from tests.support import ACCOUNTS
+
+
+class AccountsCommandTest(CoreCommandTest):
+    def accounts(self) -> list[Mapping[str, object]]:
+        listed = self.result("accounts")["accounts"]
+        assert isinstance(listed, list)
+        return listed
+
+    @staticmethod
+    def quota_of(item: Mapping[str, object]) -> Mapping[str, object]:
+        quota = item["quota"]
+        assert isinstance(quota, dict)
+        return quota
+
+    def test_lists_accounts_with_login_type_rotation_and_the_live_slot(self) -> None:
+        self.env.manual_only_file.write_text(f"{B}\n")
+        payload = self.result("accounts")
+        self.assertEqual(payload["slot_email"], A)
+        listed = self.accounts()
+        self.assertEqual([item["email"] for item in listed], ACCOUNTS)
+        self.assertEqual([item["in_rotation"] for item in listed], [True, False, True])
+        self.assertTrue(
+            all(item["has_login"] and item["auth_method"] == "oauth" for item in listed)
+        )
+        self.assertEqual(listed[0]["quota"], {"state": "unknown"})
+
+    def test_an_account_without_a_stored_login_is_flagged(self) -> None:
+        self.keychain.delete("gemini-agy-backup", C)
+        item = self.accounts()[2]
+        self.assertEqual((item["has_login"], item["auth_method"]), (False, ""))
+
+    def test_quota_comes_from_the_cache_and_marks_data_kept_after_a_failure(self) -> None:
+        cache = UsageCache(path=self.env.cache_path)
+        now = 1_000_000.0
+        ok = AccountQuota("ok", {"gw": Bucket(90, "2026-11-20T00:00:00Z")})
+        cache.record(A, ok, now)
+        cache.record(B, ok, now - 100)
+        cache.record(B, AccountQuota("timeout"), now)
+        cache.save()
+        with mock.patch("agylib.cli_core.time.time", return_value=now + 5):
+            listed = self.accounts()
+        fresh, stale = listed[0]["quota"], listed[1]["quota"]
+        assert isinstance(fresh, dict) and isinstance(stale, dict)
+        self.assertEqual(fresh["state"], "ok")
+        self.assertEqual(fresh["buckets"], {"gw": {"pct": 90, "reset": "2026-11-20T00:00:00Z"}})
+        self.assertEqual((stale["state"], stale["failure"]), ("ok", "timeout"))
+        self.assertEqual(stale["stale_for"], 105.0)
+
+    def test_the_raw_text_of_a_failed_probe_stays_out_of_the_app_data(self) -> None:
+        cache = UsageCache(path=self.env.cache_path)
+        cache.record(A, AccountQuota("error", message="rpc error: code = Unavailable"), 1.0)
+        cache.save()
+        quota = self.accounts()[0]["quota"]
+        assert isinstance(quota, dict)
+        self.assertEqual(quota["state"], "error")
+        self.assertNotIn("message", quota)
+
+    def test_a_refused_location_is_told_apart_from_other_refusals(self) -> None:
+        cache = UsageCache(path=self.env.cache_path)
+        cache.record(A, AccountQuota("unsupported_region"), 1.0)
+        cache.record(B, AccountQuota("ineligible"), 1.0)
+        cache.save()
+        listed = self.accounts()
+        region, other = listed[0]["quota"], listed[1]["quota"]
+        assert isinstance(region, dict) and isinstance(other, dict)
+        self.assertEqual((region["state"], other["state"]), ("unsupported_region", "ineligible"))
+
+    def test_each_account_lists_the_models_from_its_own_last_good_answer(self) -> None:
+        cache = UsageCache(path=self.env.cache_path)
+        flash = {"gemini": ("Gemini 3.8 Flash",)}
+        newer = {"gemini": ("Gemini 4 Neon", "Gemini 3.8 Flash"), "claude": ("Claude Opus 5.5",)}
+        cache.record(A, AccountQuota("ok", members=flash), 1.0)
+        cache.record(B, AccountQuota("ok", members=newer), 1.0)
+        cache.record(C, AccountQuota("ok", members=newer), 1.0)
+        # A failed probe says nothing about what the account may use.
+        cache.record(C, AccountQuota("timeout"), 2.0)
+        cache.save()
+        self.assertEqual(
+            [self.quota_of(item).get("models") for item in self.accounts()],
+            [
+                {"gemini": ["Gemini 3.8 Flash"]},
+                {"gemini": ["Gemini 4 Neon", "Gemini 3.8 Flash"], "claude": ["Claude Opus 5.5"]},
+                {"gemini": ["Gemini 4 Neon", "Gemini 3.8 Flash"], "claude": ["Claude Opus 5.5"]},
+            ],
+        )
+
+    def test_an_answer_that_names_no_models_adds_no_model_list(self) -> None:
+        cache = UsageCache(path=self.env.cache_path)
+        cache.record(A, AccountQuota("ok", {"gw": Bucket(90, "t")}), 1.0)
+        cache.record(B, AccountQuota("unsupported_region"), 1.0)
+        cache.save()
+        for item in self.accounts()[:2]:
+            self.assertNotIn("models", self.quota_of(item))
+        self.assertNotIn("groups", self.result("accounts"))
+
+    def test_no_slot_login_is_reported_as_none(self) -> None:
+        self.keychain.delete("gemini", "antigravity")
+        self.assertIsNone(self.result("accounts")["slot_email"])
+
+
+if __name__ == "__main__":
+    unittest.main()
