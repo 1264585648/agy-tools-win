@@ -13,6 +13,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from agylib.accounts import BACKUP_SERVICE, SLOT_ACCOUNT, SLOT_SERVICE, AccountStore
+from agylib.catalog import ModelCatalog
 from agylib.journal import Journal, Notifier
 from agylib.launch import Anchor
 from agylib.session_status import SessionStatus
@@ -136,6 +137,7 @@ def make_supervisor(
     pinned: bool = False,
     status: SessionStatus | None = None,
     say: Callable[[str], None] | None = None,
+    catalog: Callable[[], ModelCatalog] = ModelCatalog,
 ) -> tuple[Supervisor, AccountStore, FileKeychain]:
     """A supervisor wired to the fake agy and a keychain shared with it through a file."""
     keychain = FileKeychain(tmp / "keychain.json")
@@ -146,6 +148,7 @@ def make_supervisor(
         store=store,
         pool=pool,
         pick=pick,
+        catalog=catalog,
         journal=Journal(tmp / "journal.log", notifier),
         events_dir=tmp / "events",
         settings=settings,

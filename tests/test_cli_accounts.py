@@ -6,6 +6,7 @@ import unittest
 from collections.abc import Mapping
 from unittest import mock
 
+from agylib.catalog import Model, ModelCatalog
 from agylib.quota import AccountQuota, Bucket
 from agylib.usage_cache import UsageCache
 from tests.core_command import A, B, C, CoreCommandTest
@@ -76,6 +77,27 @@ class AccountsCommandTest(CoreCommandTest):
         region, other = listed[0]["quota"], listed[1]["quota"]
         assert isinstance(region, dict) and isinstance(other, dict)
         self.assertEqual((region["state"], other["state"]), ("unsupported_region", "ineligible"))
+
+    def test_models_each_account_may_select_come_from_its_own_list(self) -> None:
+        neon = Model("gemini-4-neon-high", "Gemini 4 Neon (High)")
+        sonnet = Model("claude-sonnet-4-6", "Claude Sonnet 4.6 (Thinking)")
+        catalog = ModelCatalog(path=self.env.models_cache)
+        catalog.record(A, [neon], 1.0)
+        catalog.record(B, [sonnet], 1.0)
+        catalog.save()
+        listed = self.accounts()
+        self.assertEqual(listed[0]["available_models"], [neon.to_json()])
+        self.assertEqual(listed[1]["available_models"], [sonnet.to_json()])
+
+    def test_an_account_whose_list_is_not_known_has_no_such_entry(self) -> None:
+        catalog = ModelCatalog(path=self.env.models_cache)
+        catalog.record(A, [Model("m", "M")], 1.0)
+        catalog.record(B, None, 1.0)
+        catalog.save()
+        listed = self.accounts()
+        self.assertIn("available_models", listed[0])
+        self.assertNotIn("available_models", listed[1])
+        self.assertNotIn("available_models", listed[2])
 
     def test_each_account_lists_the_models_from_its_own_last_good_answer(self) -> None:
         cache = UsageCache(path=self.env.cache_path)

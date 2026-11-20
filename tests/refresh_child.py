@@ -18,7 +18,7 @@ from unittest import mock
 
 from agylib import probe, refresh
 from agylib.accounts import AccountStore
-from agylib.probe import AbortCheck, UsageResult
+from agylib.probe import AbortCheck, AgyResult
 from tests.support import ACCOUNTS, FAKE_USAGE_AGY, FileKeychain
 
 
@@ -26,10 +26,10 @@ def main() -> None:
     tmp, mode = Path(sys.argv[1]), sys.argv[2]
     store = AccountStore(FileKeychain(tmp / "keychain.json"), tmp / "slot.lock")
 
-    def stuck(abort: AbortCheck | None = None) -> UsageResult:
+    def stuck(abort: AbortCheck | None = None) -> AgyResult:
         (tmp / "probing").touch()
         time.sleep(60)
-        return UsageResult(0, "", "")
+        return AgyResult(0, "", "")
 
     with contextlib.ExitStack() as stack:
         if mode == "fake-query":
@@ -52,7 +52,12 @@ def main() -> None:
                 ("PROBE_BIN_DIR", tmp / "bin"),
             ):
                 stack.enter_context(mock.patch.object(probe, name, value))
-        refresh.refresh_stale(store, ACCOUNTS, cache_path=tmp / "cache.json")
+        refresh.refresh_stale(
+            store,
+            ACCOUNTS,
+            cache_path=tmp / "cache.json",
+            catalog_path=tmp / "models.json",
+        )
 
 
 if __name__ == "__main__":

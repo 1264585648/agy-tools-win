@@ -11,7 +11,7 @@ from unittest import mock
 
 from agylib import cli_quota
 from agylib.accounts import AccountError, AccountStore
-from agylib.probe import UsageResult
+from agylib.probe import AgyResult
 from agylib.quota import AccountQuota, Bucket
 from agylib.refresh import Progress
 from agylib.usage_cache import RETRY_AFTER_SECONDS, UsageCache, advance
@@ -135,7 +135,7 @@ class MainTest(unittest.TestCase):
         self.assertIn("已取消", err)
 
     def test_single_account_view_explains_a_failed_login_refresh(self) -> None:
-        result = UsageResult(-1, "", "登录刷新失败：网络异常或登录已失效", "oauth_prompt")
+        result = AgyResult(-1, "", "登录刷新失败：网络异常或登录已失效", "oauth_prompt")
         with mock.patch.object(cli_quota, "query_usage", return_value=result):
             code, out, _ = self._run("-c")
         self.assertEqual(code, 0)
@@ -144,7 +144,7 @@ class MainTest(unittest.TestCase):
 
     def test_single_account_view_shows_the_limits_agy_reports(self) -> None:
         report = (FIXTURES / "usage_real.json").read_text(encoding="utf-8")
-        with mock.patch.object(cli_quota, "query_usage", return_value=UsageResult(0, report, "")):
+        with mock.patch.object(cli_quota, "query_usage", return_value=AgyResult(0, report, "")):
             code, out, _ = self._run("-c")
         self.assertEqual(code, 0)
         self.assertIn("Gemini Models", out)
@@ -152,7 +152,7 @@ class MainTest(unittest.TestCase):
 
     def test_single_account_view_shows_why_a_failed_query_failed_not_agys_json(self) -> None:
         stdout = '{"status":"ERROR","error":"/usage failed: boom"}'
-        failed = UsageResult(1, stdout, "error: /usage failed: boom\n")
+        failed = AgyResult(1, stdout, "error: /usage failed: boom\n")
         with mock.patch.object(cli_quota, "query_usage", return_value=failed):
             _, out, _ = self._run("-c")
         self.assertIn("/usage failed: boom", out)

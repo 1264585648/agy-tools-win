@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Literal, NamedTuple
 
 from agylib.accounts import AccountStore
+from agylib.catalog import Model, ModelCatalog
 from agylib.quota import BUCKET_KEYS, AccountQuota
 from agylib.refresh import probe_token
 from agylib.usage_cache import UsageCache
@@ -32,6 +34,49 @@ def family_of(model_name: str) -> Family | None:
     if "claude" in name or "gpt" in name:
         return "claude"
     return None
+
+
+@dataclass(frozen=True)
+class Need:
+    """What an account must offer to take over a session: quota of its family, and its model."""
+
+    family: Family | None
+    model: Model | None = None  # set when the session's model must be kept (see `need_of`)
+
+    @property
+    def model_id(self) -> str | None:
+        return self.model.id if self.model else None
+
+    @property
+    def label(self) -> str:
+        return self.model.name if self.model else "所选模型"
+
+    def capable(
+        self, accounts: Sequence[str], catalog: ModelCatalog, exclude: str = ""
+    ) -> list[str]:
+        """`accounts` other than `exclude` that list the model; all of them if it is not held."""
+        return [
+            email
+            for email in accounts
+            if email != exclude and (self.model is None or catalog.offers(email, self.model.id))
+        ]
+
+    def shortage(self, capable: Sequence[str]) -> str:
+        """Why nobody could take over, given the `capable` accounts that were tried."""
+        if self.model is not None and not capable:
+            return f"没有其它账号支持 {self.label}，保持当前会话"
+        return "其余账号额度均不足，保持当前会话"
+
+
+def need_of(model_id: str, catalog: ModelCatalog, listed_on: Sequence[str]) -> Need:
+    """What a session on `model_id` needs from the account it moves to.
+
+    The model is held only when one of `listed_on` lists it. A name agy reports in some other
+    form, or an account whose list is unknown, must not block a switch: those sessions move
+    exactly as they did before model lists were known.
+    """
+    listed = next((m for email in listed_on if (m := catalog.find(email, model_id))), None)
+    return Need(family_of(model_id), listed)
 
 
 def score(quota: AccountQuota, family: Family | None) -> int:

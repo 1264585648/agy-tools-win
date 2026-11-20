@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""A stand-in for `agy -p /usage`, steered by FAKE_USAGE_MODE.
+"""A stand-in for `agy -p /usage` and `agy models`, steered by FAKE_USAGE_MODE.
 
-  report      print the usage report (as `--output-format json` does) and exit
+  report      print the usage report (as `--output-format json` does), or the model list
+              when asked for `models`, and exit
   other_open  call `open` on an unrelated URL, keep working for a moment, print the report
   oauth       call `open` on a Google login URL (agy's browser fallback), then wait forever
   hang        wait forever
@@ -23,6 +24,7 @@ import time
 from pathlib import Path
 
 USAGE_REPORT = Path(__file__).parent / "fixtures" / "usage_real.json"
+MODEL_LIST = Path(__file__).parent / "fixtures" / "agy_models_standard.txt"
 LOGIN_URL = "https://accounts.google.com/o/oauth2/auth?client_id=fake"
 
 
@@ -44,7 +46,8 @@ def main() -> None:
             subprocess.run(["open", "https://example.com/docs"], check=False)
             # Still running when the probe next looks for the login marker.
             time.sleep(1)
-        sys.stdout.write(USAGE_REPORT.read_text(encoding="utf-8"))
+        answer = MODEL_LIST if "models" in sys.argv[1:] else USAGE_REPORT
+        sys.stdout.write(answer.read_text(encoding="utf-8"))
     elif mode == "error":
         sys.stderr.write("boom\n")
         sys.exit(3)

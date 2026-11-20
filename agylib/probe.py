@@ -1,4 +1,4 @@
-"""Running `agy -p /usage` for whichever login is in the keychain slot, and judging how it ends."""
+"""Running agy for whichever login is in the keychain slot, and judging how it ends."""
 
 from __future__ import annotations
 
@@ -9,13 +9,14 @@ import signal
 import subprocess
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Literal, NamedTuple
 
 from agylib.paths import AGY_BIN, PROBE_BIN_DIR, QUOTA_GEMINI_DIR, REAL_GEMINI_DIR
 
 PROBE_TIMEOUT_SECONDS = 25
+MODELS_TIMEOUT_SECONDS = 30
 OAUTH_MARKER_ENV = "AGYQ_OAUTH_MARKER"
 _POLL_SECONDS = 0.25
 
@@ -35,7 +36,7 @@ Outcome = Literal["exited", "oauth_prompt", "timeout", "yielded"]
 AbortCheck = Callable[[], bool]
 
 
-class UsageResult(NamedTuple):
+class AgyResult(NamedTuple):
     code: int
     stdout: str
     stderr: str
@@ -69,7 +70,7 @@ def install_open_stub() -> Path:
 
 def _wait(
     proc: subprocess.Popen[str], marker: Path, timeout_sec: float, abort: AbortCheck | None
-) -> UsageResult:
+) -> AgyResult:
     """Output of `proc`, cut short when agy asks for a browser login, time is up or `abort`."""
     deadline = time.monotonic() + timeout_sec
     while True:
@@ -77,14 +78,14 @@ def _wait(
             stdout, stderr = proc.communicate(timeout=_POLL_SECONDS)
         except subprocess.TimeoutExpired:
             if abort is not None and abort():
-                return UsageResult(-1, "", "已让位给新的会话", "yielded")
+                return AgyResult(-1, "", "已让位给新的会话", "yielded")
             if marker.exists():
                 message = "登录刷新失败：网络异常或登录已失效"
-                return UsageResult(-1, "", message, "oauth_prompt")
+                return AgyResult(-1, "", message, "oauth_prompt")
             if time.monotonic() >= deadline:
-                return UsageResult(-1, "", "查询超时", "timeout")
+                return AgyResult(-1, "", "查询超时", "timeout")
         else:
-            return UsageResult(proc.returncode, stdout, stderr)
+            return AgyResult(proc.returncode, stdout, stderr)
 
 
 def _kill_group(proc: subprocess.Popen[str]) -> None:
@@ -93,23 +94,11 @@ def _kill_group(proc: subprocess.Popen[str]) -> None:
             os.killpg(proc.pid, signal.SIGKILL)
 
 
-def query_usage(
-    timeout_sec: int = PROBE_TIMEOUT_SECONDS, abort: AbortCheck | None = None
-) -> UsageResult:
-    """Run `agy -p /usage` for whichever account is in the slot."""
+def run_agy(args: Sequence[str], timeout_sec: float, abort: AbortCheck | None = None) -> AgyResult:
+    """Run agy with `args` in the private probe directory, as whichever account is in the slot."""
     prepare_quota_dir()
     stub_dir = install_open_stub()
-    cmd = [
-        str(AGY_BIN),
-        "--gemini_dir",
-        str(QUOTA_GEMINI_DIR),
-        "-p",
-        "/usage",
-        "--output-format",
-        "json",
-        "--print-timeout",
-        f"{timeout_sec}s",
-    ]
+    cmd = [str(AGY_BIN), "--gemini_dir", str(QUOTA_GEMINI_DIR), *args]
     with tempfile.TemporaryDirectory(prefix="agyq-") as scratch:
         marker = Path(scratch) / "oauth-prompt"
         env = {
@@ -136,4 +125,17 @@ def query_usage(
                 finally:
                     _kill_group(proc)
         except (OSError, UnicodeDecodeError) as exc:
-            return UsageResult(-1, "", str(exc))
+            return AgyResult(-1, "", str(exc))
+
+
+def query_usage(
+    timeout_sec: int = PROBE_TIMEOUT_SECONDS, abort: AbortCheck | None = None
+) -> AgyResult:
+    """Run `agy -p /usage` for whichever account is in the slot."""
+    args = ["-p", "/usage", "--output-format", "json", "--print-timeout", f"{timeout_sec}s"]
+    return run_agy(args, timeout_sec, abort)
+
+
+def query_models(abort: AbortCheck | None = None) -> AgyResult:
+    """Run `agy models`: the models whichever account is in the slot may select."""
+    return run_agy(["models"], MODELS_TIMEOUT_SECONDS, abort)

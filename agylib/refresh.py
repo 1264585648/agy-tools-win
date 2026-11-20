@@ -1,9 +1,10 @@
-"""Refreshing the stale part of the quota cache.
+"""Refreshing the stale part of the quota cache and of the per-account model catalog.
 
 agy reads its login from the keychain slot when it starts, so accounts are probed one at a
 time by putting each login into the slot. Each probe holds the slot lock only for its own
 duration and always puts the original login back; a background run steps aside whenever
-someone interactive (starting a session) is waiting for the slot.
+someone interactive (starting a session) is waiting for the slot. An account's model list is
+fetched in the same slot window as its quota, so it costs no extra switch.
 """
 
 from __future__ import annotations
@@ -15,8 +16,9 @@ from pathlib import Path
 from typing import NamedTuple
 
 from agylib.accounts import AccountError, AccountStore, email_of
-from agylib.paths import QUOTA_CACHE
-from agylib.probe import AbortCheck, UsageResult, query_usage
+from agylib.catalog import Model, ModelCatalog, parse_models
+from agylib.paths import MODELS_CACHE, QUOTA_CACHE
+from agylib.probe import AbortCheck, AgyResult, query_models, query_usage
 from agylib.quota import AccountQuota, parse_usage
 from agylib.termination import exit_on_termination
 from agylib.usage_cache import UsageCache, needs_probe
@@ -37,7 +39,7 @@ class Progress(NamedTuple):
 ProgressCallback = Callable[[Progress], None]
 
 
-def quota_from_result(result: UsageResult) -> AccountQuota:
+def quota_from_result(result: AgyResult) -> AccountQuota:
     """Interpret how `agy /usage` ended."""
     if result.outcome == "oauth_prompt":
         return AccountQuota("auth_failed")
@@ -57,6 +59,13 @@ def quota_from_result(result: UsageResult) -> AccountQuota:
     if "not eligible" in lowered:
         return AccountQuota("ineligible")
     return AccountQuota("error", message=" ".join(result.stderr.split()))
+
+
+def models_from_result(result: AgyResult) -> list[Model] | None:
+    """The models `agy models` listed, or None when it did not get to list any."""
+    if result.outcome != "exited" or result.code != 0:
+        return None
+    return parse_models(result.stdout) or None
 
 
 class RefreshYieldedError(Exception):
@@ -101,6 +110,7 @@ class _Run:
         self,
         store: AccountStore,
         cache: UsageCache,
+        catalog: ModelCatalog,
         accounts: Sequence[str],
         *,
         asked_at: float,
@@ -112,6 +122,7 @@ class _Run:
     ) -> None:
         self._store = store
         self._cache = cache
+        self._catalog = catalog
         self._accounts = accounts
         self._asked_at = asked_at
         self._force = force
@@ -120,6 +131,14 @@ class _Run:
         self._on_wait = on_wait
         self._clock = clock
         self._announced = False
+
+    def is_due(self, email: str) -> bool:
+        """Whether the account's quota is out of date, or it is reachable but lacks a model list."""
+        entry, now = self._cache.get(email), self._clock()
+        if needs_probe(entry, now, self._asked_at, self._force):
+            return True
+        reachable = entry is not None and entry.latest.quota.status == "ok"
+        return reachable and self._catalog.needs_fetch(email, now)
 
     def probe(self, emails: Sequence[str], *, retry: bool) -> dict[str, AccountQuota]:
         results: dict[str, AccountQuota] = {}
@@ -140,8 +159,8 @@ class _Run:
         with self._store.locked(on_wait=self._announce_wait, background=self._background):
             # Others may have refreshed while this run waited for the lock: decide only now.
             self._cache.absorb(UsageCache.load(self._cache.path))
-            entry = self._cache.get(email)
-            if not retry and not needs_probe(entry, self._clock(), self._asked_at, self._force):
+            self._catalog.absorb(ModelCatalog.load(self._catalog.path))
+            if not retry and not self.is_due(email):
                 return None
             original = self._store.slot_raw()
             if original is None:
@@ -153,14 +172,31 @@ class _Run:
             try:
                 abort = self._store.contended if self._background else None
                 quota = probe_token(self._store, token, abort)
+                # Saved per account so an interrupted run keeps what it already learned, and
+                # before the model fetch so that one being cut short cannot lose the quota.
+                self._cache.record(email, quota, self._clock())
+                self._cache.retain(self._accounts)
+                self._cache.save()
+                if quota.status == "ok":
+                    self._learn_models(email, abort)
             finally:
                 if self._store.slot_raw() != original:
                     self._store.write_slot(original)
-            # Saved per account so an interrupted run keeps what it already learned.
-            self._cache.record(email, quota, self._clock())
-            self._cache.retain(self._accounts)
-            self._cache.save()
             return quota
+
+    def _learn_models(self, email: str, abort: AbortCheck | None) -> None:
+        """Ask the account now in the slot which models it may select, when that is due.
+
+        A failed fetch says nothing about the quota just read; it only schedules a retry.
+        """
+        if not self._catalog.needs_fetch(email, self._clock()):
+            return
+        result = query_models(abort)
+        if result.outcome == "yielded":
+            raise RefreshYieldedError
+        self._catalog.record(email, models_from_result(result), self._clock())
+        self._catalog.retain(self._accounts)
+        self._catalog.save()
 
 
 def refresh_stale(
@@ -173,9 +209,12 @@ def refresh_stale(
     on_wait: Callable[[], None] | None = None,
     background: bool = False,
     cache_path: Path = QUOTA_CACHE,
+    catalog_path: Path = MODELS_CACHE,
     clock: Callable[[], float] = time.time,
 ) -> UsageCache:
     """Probe the accounts whose cached answer is out of date; returns the updated cache.
+
+    Accounts whose model list is missing or a day old are asked for it during the same probe.
 
     `requested_at` is when the caller decided a refresh was needed (default: now). Whatever
     another process probed since then counts as done. A `background` run raises
@@ -183,12 +222,10 @@ def refresh_stale(
     """
     asked_at = clock() if requested_at is None else requested_at
     cache = UsageCache.load(cache_path)
-    targets = [a for a in accounts if needs_probe(cache.get(a), clock(), asked_at, force)]
-    if not targets:
-        return cache
     run = _Run(
         store,
         cache,
+        ModelCatalog.load(catalog_path),
         accounts,
         asked_at=asked_at,
         force=force,
@@ -197,6 +234,9 @@ def refresh_stale(
         on_wait=on_wait,
         clock=clock,
     )
+    targets = [a for a in accounts if run.is_due(a)]
+    if not targets:
+        return cache
     with exit_on_termination():
         first_pass = run.probe(targets, retry=False)
         if retry_emails := _retry_candidates(first_pass):

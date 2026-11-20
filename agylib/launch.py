@@ -16,9 +16,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from agylib.accounts import AccountStore, RotationPool
+from agylib.catalog import ModelCatalog
 from agylib.errors import UserFacingError
 from agylib.quota import AccountQuota
-from agylib.selection import family_of, rank
+from agylib.selection import need_of, rank
 
 AUTO = "auto"
 
@@ -48,15 +49,25 @@ def choose_account(
     accounts: Sequence[str],
     pool: RotationPool,
     known: Mapping[str, AccountQuota],
+    catalog: ModelCatalog,
 ) -> str:
-    """The account to start on: `spec` itself, or for AUTO the pool's best by last-known quota."""
+    """The account to start on: `spec` itself, or for AUTO the pool's best by last-known quota.
+
+    AUTO only considers accounts that offer `model`: agy refuses to start on one that does not.
+    """
+    need = need_of(model, catalog, accounts)
     if spec != AUTO:
         if spec not in accounts:
             raise LaunchError(f"账号 {spec} 不在账号列表中")
+        if catalog.models(spec) is not None and not need.capable([spec], catalog):
+            raise LaunchError(f"账号 {spec} 不支持 {need.label}，请换一个模型或账号")
         return spec
     if not pool.accounts:
         raise LaunchError("没有参与自动轮换的账号，请先在账号管理中开启")
-    return rank(pool.accounts, "", known, family_of(model))[0]
+    candidates = need.capable(pool.accounts, catalog)
+    if not candidates:
+        raise LaunchError(f"参与自动轮换的账号都不支持 {need.label}，请换一个模型或开启其它账号")
+    return rank(candidates, "", known, need.family)[0]
 
 
 def _signed_in_as(log_file: Path) -> str | None:

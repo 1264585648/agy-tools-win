@@ -9,8 +9,10 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from typing import ClassVar
 
 from agylib.accounts import AccountStore, RotationPool
+from agylib.catalog import Model, ModelCatalog
 from agylib.launch import (
     AUTO,
     Anchor,
@@ -33,11 +35,11 @@ class ChooseAccountTest(unittest.TestCase):
     pool = RotationPool([A, B], frozenset({C}))
 
     def test_a_named_account_is_used_as_is_even_outside_the_pool(self) -> None:
-        self.assertEqual(choose_account(C, "", ACCOUNTS, self.pool, {}), C)
+        self.assertEqual(choose_account(C, "", ACCOUNTS, self.pool, {}, ModelCatalog()), C)
 
     def test_unknown_account_is_refused(self) -> None:
         with self.assertRaises(LaunchError):
-            choose_account("nobody@x.com", "", ACCOUNTS, self.pool, {})
+            choose_account("nobody@x.com", "", ACCOUNTS, self.pool, {}, ModelCatalog())
 
     def test_auto_takes_the_pool_account_with_most_quota_for_the_model(self) -> None:
         known = {
@@ -46,16 +48,74 @@ class ChooseAccountTest(unittest.TestCase):
             C: quota(gw=100, g5=100, cw=100, c5=100),
         }
         self.assertEqual(
-            choose_account(AUTO, "gemini-3.8-flash-high", ACCOUNTS, self.pool, known), A
+            choose_account(
+                AUTO, "gemini-3.8-flash-high", ACCOUNTS, self.pool, known, ModelCatalog()
+            ),
+            A,
         )
-        self.assertEqual(choose_account(AUTO, "claude-sonnet-4-6", ACCOUNTS, self.pool, known), B)
+        self.assertEqual(
+            choose_account(AUTO, "claude-sonnet-4-6", ACCOUNTS, self.pool, known, ModelCatalog()),
+            B,
+        )
 
     def test_auto_without_any_quota_data_takes_the_first_pool_account(self) -> None:
-        self.assertEqual(choose_account(AUTO, "", ACCOUNTS, self.pool, {}), A)
+        self.assertEqual(choose_account(AUTO, "", ACCOUNTS, self.pool, {}, ModelCatalog()), A)
 
     def test_auto_needs_a_non_empty_pool(self) -> None:
         with self.assertRaises(LaunchError):
-            choose_account(AUTO, "", ACCOUNTS, RotationPool([], frozenset(ACCOUNTS)), {})
+            choose_account(
+                AUTO, "", ACCOUNTS, RotationPool([], frozenset(ACCOUNTS)), {}, ModelCatalog()
+            )
+
+
+def catalog_of(**lists: str) -> ModelCatalog:
+    """A catalog in which the account named `a`, `b`, ... lists the given model ids."""
+    catalog = ModelCatalog()
+    for name, ids in lists.items():
+        catalog.record(f"{name}@x.com", [Model(i, f"Name of {i}") for i in ids.split()], 0.0)
+    return catalog
+
+
+class ChooseAccountForModelTest(unittest.TestCase):
+    pool = RotationPool([A, B], frozenset({C}))
+    known: ClassVar[dict[str, AccountQuota]] = {
+        A: quota(gw=90, g5=90, cw=90, c5=90),
+        B: quota(gw=40, g5=40, cw=40, c5=40),
+        C: quota(gw=100, g5=100, cw=100, c5=100),
+    }
+
+    def choose(self, spec: str, model: str, catalog: ModelCatalog) -> str:
+        return choose_account(spec, model, ACCOUNTS, self.pool, self.known, catalog)
+
+    def test_auto_skips_pool_accounts_that_do_not_list_the_model(self) -> None:
+        catalog = catalog_of(a="old-model", b="new-model old-model", c="new-model")
+        # A has the most quota but cannot run the model, C is not in the pool.
+        self.assertEqual(self.choose(AUTO, "new-model", catalog), B)
+        self.assertEqual(self.choose(AUTO, "old-model", catalog), A)
+
+    def test_auto_leaves_out_an_account_whose_list_is_not_known_yet(self) -> None:
+        self.assertEqual(self.choose(AUTO, "new-model", catalog_of(b="new-model")), B)
+
+    def test_auto_says_which_model_nobody_in_the_pool_offers(self) -> None:
+        with self.assertRaises(LaunchError) as caught:
+            self.choose(AUTO, "new-model", catalog_of(a="old-model", b="old-model", c="new-model"))
+        self.assertIn("Name of new-model", str(caught.exception))
+
+    def test_a_model_no_account_lists_does_not_restrict_the_choice(self) -> None:
+        # Nothing says the model is unavailable: that may just be a list not read yet.
+        self.assertEqual(self.choose(AUTO, "mystery", catalog_of(a="old-model")), A)
+        self.assertEqual(self.choose(AUTO, "mystery", ModelCatalog()), A)
+
+    def test_a_named_account_must_list_the_model_when_its_list_is_known(self) -> None:
+        catalog = catalog_of(a="old-model", b="new-model")
+        self.assertEqual(self.choose(B, "new-model", catalog), B)
+        with self.assertRaises(LaunchError) as caught:
+            self.choose(A, "new-model", catalog)
+        self.assertIn("Name of new-model", str(caught.exception))
+
+    def test_a_named_account_with_an_unknown_list_is_left_to_agy(self) -> None:
+        self.assertEqual(self.choose(C, "new-model", catalog_of(b="new-model")), C)
+        self.assertEqual(self.choose(A, "", catalog_of(a="old-model")), A)
 
 
 class WaitAuthenticatedTest(unittest.TestCase):

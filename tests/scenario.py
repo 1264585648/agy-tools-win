@@ -18,6 +18,7 @@ from pathlib import Path
 from unittest import mock
 
 from agylib.accounts import SLOT_ACCOUNT, SLOT_SERVICE, AccountStore
+from agylib.catalog import ModelCatalog
 from agylib.launch import Anchor
 from agylib.selection import Choice, Family
 from agylib.session_status import SessionStatus
@@ -55,6 +56,7 @@ class Scenario:
         anchor: str | None = None,
         pinned: bool = False,
         say: Callable[[str], None] | None = None,
+        catalog: Callable[[], ModelCatalog] = ModelCatalog,
     ) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="agy-sup-"))
         test.addCleanup(shutil.rmtree, self.tmp, True)
@@ -85,6 +87,7 @@ class Scenario:
             if anchor
             else None,
             say,
+            catalog,
         )
 
     def _write_wrapper(self) -> None:

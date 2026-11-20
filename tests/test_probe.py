@@ -1,4 +1,4 @@
-"""query_usage against a scripted stand-in for agy (tests/fake_usage_agy.py)."""
+"""query_usage and query_models against a scripted stand-in for agy (tests/fake_usage_agy.py)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,8 @@ from pathlib import Path
 from unittest import mock
 
 from agylib import probe
-from agylib.probe import UsageResult
+from agylib.catalog import parse_models
+from agylib.probe import AgyResult
 from agylib.quota import parse_usage
 from tests.support import FAKE_USAGE_AGY, kill_quietly, survivors
 
@@ -44,14 +45,16 @@ class QueryUsageTest(unittest.TestCase):
         return [pid for pid in pids if isinstance(pid, int)]
 
     @staticmethod
-    def _rows(result: UsageResult) -> int:
+    def _rows(result: AgyResult) -> int:
         usage = parse_usage(result.stdout)
         return len(usage.rows) if usage else 0
 
-    def _run(self, mode: str, timeout_sec: int = 25, helper: bool = False) -> UsageResult:
+    def _run(
+        self, mode: str, timeout_sec: int = 25, helper: bool = False, models: bool = False
+    ) -> AgyResult:
         env = {"FAKE_USAGE_MODE": mode, "FAKE_USAGE_HELPER": "1" if helper else ""}
         with mock.patch.dict(os.environ, env):
-            result = probe.query_usage(timeout_sec)
+            result = probe.query_models() if models else probe.query_usage(timeout_sec)
         if self.record_file.exists():
             for pid in self._pids():
                 self.addCleanup(kill_quietly, pid)
@@ -114,7 +117,7 @@ class QueryUsageTest(unittest.TestCase):
 
     def test_failing_agy_reports_its_exit_status_and_stderr(self) -> None:
         result = self._run("error")
-        self.assertEqual(result, UsageResult(3, "", "boom\n", "exited"))
+        self.assertEqual(result, AgyResult(3, "", "boom\n", "exited"))
 
     def test_missing_agy_binary_is_reported_not_raised(self) -> None:
         with mock.patch.object(probe, "AGY_BIN", self.root / "missing"):
@@ -132,6 +135,36 @@ class QueryUsageTest(unittest.TestCase):
             self.assertEqual(stub.read_text(encoding="utf-8"), probe._OPEN_STUB)
             self.assertTrue(os.access(stub, os.X_OK))
         self.assertEqual([p.name for p in stub.parent.iterdir()], ["open"])
+
+    def test_the_models_are_asked_for_with_the_same_precautions(self) -> None:
+        result = self._run("report", models=True)
+        self.assertEqual((result.code, result.outcome), (0, "exited"))
+        self.assertEqual(len(parse_models(result.stdout)), 6)
+        record = self._record()
+        self.assertEqual(record["argv"], ["--gemini_dir", str(self.root / "gemini"), "models"])
+        self.assertEqual(record["term"], "dumb")
+        self.assertEqual(record["open"], str(self.root / "bin") + "/open")
+
+    def test_browser_login_fallback_ends_a_model_query_at_once_too(self) -> None:
+        started = time.monotonic()
+        result = self._run("oauth", models=True)
+        self.assertEqual(result.outcome, "oauth_prompt")
+        self.assertLess(time.monotonic() - started, 10)
+        self.assertEqual(survivors(self._pids()), [])
+
+    def test_a_hanging_model_query_times_out_and_its_process_group_is_killed(self) -> None:
+        with mock.patch.object(probe, "MODELS_TIMEOUT_SECONDS", 3):
+            result = self._run("hang", helper=True, models=True)
+        self.assertEqual(result.outcome, "timeout")
+        self.assertEqual(survivors(self._pids()), [])
+
+    def test_a_model_query_can_be_given_up_on_when_the_slot_is_wanted(self) -> None:
+        with mock.patch.dict(os.environ, {"FAKE_USAGE_MODE": "hang", "FAKE_USAGE_HELPER": "1"}):
+            # Only once agy is running, so there is something to give up on.
+            result = probe.query_models(abort=self.record_file.exists)
+        self.addCleanup(kill_quietly, int(str(self._record()["pid"])))
+        self.assertEqual(result.outcome, "yielded")
+        self.assertEqual(survivors(self._pids()), [])
 
 
 if __name__ == "__main__":

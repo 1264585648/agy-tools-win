@@ -24,12 +24,14 @@ from types import FrameType
 from agylib import proctree, terminal
 from agylib.accounts import AccountError, AccountStore
 from agylib.argv import resume_args
-from agylib.events import EventTail, StopEvent, Verdict, classify, reset_hint
+from agylib.catalog import ModelCatalog
+from agylib.events import EventTail, StopEvent, Verdict, classify
 from agylib.hooks import EVENTS_ENV
 from agylib.journal import Journal
 from agylib.launch import Anchor, LaunchError, put_back, wait_authenticated
-from agylib.selection import Choice, Family, family_of
+from agylib.selection import Choice, Family, need_of
 from agylib.session_status import SessionState, SessionStatus
+from agylib.supervisor_messages import pinned_exhausted, short, switched
 from agylib.supervisor_settings import Settings
 
 Picker = Callable[[AccountStore, Sequence[str], str, Family | None], Choice | None]
@@ -44,10 +46,6 @@ class _Launch:
     events_path: Path
 
 
-def _short(email: str) -> str:
-    return email.split("@")[0] or "未知账号"
-
-
 def _print_to_terminal(line: str) -> None:
     print(line, file=sys.stderr, flush=True)
 
@@ -60,6 +58,7 @@ class Supervisor:
         store: AccountStore,
         pool: Callable[[], Sequence[str]],
         pick: Picker,
+        catalog: Callable[[], ModelCatalog],
         journal: Journal,
         events_dir: Path,
         settings: Settings | None = None,
@@ -69,6 +68,9 @@ class Supervisor:
         say: Callable[[str], None] | None = None,
     ) -> None:
         """`pool` is asked afresh at every switch, so changes to it apply to running sessions.
+
+        `catalog` is likewise read at every switch: a session only moves to an account whose
+        model list contains the session's model.
 
         With an `anchor` the first agy starts on that account, confirmed by its log; `pinned`
         keeps the session on it. `status` receives the session's state for the desktop app.
@@ -83,6 +85,7 @@ class Supervisor:
         self._pinned = pinned
         self._status = status
         self._pick = pick
+        self._catalog = catalog
         self._journal = journal
         self._events_dir = events_dir
         self._settings = settings or Settings()
@@ -223,11 +226,11 @@ class Supervisor:
         if event.conversation_id:
             self._conversation_id = event.conversation_id
         if time.monotonic() < self._cooldown_until:
-            self._journal.record(f"{_short(self._account)} 额度耗尽（冷却中，未处理）")
+            self._journal.record(f"{short(self._account)} 额度耗尽（冷却中，未处理）")
             self._report("exhausted", self._status.message if self._status else "")
             return
         if self._pinned:
-            self._give_up(self._exhausted_message(event))
+            self._give_up(pinned_exhausted(event))
             return
         if not event.conversation_id:
             self._give_up(
@@ -254,15 +257,20 @@ class Supervisor:
     def _switch(self, event: StopEvent, args: Sequence[str]) -> None:
         exhausted = self._account
         self._report("switching", "额度已用尽，正在寻找额度充足的账号…")
+        catalog = self._catalog()
+        need = need_of(event.model_name, catalog, [exhausted])
+        candidates = need.capable(self._pool(), catalog, exclude=exhausted)
         with self._store.locked(self._settings.lock_timeout_seconds):
             original = self._store.slot_raw()
             moved = False
             try:
-                choice = self._pick(
-                    self._store, self._pool(), exhausted, family_of(event.model_name)
+                choice = (
+                    self._pick(self._store, candidates, exhausted, need.family)
+                    if candidates
+                    else None
                 )
                 if choice is None:
-                    self._give_up("其余账号额度均不足，保持当前会话")
+                    self._give_up(need.shortage(candidates))
                 elif self._session_alive():
                     self._store.activate(choice.email)
                     # From here the slot deliberately belongs to the new account: even if the
@@ -272,11 +280,14 @@ class Supervisor:
                     self._stop_child()
                     if self._stopping:
                         return
-                    self._announce(exhausted, choice, event)
+                    self._announce(switched(exhausted, choice, event))
                     self._account = choice.email
                     self._report("running", account=choice.email)
                     resumed = resume_args(
-                        args, event.conversation_id, self._settings.continue_prompt
+                        args,
+                        event.conversation_id,
+                        self._settings.continue_prompt,
+                        model=need.model_id,
                     )
                     self._spawn(resumed)
                     self._relaunched_at = time.monotonic()
@@ -285,27 +296,16 @@ class Supervisor:
                 if not moved and original is not None:
                     self._store.write_slot(original)
 
-    def _announce(self, exhausted: str, choice: Choice, event: StopEvent) -> None:
-        reset = reset_hint(event.error)
-        recovery = f"（约 {reset} 后恢复）" if reset else ""
-        message = (
-            f"{_short(exhausted)} 额度已用尽{recovery}，切换到 {_short(choice.email)}"
-            f"（剩余 {choice.pct}%），续接会话 {event.conversation_id[:8]}"
-        )
+    def _announce(self, message: str) -> None:
         self._journal.record(message)
         self._say(f"[agy-auto] {message}")
 
     def _give_up(self, reason: str, detail: str = "") -> None:
         self._cooldown_until = time.monotonic() + self._settings.give_up_cooldown_seconds
-        message = f"{_short(self._account)}: {reason}"
+        message = f"{short(self._account)}: {reason}"
         self._journal.alert(message, detail)
         self._notes.append(message)
         self._report("exhausted", reason)
-
-    def _exhausted_message(self, event: StopEvent) -> str:
-        reset = reset_hint(event.error)
-        recovery = f"（约 {reset} 后恢复）" if reset else ""
-        return f"额度已用尽{recovery}，此会话固定使用该账号，不会自动切换"
 
     # -- process management -----------------------------------------------------------
 

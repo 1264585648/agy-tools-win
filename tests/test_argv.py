@@ -76,6 +76,32 @@ class ResumeArgsTest(unittest.TestCase):
         for args, kept in cases.items():
             self.assertEqual(resume_args(list(args), "ID", "继续"), [*kept, *RESUME], args)
 
+    def test_a_given_model_replaces_whichever_one_the_options_name(self) -> None:
+        cases = {
+            (): [],
+            ("--model", "old"): [],
+            ("--model=old",): [],
+            ("-model", "old"): [],
+            ("-model=old",): [],
+            ("--model", "old", "--model=older"): [],
+            ("--effort", "high", "--model", "old", "-c"): ["--effort", "high"],
+            ("--model=old", "--effort", "high"): ["--effort", "high"],
+        }
+        for args, kept in cases.items():
+            expected = [*kept, "--model", "new", *RESUME]
+            self.assertEqual(resume_args(list(args), "ID", "继续", model="new"), expected, args)
+
+    def test_without_a_model_the_one_in_the_options_is_left_alone(self) -> None:
+        self.assertEqual(
+            resume_args(["--model=old"], "ID", "继续", model=None), ["--model=old", *RESUME]
+        )
+
+    def test_dangling_model_flag_does_not_crash(self) -> None:
+        self.assertEqual(
+            resume_args(["--effort", "high", "--model"], "ID", "继续", model="new"),
+            ["--effort", "high", "--model", "new", *RESUME],
+        )
+
     def test_dangling_value_flag_does_not_crash(self) -> None:
         self.assertEqual(
             resume_args(["--model", "m", "--conversation"], "ID", "继续"), ["--model", "m", *RESUME]

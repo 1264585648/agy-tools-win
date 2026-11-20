@@ -2,19 +2,17 @@
 
 from __future__ import annotations
 
+import shutil
 import signal
-import tempfile
 import threading
 import unittest
-from collections.abc import Callable
-from pathlib import Path
 from unittest import mock
 
 from agylib import refresh
 from agylib.accounts import AccountError, AccountStore
-from agylib.probe import AbortCheck, UsageResult
+from agylib.probe import AbortCheck, AgyResult
 from agylib.quota import AccountQuota
-from agylib.refresh import Progress, ProgressCallback, RefreshYieldedError
+from agylib.refresh import Progress, RefreshYieldedError
 from agylib.usage_cache import (
     CACHE_TTL_SECONDS,
     RETRY_AFTER_SECONDS,
@@ -22,73 +20,11 @@ from agylib.usage_cache import (
     advance,
 )
 from tests.probe_results import GOOD, LOCATION_REFUSAL, LOGIN_PROMPT, TIMED_OUT
+from tests.refresh_harness import NOW, A, B, C, RefreshHarness
 from tests.support import ACCOUNTS, FakeKeychain, make_token
 
-NOW = 50_000.0
-A, B, C = ACCOUNTS
 
-
-class RefreshTest(unittest.TestCase):
-    def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.tmp = Path(tmp.name)
-        self.cache_path = self.tmp / "cache" / "quota_cache.json"
-        self.lock_path = self.tmp / "slot.lock"
-        self.keychain = FakeKeychain()
-        self.keychain.seed(ACCOUNTS, live=A)
-        self.store = AccountStore(self.keychain, self.lock_path)
-        self.live_raw = make_token(A, access="live")
-        self.now = NOW
-        # What each account's probes answer, in order; anything unscripted succeeds.
-        self.script: dict[str, list[UsageResult | BaseException]] = {}
-        self.calls: list[tuple[str | None, str | None]] = []
-
-    def _query(self, abort: AbortCheck | None = None) -> UsageResult:
-        email = self.store.current_email()
-        self.calls.append((email, self.store.slot_raw()))
-        queue = self.script.get(email or "")
-        step = queue.pop(0) if queue else GOOD
-        if isinstance(step, BaseException):
-            raise step
-        return step
-
-    @property
-    def probed(self) -> list[str | None]:
-        return [email for email, _ in self.calls]
-
-    def _seed_cache(self, **entries: tuple[AccountQuota, float]) -> None:
-        cache = UsageCache(path=self.cache_path)
-        for name, (quota, at) in entries.items():
-            cache.record(f"{name}@x.com", quota, at)
-        cache.save()
-
-    def _refresh(
-        self,
-        accounts: list[str] | None = None,
-        *,
-        force: bool = False,
-        requested_at: float | None = None,
-        on_progress: ProgressCallback | None = None,
-        on_wait: Callable[[], None] | None = None,
-    ) -> UsageCache:
-        with mock.patch.object(refresh, "query_usage", side_effect=self._query):
-            return refresh.refresh_stale(
-                self.store,
-                accounts or ACCOUNTS,
-                force=force,
-                requested_at=requested_at,
-                on_progress=on_progress,
-                on_wait=on_wait,
-                cache_path=self.cache_path,
-                clock=lambda: self.now,
-            )
-
-    def _status(self, cache: UsageCache, email: str) -> tuple[str, int]:
-        entry = cache.get(email)
-        assert entry is not None
-        return entry.latest.quota.status, entry.failures
-
+class RefreshTest(RefreshHarness):
     def test_probes_each_account_with_its_token_and_restores_the_slot(self) -> None:
         progress: list[Progress] = []
         self._refresh(on_progress=progress.append)
@@ -206,7 +142,7 @@ class RefreshTest(unittest.TestCase):
         self.assertEqual(self._status(cache, B), ("ok", 0))
 
     def test_settled_answers_are_final(self) -> None:
-        self.script[B] = [UsageResult(1, "", "Account is not eligible"), GOOD]
+        self.script[B] = [AgyResult(1, "", "Account is not eligible"), GOOD]
         cache = self._refresh()
         self.assertEqual(self.probed, ACCOUNTS)
         self.assertEqual(self._status(cache, B), ("ineligible", 0))
@@ -256,7 +192,7 @@ class RefreshTest(unittest.TestCase):
         other = AccountStore(self.keychain, self.lock_path)
         refused: list[bool] = []
 
-        def query(abort: AbortCheck | None = None) -> UsageResult:
+        def query(abort: AbortCheck | None = None) -> AgyResult:
             try:
                 with other.locked(timeout=0.2):
                     refused.append(False)
@@ -265,13 +201,15 @@ class RefreshTest(unittest.TestCase):
             return GOOD
 
         with mock.patch.object(refresh, "query_usage", side_effect=query):
-            refresh.refresh_stale(self.store, [A], cache_path=self.cache_path)
+            refresh.refresh_stale(
+                self.store, [A], cache_path=self.cache_path, catalog_path=self.catalog_path
+            )
         self.assertEqual(refused, [True])
 
     def test_only_a_background_run_can_be_told_to_stop(self) -> None:
         offered: list[AbortCheck | None] = []
 
-        def query(abort: AbortCheck | None = None) -> UsageResult:
+        def query(abort: AbortCheck | None = None) -> AgyResult:
             offered.append(abort)
             return GOOD
 
@@ -283,6 +221,7 @@ class RefreshTest(unittest.TestCase):
                     force=True,
                     background=background,
                     cache_path=self.cache_path,
+                    catalog_path=self.catalog_path,
                     clock=lambda: self.now,
                 )
             self.now += 1
@@ -299,18 +238,24 @@ class RefreshTest(unittest.TestCase):
 
         starter = threading.Thread(target=session_start)
 
-        def query(abort: AbortCheck | None = None) -> UsageResult:
+        def query(abort: AbortCheck | None = None) -> AgyResult:
             assert abort is not None
             starter.start()
             self.assertTrue(queued.wait(5), "the session never queued for the slot")
             self.assertTrue(abort())
-            return UsageResult(-1, "", "", "yielded")
+            return AgyResult(-1, "", "", "yielded")
 
         with (
             mock.patch.object(refresh, "query_usage", side_effect=query),
             self.assertRaises(RefreshYieldedError),
         ):
-            refresh.refresh_stale(self.store, [B, C], background=True, cache_path=self.cache_path)
+            refresh.refresh_stale(
+                self.store,
+                [B, C],
+                background=True,
+                cache_path=self.cache_path,
+                catalog_path=self.catalog_path,
+            )
         self.assertTrue(got_lock.wait(5))
         starter.join(5)
         self.assertEqual(self.store.slot_raw(), self.live_raw)
@@ -323,6 +268,7 @@ class RefreshTest(unittest.TestCase):
         self.assertIsNone(UsageCache.load(self.cache_path).get("gone@x.com"))
 
     def test_unwritable_cache_does_not_stop_the_refresh(self) -> None:
+        shutil.rmtree(self.cache_path.parent)
         self.cache_path.parent.write_text("a file where the directory should be", encoding="utf-8")
         cache = self._refresh()
         self.assertEqual([self._status(cache, e) for e in ACCOUNTS], [("ok", 0)] * 3)
@@ -331,12 +277,14 @@ class RefreshTest(unittest.TestCase):
         before = {sig: signal.getsignal(sig) for sig in (signal.SIGTERM, signal.SIGHUP)}
         during: dict[str, object] = {}
 
-        def query(abort: AbortCheck | None = None) -> UsageResult:
+        def query(abort: AbortCheck | None = None) -> AgyResult:
             during.update({sig.name: signal.getsignal(sig) for sig in before})
             return GOOD
 
         with mock.patch.object(refresh, "query_usage", side_effect=query):
-            refresh.refresh_stale(self.store, [A], cache_path=self.cache_path)
+            refresh.refresh_stale(
+                self.store, [A], cache_path=self.cache_path, catalog_path=self.catalog_path
+            )
         for sig, handler in before.items():
             self.assertNotEqual(during[sig.name], handler)
             self.assertTrue(callable(during[sig.name]))

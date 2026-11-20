@@ -10,6 +10,7 @@ from typing import NoReturn
 from agylib import hooks, selftest, status
 from agylib.accounts import AccountStore, load_rotation_pool
 from agylib.argv import should_supervise
+from agylib.catalog import ModelCatalog
 from agylib.journal import Journal
 from agylib.paths import AGY_BIN, EVENTS_DIR, GUARD_BIN, HOOK_BIN, HOOKS_FILE
 from agylib.selection import pick_account
@@ -66,6 +67,7 @@ def _launch(args: Sequence[str]) -> int:
         store=AccountStore(),
         pool=lambda: load_rotation_pool().accounts,
         pick=pick_account,
+        catalog=ModelCatalog.load,
         journal=Journal(),
         events_dir=EVENTS_DIR,
     )

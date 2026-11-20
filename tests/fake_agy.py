@@ -30,6 +30,7 @@ class Event(TypedDict, total=False):
     reason: str  # terminationReason, default "ERROR"
     error: str
     conversation_id: str
+    model_name: str  # default: a Gemini 3.8 Flash id
 
 
 class Step(TypedDict, total=False):
@@ -141,7 +142,7 @@ def deliver(event: Event) -> None:
     payload = {
         "hookEventName": "Stop",
         "conversationId": event.get("conversation_id", DEFAULT_CONVERSATION),
-        "modelName": "gemini-3.8-flash-high",
+        "modelName": event.get("model_name", "gemini-3.8-flash-high"),
         "terminationReason": event.get("reason", "ERROR"),
         "error": event.get("error", ""),
     }

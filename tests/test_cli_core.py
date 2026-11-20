@@ -9,17 +9,17 @@ from functools import partial
 from pathlib import Path
 from unittest import mock
 
-from agylib import cli_core, hooks, models, refresh
+from agylib import cli_core, hooks, refresh
 from agylib.accounts import AccountError, load_accounts
-from agylib.models import Model
-from agylib.probe import AbortCheck, UsageResult
+from agylib.probe import AbortCheck, AgyResult
 from agylib.supervisor import Supervisor
 from agylib.usage_cache import UsageCache
 from tests.core_command import A, B, C, CoreCommandTest
+from tests.probe_results import MODELS_OK
 from tests.scenario import quota_event
 from tests.support import ACCOUNTS, TEST_SETTINGS, write_plan
 
-GOOD = UsageResult(
+GOOD = AgyResult(
     0, (Path(__file__).parent / "fixtures" / "usage_real.json").read_text(encoding="utf-8"), ""
 )
 
@@ -79,14 +79,25 @@ class SetupCommandTest(CoreCommandTest):
         self.assertTrue(self.result("health")["recovered_login"])
         self.assertEqual(self.env.store.current_email(), B)
 
-    def test_models_are_listed_by_id_and_name(self) -> None:
-        with mock.patch.object(models, "list_models", return_value=[Model("m-1", "Model One")]):
-            self.assertEqual(
-                self.result("models"), {"models": [{"id": "m-1", "name": "Model One"}]}
-            )
-
 
 class RefreshCommandTest(CoreCommandTest):
+    def setUp(self) -> None:
+        super().setUp()
+        # Neither probe may reach the real agy.
+        for name, answer in (("query_usage", GOOD), ("query_models", MODELS_OK)):
+            patcher = mock.patch.object(refresh, name, return_value=answer)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_the_model_lists_arrive_with_the_quota_and_are_shown_per_account(self) -> None:
+        self.assertEqual(self.run_command("refresh")[0], 0)
+        listed = self.result("accounts")["accounts"]
+        assert isinstance(listed, list)
+        lists = [item["available_models"] for item in listed]
+        self.assertEqual(lists, [lists[0]] * len(ACCOUNTS))
+        self.assertIn("claude-sonnet-4-6", [model["id"] for model in lists[0]])
+        self.assertEqual(len(lists[0]), 6)
+
     def test_reports_progress_for_each_stale_account_then_done(self) -> None:
         with mock.patch.object(refresh, "query_usage", return_value=GOOD):
             code, out, _ = self.run_command("refresh", "--force")
@@ -98,8 +109,8 @@ class RefreshCommandTest(CoreCommandTest):
         self.assertEqual(UsageCache.load(self.env.cache_path).get(B) is not None, True)
 
     def test_a_session_waiting_for_the_slot_makes_it_step_aside(self) -> None:
-        def yielding(abort: AbortCheck | None = None) -> UsageResult:
-            return UsageResult(-1, "", "", "yielded")
+        def yielding(abort: AbortCheck | None = None) -> AgyResult:
+            return AgyResult(-1, "", "", "yielded")
 
         with mock.patch.object(refresh, "query_usage", side_effect=yielding):
             code, out, _ = self.run_command("refresh", "--force")

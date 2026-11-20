@@ -1,0 +1,166 @@
+"""Which models each account may select, as `agy models` lists them for that account.
+
+The lists differ between accounts: one that has Gemini 4 offers ids the others reject, and agy
+refuses to start with an id its account does not list. A session may therefore only move to an
+account whose list contains the session's model.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from agylib.paths import MODELS_CACHE
+
+# Lists change rarely (a new model family, a plan change), so one fetch a day is plenty.
+CATALOG_TTL_SECONDS = 24 * 3600
+# A failed fetch is retried sooner, but not so soon that repeated refreshes hammer a broken network.
+RETRY_AFTER_SECONDS = 600
+
+
+@dataclass(frozen=True)
+class Model:
+    id: str
+    name: str
+
+    def to_json(self) -> dict[str, str]:
+        return {"id": self.id, "name": self.name}
+
+
+@dataclass(frozen=True)
+class Listing:
+    """What one account offered, and when it was last asked."""
+
+    at: float  # when the newest attempt finished
+    models: tuple[Model, ...] = ()  # from the newest successful attempt, kept while later ones fail
+    failed: bool = False  # the newest attempt produced no list
+
+
+def parse_models(output: str) -> list[Model]:
+    """Models from `agy models`: one `id<TAB>display name` per line."""
+    models: list[Model] = []
+    for line in output.splitlines():
+        model_id, _, name = line.partition("\t")
+        if model_id.strip() and name.strip():
+            models.append(Model(model_id.strip(), name.strip()))
+    return models
+
+
+def _model_from_json(obj: object) -> Model | None:
+    if not isinstance(obj, dict):
+        return None
+    model_id, name = obj.get("id"), obj.get("name")
+    return Model(model_id, name) if isinstance(model_id, str) and isinstance(name, str) else None
+
+
+def _listing_from_json(obj: object) -> Listing | None:
+    if not isinstance(obj, dict):
+        return None
+    at, items = obj.get("at"), obj.get("models")
+    if isinstance(at, bool) or not isinstance(at, int | float) or not isinstance(items, list):
+        return None
+    models = tuple(model for item in items if (model := _model_from_json(item)) is not None)
+    failed = obj.get("failed") is True
+    # A listing is either a list that worked or an attempt that did not; anything else is damage.
+    return Listing(float(at), models, failed) if models or failed else None
+
+
+def _listing_to_json(listing: Listing) -> dict[str, object]:
+    data: dict[str, object] = {"at": listing.at, "models": [m.to_json() for m in listing.models]}
+    if listing.failed:
+        data["failed"] = True
+    return data
+
+
+class ModelCatalog:
+    """Listings by account email, persisted as one JSON file.
+
+    Writers hold the keychain slot lock, so there is at most one at a time.
+    """
+
+    def __init__(
+        self, listings: Mapping[str, Listing] | None = None, path: Path = MODELS_CACHE
+    ) -> None:
+        self._listings = dict(listings or {})
+        self._path = path
+
+    @classmethod
+    def load(cls, path: Path = MODELS_CACHE) -> ModelCatalog:
+        """The saved catalog; a missing or unreadable file gives an empty one.
+
+        Listings that fail validation are dropped one by one, not the whole file.
+        """
+        try:
+            content: object = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return cls(path=path)
+        raw = content.get("accounts") if isinstance(content, dict) else None
+        listings: dict[str, Listing] = {}
+        if isinstance(raw, dict):
+            for email, item in raw.items():
+                listing = _listing_from_json(item)
+                if isinstance(email, str) and listing is not None:
+                    listings[email] = listing
+        return cls(listings, path)
+
+    @property
+    def path(self) -> Path:
+        return self._path
+
+    def models(self, email: str) -> tuple[Model, ...] | None:
+        """The models `email` may select; None while they are unknown."""
+        listing = self._listings.get(email)
+        return listing.models if listing is not None and listing.models else None
+
+    def find(self, email: str, model_id: str) -> Model | None:
+        """`model_id` as `email` lists it, or None when it does not (or is unknown)."""
+        return next((m for m in self.models(email) or () if m.id == model_id), None)
+
+    def offers(self, email: str, model_id: str) -> bool:
+        return self.find(email, model_id) is not None
+
+    def needs_fetch(self, email: str, now: float) -> bool:
+        """Whether `email`'s list is missing or has outlived its lifetime."""
+        listing = self._listings.get(email)
+        if listing is None or listing.at > now:
+            return True  # dated in the future: the clock was set back, so the age is meaningless
+        lifetime = RETRY_AFTER_SECONDS if listing.failed else CATALOG_TTL_SECONDS
+        return now - listing.at >= lifetime
+
+    def record(self, email: str, models: Sequence[Model] | None, at: float) -> None:
+        """Remember a fetch; `models` is None or empty when it produced no list.
+
+        A failed fetch keeps the older list, which still describes the account better than none.
+        """
+        if models:
+            self._listings[email] = Listing(at, tuple(models))
+            return
+        previous = self._listings.get(email)
+        self._listings[email] = Listing(at, previous.models if previous else (), failed=True)
+
+    def absorb(self, other: ModelCatalog) -> None:
+        """Take over what another process learned since this catalog was loaded."""
+        for email, listing in other._listings.items():
+            mine = self._listings.get(email)
+            if mine is None or listing.at > mine.at:
+                self._listings[email] = listing
+
+    def retain(self, accounts: Iterable[str]) -> None:
+        """Forget accounts that are no longer configured."""
+        keep = set(accounts)
+        self._listings = {e: listing for e, listing in self._listings.items() if e in keep}
+
+    def save(self) -> None:
+        """Atomic replace, so a concurrent reader never sees a half-written file.
+
+        A catalog that cannot be written only costs the next run a fetch, so errors are dropped.
+        """
+        payload = {"accounts": {e: _listing_to_json(item) for e, item in self._listings.items()}}
+        with contextlib.suppress(OSError):
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            temp = self._path.with_suffix(".tmp")
+            temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+            temp.replace(self._path)

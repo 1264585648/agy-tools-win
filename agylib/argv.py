@@ -31,6 +31,7 @@ _SESSION_FLAGS = frozenset(
     {"c", "continue", "conversation", "i", "prompt-interactive", "new-project"}
 )
 _SESSION_FLAGS_WITH_VALUE = frozenset({"conversation", "i", "prompt-interactive"})
+_MODEL_FLAG = "model"
 
 
 def _flag_name(token: str) -> str | None:
@@ -54,8 +55,19 @@ def should_supervise(args: Sequence[str], interactive: bool) -> bool:
     return True
 
 
-def resume_args(args: Sequence[str], conversation_id: str, prompt: str) -> list[str]:
-    """Arguments that reopen `conversation_id` and send `prompt`, keeping other options."""
+def resume_args(
+    args: Sequence[str], conversation_id: str, prompt: str, *, model: str | None = None
+) -> list[str]:
+    """Arguments that reopen `conversation_id` and send `prompt`, keeping other options.
+
+    A given `model` replaces the one in `args`: the account the session moves to may default to
+    another model, so the session's own is passed explicitly rather than left to agy.
+    """
+    dropped, valued = _SESSION_FLAGS, _SESSION_FLAGS_WITH_VALUE
+    pinned: list[str] = []
+    if model is not None:
+        dropped, valued = dropped | {_MODEL_FLAG}, valued | {_MODEL_FLAG}
+        pinned = [f"--{_MODEL_FLAG}", model]
     kept: list[str] = []
     skip_value = False
     for token in args:
@@ -63,8 +75,8 @@ def resume_args(args: Sequence[str], conversation_id: str, prompt: str) -> list[
             skip_value = False
             continue
         name = _flag_name(token)
-        if name in _SESSION_FLAGS:
-            skip_value = name in _SESSION_FLAGS_WITH_VALUE and "=" not in token
+        if name in dropped:
+            skip_value = name in valued and "=" not in token
             continue
         kept.append(token)
-    return [*kept, f"--conversation={conversation_id}", "-i", prompt]
+    return [*kept, *pinned, f"--conversation={conversation_id}", "-i", prompt]

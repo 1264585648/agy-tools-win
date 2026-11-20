@@ -174,7 +174,8 @@ class AutoSessionTest(unittest.TestCase):
             settings=dataclasses.replace(TEST_SETTINGS, fast_fail_seconds=0.0),
         )
         s.run()
-        self.assertEqual(s.pick_pools, [[A, B], [B, C]])
+        # What the picker is offered: the pool of that moment, without the account that ran out.
+        self.assertEqual(s.pick_pools, [[A], [B]])
 
 
 if __name__ == "__main__":

@@ -16,7 +16,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from agylib import hooks, inventory, models, roster
+from agylib import hooks, inventory, roster
 from agylib.accounts import (
     AccountError,
     AccountStore,
@@ -29,6 +29,7 @@ from agylib.add_account import (
     AddAccountError,
     recover_slot,
 )
+from agylib.catalog import ModelCatalog
 from agylib.errors import UserFacingError
 from agylib.journal import Journal, desktop_notification
 from agylib.launch import AUTO, Anchor, LaunchError, choose_account
@@ -118,15 +119,14 @@ def _install_hook(_args: argparse.Namespace, env: Environment) -> int:
 def _accounts(_args: argparse.Namespace, env: Environment) -> int:
     _emit(
         inventory.snapshot(
-            env.store, time.time(), env.accounts_file, env.manual_only_file, env.cache_path
+            env.store,
+            time.time(),
+            env.accounts_file,
+            env.manual_only_file,
+            env.cache_path,
+            env.models_cache,
         )
     )
-    return 0
-
-
-def _models(_args: argparse.Namespace, env: Environment) -> int:
-    found = models.list_models(env.store, env.models_cache)
-    _emit({"models": [{"id": model.id, "name": model.name} for model in found]})
     return 0
 
 
@@ -165,6 +165,7 @@ def _refresh(args: argparse.Namespace, env: Environment) -> int:
             background=True,
             on_progress=progress,
             cache_path=env.cache_path,
+            catalog_path=env.models_cache,
         )
     except RefreshYieldedError:
         _emit({"event": "yielded"})
@@ -222,6 +223,7 @@ def _launch(args: argparse.Namespace, env: Environment) -> int:
             load_accounts(env.accounts_file),
             load_rotation_pool(env.accounts_file, env.manual_only_file),
             UsageCache.load(env.cache_path).last_known(),
+            ModelCatalog.load(env.models_cache),
         )
         try:
             os.chdir(args.cwd)
@@ -238,6 +240,7 @@ def _launch(args: argparse.Namespace, env: Environment) -> int:
         store=env.store,
         pool=lambda: load_rotation_pool(env.accounts_file, env.manual_only_file).accounts,
         pick=pick_account,
+        catalog=lambda: ModelCatalog.load(env.models_cache),
         journal=Journal(env.journal_file, _notify),
         events_dir=env.events_dir,
         anchor=Anchor(email, env.launch_log_dir / f"{status_file.stem}.log"),
@@ -257,7 +260,6 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("health").set_defaults(run=_health)
     commands.add_parser("install-hook").set_defaults(run=_install_hook)
     commands.add_parser("accounts").set_defaults(run=_accounts)
-    commands.add_parser("models").set_defaults(run=_models)
     commands.add_parser("add-account").set_defaults(run=_add_account)
 
     refresh = commands.add_parser("refresh")
