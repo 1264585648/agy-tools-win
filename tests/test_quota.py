@@ -10,7 +10,12 @@ from agylib.quota import AccountQuota, Bucket, Status, Usage, UsageRow
 from tests.support import FIXTURES
 
 REAL_USAGE = (FIXTURES / "usage_real.json").read_text(encoding="utf-8")
+# An account that also gets the Gemini 4 models and, beside the two usual groups, a group for
+# one of them whose quota is separate.
+GEMINI4_USAGE = (FIXTURES / "usage_gemini4.json").read_text(encoding="utf-8")
 CLAUDE_MODELS = ("Claude Sonnet 4.6", "Claude Opus 4.6", "GPT-OSS 120B")
+# How agy's own report introduces the models of a group (as in the captures above).
+MODELS_INTRO = "Models within this group: "
 ALL_STATUSES: tuple[Status, ...] = (
     "ok",
     "no_keychain",
@@ -96,6 +101,59 @@ class ParseTest(unittest.TestCase):
     def test_models_are_listed_only_when_agy_says_so(self) -> None:
         usage = parsed(usage_json(("Gemini Models", "Something else entirely", [("5h", 0.9, "t")])))
         self.assertEqual(usage.members, {})
+
+    def test_a_separate_quota_does_not_stand_in_for_its_familys_limits(self) -> None:
+        usage = parsed(GEMINI4_USAGE)
+        # Every group's limits are still reported row by row ...
+        self.assertEqual(
+            [(row.group, row.window, row.pct) for row in usage.rows],
+            [
+                ("Gemini Models", "weekly", 73),
+                ("Gemini Models", "5h", 100),
+                ("Claude and GPT models", "weekly", 100),
+                ("Claude and GPT models", "5h", 100),
+                ("Gemini 4 Argon", "weekly", 100),
+            ],
+        )
+        # ... but the Argon group's full weekly allowance must not hide the 73% the Gemini
+        # models actually have left.
+        pct = {key: bucket.pct for key, bucket in usage.buckets().items()}
+        self.assertEqual(pct, {"gw": 73, "g5": 100, "cw": 100, "c5": 100})
+
+    def test_the_models_of_an_account_with_gemini_4_are_listed(self) -> None:
+        self.assertEqual(
+            parsed(GEMINI4_USAGE).members,
+            {
+                "gemini": (
+                    "Gemini 4 Neon",
+                    "Gemini 4 Hydrogen",
+                    "Orchestrator (Neon)",
+                    "Gemini 3.8 Flash",
+                ),
+                "claude": ("Claude Opus 5.5", "Claude Sonnet 5.5", "GPT-OSS 120B"),
+            },
+        )
+
+    def test_without_any_model_list_every_group_of_a_family_counts(self) -> None:
+        # Nothing says which group is the shared one, so the last one named wins, as groups
+        # have always been read by name alone.
+        usage = parsed(
+            usage_json(
+                ("Gemini Models", "", [("weekly", 0.4, "t")]),
+                ("Gemini Extra", "", [("weekly", 0.9, "u")]),
+            )
+        )
+        self.assertEqual(usage.buckets()["gw"], Bucket(90, "u"))
+
+    def test_a_family_with_a_model_list_ignores_the_groups_without_one(self) -> None:
+        usage = parsed(
+            usage_json(
+                ("Gemini Extra", "", [("weekly", 0.9, "u")]),
+                ("Gemini Models", f"{MODELS_INTRO}Gemini 3.8 Flash", [("weekly", 0.4, "t")]),
+                ("Gemini Later", "", [("weekly", 0.8, "v")]),
+            )
+        )
+        self.assertEqual(usage.buckets()["gw"], Bucket(40, "t"))
 
 
 class QuotaJsonTest(unittest.TestCase):

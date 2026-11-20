@@ -117,10 +117,15 @@ class Usage:
 
     rows: tuple[UsageRow, ...]
     members: Members
+    # Groups whose limit stands apart from the one their family's models share (a model with
+    # a quota of its own). They are reported row by row but never stand in for the family.
+    separate: frozenset[str] = frozenset()
 
     def buckets(self) -> dict[str, Bucket]:
         buckets = {key: Bucket() for key in BUCKET_KEYS}
         for row in self.rows:
+            if row.group in self.separate:
+                continue
             letter = "g" if family_of_group(row.group) == "gemini" else "c"
             buckets[letter + _WINDOW_LETTER[row.window]] = Bucket(row.pct, row.reset)
         return buckets
@@ -169,12 +174,23 @@ def parse_usage(raw_text: str) -> Usage | None:
     groups = data.get("groups") if isinstance(data, dict) else None
     rows: list[UsageRow] = []
     members: dict[str, tuple[str, ...]] = {}
+    lists_models: dict[str, bool] = {}
     for group in groups if isinstance(groups, list) else []:
         name = group.get("name") if isinstance(group, dict) else None
         if not isinstance(group, dict) or not isinstance(name, str):
             continue
         rows += _rows_of(name, group.get("buckets"))
-        if models := _models_of(group.get("description")):
+        models = _models_of(group.get("description"))
+        lists_models[name] = lists_models.get(name, False) or bool(models)
+        if models:
             family = family_of_group(name)
             members[family] = (*members.get(family, ()), *models)
-    return Usage(tuple(rows), members) if rows else None
+    # A group that lists its models is the one they share; once a family has such a group,
+    # its other groups are quotas of their own.
+    sharing = {family_of_group(name) for name, listed in lists_models.items() if listed}
+    separate = frozenset(
+        name
+        for name, listed in lists_models.items()
+        if not listed and family_of_group(name) in sharing
+    )
+    return Usage(tuple(rows), members, separate) if rows else None
