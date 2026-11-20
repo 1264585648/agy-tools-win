@@ -1,0 +1,43 @@
+// Which models each account may select. The lists differ from account to account, and agy
+// refuses to start on a model its account does not list, so a session's account and model
+// have to fit each other.
+
+import type { Account, Model } from './types';
+
+/** The models agy lets the account select; `null` until agy has listed them for it. */
+export function listed(account: Account): readonly Model[] | null {
+  return account.available_models ?? null;
+}
+
+export function offers(account: Account, modelId: string): boolean {
+  return listed(account)?.some((model) => model.id === modelId) ?? false;
+}
+
+/**
+ * The accounts a session on `modelId` can move between. Only once one of them is known to list
+ * the model does it narrow the choice: an id that appears in no list may just not have been
+ * read yet, and then every account stays in play. An account whose list is unknown is left out
+ * of a narrowed choice, as it cannot be shown to offer the model.
+ */
+export function capable(accounts: readonly Account[], modelId: string): readonly Account[] {
+  if (modelId === '' || !accounts.some((account) => offers(account, modelId))) return accounts;
+  return accounts.filter((account) => offers(account, modelId));
+}
+
+/**
+ * Whether a session on `modelId` can start on `account`. Only an account whose list is known
+ * and lacks the model is ruled out: that is the case agy refuses; with no list, agy decides.
+ */
+export function canRun(account: Account, modelId: string): boolean {
+  const models = listed(account);
+  return modelId === '' || models === null || models.some((model) => model.id === modelId);
+}
+
+/** The name agy gives `modelId`, from the first account that lists it. */
+export function modelName(accounts: readonly Account[], modelId: string): string | undefined {
+  for (const account of accounts) {
+    const found = listed(account)?.find((model) => model.id === modelId);
+    if (found) return found.name;
+  }
+  return undefined;
+}

@@ -8,7 +8,7 @@ function iso(offsetMs: number): string {
   return new Date(Date.now() + offsetMs).toISOString();
 }
 
-/** What agy lists for an ordinary account, and for one that also gets the Gemini 4 models. */
+/** The models that share an account's quota, as its usage report names them. */
 export const STANDARD_MODELS: ModelGroups = {
   gemini: ['Gemini 3.8 Flash'],
   claude: ['Claude Sonnet 4.6', 'Claude Opus 4.6', 'GPT-OSS 120B'],
@@ -17,6 +17,43 @@ export const GEMINI_4_MODELS: ModelGroups = {
   gemini: ['Gemini 4 Neon', 'Gemini 4 Hydrogen', 'Orchestrator (Neon)', 'Gemini 3.8 Flash'],
   claude: ['Claude Opus 5.5', 'Claude Sonnet 5.5', 'GPT-OSS 120B'],
 };
+
+/** What `agy models` prints for an ordinary account. */
+export const STANDARD_LIST: Model[] = [
+  { id: 'gemini-3.8-flash-high', name: 'Gemini 3.8 Flash (High)' },
+  { id: 'gemini-3.8-flash-medium', name: 'Gemini 3.8 Flash (Medium)' },
+  { id: 'gemini-3.8-flash-low', name: 'Gemini 3.8 Flash (Low)' },
+  { id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6 (Thinking)' },
+  { id: 'claude-opus-4-6-thinking', name: 'Claude Opus 4.6 (Thinking)' },
+  { id: 'gpt-oss-120b-medium', name: 'GPT-OSS 120B (Medium)' },
+];
+
+/** ...and for one that also gets the Gemini 4 models. */
+export const GEMINI_4_LIST: Model[] = [
+  { id: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' },
+  { id: 'gemini-4-neon-xhigh', name: 'Gemini 4 Neon (XHigh)' },
+  { id: 'gemini-4-neon-medium', name: 'Gemini 4 Neon (Medium)' },
+  { id: 'gemini-4-neon-low', name: 'Gemini 4 Neon (Low)' },
+  { id: 'gemini-4-argon-medium', name: 'Gemini 4 Argon (Medium)' },
+  { id: 'gemini-4-argon-high', name: 'Gemini 4 Argon (High)' },
+  { id: 'gemini-4-argon-low', name: 'Gemini 4 Argon (Low)' },
+  { id: 'gemini-4-hydrogen-high', name: 'Gemini 4 Hydrogen (High)' },
+  { id: 'gemini-4-hydrogen-xhigh', name: 'Gemini 4 Hydrogen (XHigh)' },
+  { id: 'gemini-4-hydrogen-medium', name: 'Gemini 4 Hydrogen (Medium)' },
+  { id: 'gemini-4-hydrogen-low', name: 'Gemini 4 Hydrogen (Low)' },
+  { id: 'gemini-pro-orchestrator-neon', name: 'Orchestrator (Neon)' },
+  { id: 'gemini-pro-orchestrator-g1-pro', name: 'Orchestrator (Argon)' },
+  { id: 'gemini-3.8-flash-high', name: 'Gemini 3.8 Flash (High)' },
+  { id: 'gemini-3.8-flash-medium', name: 'Gemini 3.8 Flash (Medium)' },
+  { id: 'gemini-3.8-flash-low', name: 'Gemini 3.8 Flash (Low)' },
+  { id: 'claude-opus-5-5-low', name: 'Claude Opus 5.5 (Low)' },
+  { id: 'claude-opus-5-5-medium', name: 'Claude Opus 5.5 (Medium)' },
+  { id: 'claude-opus-5-5-high', name: 'Claude Opus 5.5 (High)' },
+  { id: 'claude-sonnet-5-5-low', name: 'Claude Sonnet 5.5 (Low)' },
+  { id: 'claude-sonnet-5-5-medium', name: 'Claude Sonnet 5.5 (Medium)' },
+  { id: 'claude-sonnet-5-5-high', name: 'Claude Sonnet 5.5 (High)' },
+  { id: 'gpt-oss-120b-medium', name: 'GPT-OSS 120B (Medium)' },
+];
 
 export function quotaOf(pcts: Record<QuotaKey, number>, models: ModelGroups = STANDARD_MODELS): Quota {
   const resets: Record<QuotaKey, number> = {
@@ -34,13 +71,16 @@ export function quotaOf(pcts: Record<QuotaKey, number>, models: ModelGroups = ST
   return { state: 'ok', checked_at: Date.now() / 1000 - 240, buckets, models };
 }
 
+/** The core lists an account's models in the same probe that reads its quota. */
 export function account(email: string, overrides: Partial<Account> = {}): Account {
+  const quota = overrides.quota ?? quotaOf({ gw: 100, g5: 100, cw: 100, c5: 100 });
   return {
     email,
     auth_method: 'consumer',
     has_login: true,
     in_rotation: true,
-    quota: quotaOf({ gw: 100, g5: 100, cw: 100, c5: 100 }),
+    quota,
+    ...(quota.state === 'ok' ? { available_models: STANDARD_LIST } : {}),
     ...overrides,
   };
 }
@@ -51,6 +91,7 @@ export function sampleSnapshot(): AccountsSnapshot {
     accounts: [
       account('alice@gmail.com', {
         quota: quotaOf({ gw: 92, g5: 78, cw: 100, c5: 100 }, GEMINI_4_MODELS),
+        available_models: GEMINI_4_LIST,
       }),
       account('bob.work@gmail.com', { quota: quotaOf({ gw: 41, g5: 12, cw: 66, c5: 54 }) }),
       account('carol@gmail.com', {
@@ -61,12 +102,3 @@ export function sampleSnapshot(): AccountsSnapshot {
     ],
   };
 }
-
-export const SAMPLE_MODELS: Model[] = [
-  { id: 'gemini-3.8-flash-high', name: 'Gemini 3.8 Flash (High)' },
-  { id: 'gemini-3.8-flash-medium', name: 'Gemini 3.8 Flash (Medium)' },
-  { id: 'gemini-3.8-flash-low', name: 'Gemini 3.8 Flash (Low)' },
-  { id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6 (Thinking)' },
-  { id: 'claude-opus-4-6-thinking', name: 'Claude Opus 4.6 (Thinking)' },
-  { id: 'gpt-oss-120b-medium', name: 'GPT-OSS 120B (Medium)' },
-];

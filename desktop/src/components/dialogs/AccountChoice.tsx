@@ -1,7 +1,8 @@
 import type { KeyboardEvent, ReactNode } from 'react';
-import { HEALTH_TEXT, autoPick, healthOf, remaining, selectable, toneOf } from '../../domain/quota';
 import { localPart } from '../../domain/format';
 import { hasGemini4 } from '../../domain/gemini4';
+import { canStartOn } from '../../domain/modelChoices';
+import { HEALTH_TEXT, autoPick, healthOf, remaining, rotationPool, selectable, toneOf } from '../../domain/quota';
 import { AUTO } from '../../domain/types';
 import type { Account, Family } from '../../domain/types';
 import { Avatar } from '../ui/Avatar';
@@ -14,6 +15,10 @@ interface AccountChoiceProps {
   value: string;
   onChange: (value: string) => void;
   family: Family | null;
+  /** The model chosen; auto rotation starts on an account that can run it. */
+  model: string;
+  /** The model cannot change, so an account that cannot run it is not offered. */
+  modelLocked: boolean;
   now: number;
 }
 
@@ -61,11 +66,22 @@ function Radio({
   );
 }
 
-export function AccountChoice({ accounts, value, onChange, family, now }: AccountChoiceProps) {
-  const pick = autoPick(accounts, family, now);
+export function AccountChoice({
+  accounts,
+  value,
+  onChange,
+  family,
+  model,
+  modelLocked,
+  now,
+}: AccountChoiceProps) {
+  const pick = autoPick(accounts, family, now, model);
   const options: Option[] = [
     { value: AUTO, enabled: pick !== null },
-    ...accounts.map((account) => ({ value: account.email, enabled: selectable(account) })),
+    ...accounts.map((account) => ({
+      value: account.email,
+      enabled: canStartOn(account, model, modelLocked),
+    })),
   ];
 
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -100,7 +116,9 @@ export function AccountChoice({ accounts, value, onChange, family, now }: Accoun
           <span className="choice__title">自动轮换</span>
           <span className="choice__sub">
             {pick === null
-              ? '没有参与轮换的账号，请先在账号管理里开启'
+              ? rotationPool(accounts).length === 0
+                ? '没有参与轮换的账号，请先在账号管理里开启'
+                : '参与轮换的账号都不支持这个模型'
               : `从 ${localPart(pick.email)} 开始，额度用完自动换下一个`}
           </span>
         </span>
@@ -110,12 +128,13 @@ export function AccountChoice({ accounts, value, onChange, family, now }: Accoun
         const pct = remaining(account.quota, family, now);
         const tone = toneOf(pct);
         const usable = health === 'ok' || health === 'unreachable' || health === 'pending';
+        const enabled = canStartOn(account, model, modelLocked);
         return (
           <Radio
             key={account.email}
             value={account.email}
             checked={value === account.email}
-            enabled={selectable(account)}
+            enabled={enabled}
             onSelect={() => {
               onChange(account.email);
             }}
@@ -126,7 +145,9 @@ export function AccountChoice({ accounts, value, onChange, family, now }: Accoun
                 <span className="choice__title">{account.email}</span>
                 <Gemini4Badge support={hasGemini4(account)} />
               </span>
-              {health === 'ok' || health === 'unreachable' ? (
+              {selectable(account) && !enabled ? (
+                <span className="choice__sub choice__sub--warn">不支持这个会话的模型</span>
+              ) : health === 'ok' || health === 'unreachable' ? (
                 <span className="choice__quota">
                   <QuotaBar pct={pct} tone={tone} label={`${account.email} 的额度`} />
                   <span className={`tone-${tone}`}>{pct === null ? '—' : `${String(pct)}%`}</span>

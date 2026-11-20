@@ -5,12 +5,11 @@ import { AUTO } from '../domain/types';
 import type {
   AccountsSnapshot,
   Health,
-  Model,
   SessionRequest,
   SessionStatus,
 } from '../domain/types';
 import { autoPick, familyOf } from '../domain/quota';
-import { account, quotaOf, sampleSnapshot, SAMPLE_MODELS } from './mock-data';
+import { account, quotaOf, sampleSnapshot } from './mock-data';
 import type {
   AddAccountEvent,
   Bridge,
@@ -23,7 +22,6 @@ export interface MockOptions {
   /** Artificial latency of every call, in milliseconds. */
   delay?: number;
   snapshot?: AccountsSnapshot;
-  models?: Model[];
   health?: Health;
   homeDirectory?: string;
 }
@@ -163,7 +161,6 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
     health: () => answer(options.health ?? { agy_installed: true, hook_problem: null, recovered_login: false }),
     installHook: () => answer(undefined),
     accounts: () => answer(structuredClone(snapshot)),
-    models: () => answer(options.models ?? SAMPLE_MODELS),
     setRotation: (email, enabled) => {
       snapshot = {
         ...snapshot,
@@ -242,7 +239,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
       const id = `mock-${String(sessionCounter)}`;
       const email =
         request.account === AUTO
-          ? (autoPick(snapshot.accounts, familyOf(request.model), Date.now())?.email ?? '')
+          ? (autoPick(snapshot.accounts, familyOf(request.model), Date.now(), request.model)?.email ?? '')
           : request.account;
       live.set(id, { request, email, onOutput, line: '' });
       const base = runningStatus(request, '');

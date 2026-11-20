@@ -1,6 +1,7 @@
 // Reading an account's quota: what is left, how healthy the account is, and which one auto
 // rotation would start on.
 
+import { capable } from './catalog';
 import { resetPassed } from './format';
 import type { Account, Bucket, Family, Quota, QuotaKey } from './types';
 
@@ -95,16 +96,24 @@ export function selectable(account: Account): boolean {
   return !REFUSED.includes(healthOf(account));
 }
 
-/** The account auto rotation starts on: the rotation member with the most quota left. */
+/** The accounts auto rotation moves between: the ones the user left in rotation and can log in. */
+export function rotationPool(accounts: readonly Account[]): readonly Account[] {
+  return accounts.filter((account) => account.in_rotation && account.has_login);
+}
+
+/**
+ * The account auto rotation starts on: the rotation member with the most quota left among
+ * those that can run `modelId` (see `capable`).
+ */
 export function autoPick(
   accounts: readonly Account[],
   family: Family | null,
   now: number,
+  modelId = '',
 ): Account | null {
   let best: Account | null = null;
   let bestPct = -1;
-  for (const account of accounts) {
-    if (!account.in_rotation || !account.has_login) continue;
+  for (const account of capable(rotationPool(accounts), modelId)) {
     const pct = remaining(account.quota, family, now) ?? 0;
     if (pct > bestPct) {
       best = account;

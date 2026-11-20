@@ -5,7 +5,6 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 import type {
   AccountsSnapshot,
   Health,
-  Model,
   SessionRequest,
   SessionStatus,
 } from '../domain/types';
@@ -24,7 +23,6 @@ interface Commands {
   health: { args: undefined; result: Health };
   install_hook: { args: undefined; result: undefined };
   accounts: { args: undefined; result: AccountsSnapshot };
-  models: { args: undefined; result: { models: Model[] } };
   set_rotation: { args: { email: string; enabled: boolean }; result: undefined };
   remove_account: { args: { email: string }; result: undefined };
   default_directory: { args: undefined; result: string };
@@ -97,7 +95,6 @@ export const tauriBridge: Bridge = {
   health: () => call('health'),
   installHook: () => call('install_hook'),
   accounts: () => call('accounts'),
-  models: async () => (await call('models')).models,
   setRotation: (email, enabled) => call('set_rotation', { email, enabled }),
   removeAccount: (email) => call('remove_account', { email }),
   defaultDirectory: () => call('default_directory'),

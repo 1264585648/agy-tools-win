@@ -1,39 +1,14 @@
-import { render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { MockBridge } from '../../bridge/mock';
 import { account, sampleSnapshot } from '../../bridge/mock-data';
 import { AUTO } from '../../domain/types';
-import { useAccounts } from '../../state/accounts';
 import { saveLaunch } from '../../state/prefs';
 import { useSessions } from '../../state/sessions';
 import { useUi } from '../../state/ui';
-import type { SessionPreset } from '../../state/ui';
-import { installBridge, resetApp } from '../../test/harness';
-import { NewSessionDialog } from './NewSessionDialog';
+import { resetApp } from '../../test/harness';
+import { modelBox, openDialog, prepare, radio, show, start } from '../../test/newSessionDialog';
 
 vi.mock('../../terminal/managed', () => import('../../test/fakeTerminal'));
-
-async function prepare(options?: Parameters<typeof installBridge>[0]) {
-  const bridge = installBridge(options);
-  await useAccounts.getState().load();
-  await useAccounts.getState().loadModels();
-  useUi.getState().setHome('/Users/me');
-  return bridge;
-}
-
-function show(bridge: MockBridge, preset?: SessionPreset) {
-  useUi.getState().open({ kind: 'new-session', preset });
-  render(<NewSessionDialog preset={preset} inert={false} />);
-  return { bridge, user: userEvent.setup(), create: vi.spyOn(bridge, 'createSession') };
-}
-
-async function openDialog(preset?: SessionPreset, options?: Parameters<typeof installBridge>[0]) {
-  return show(await prepare(options), preset);
-}
-
-const radio = (email: string) => screen.getByRole('radio', { name: new RegExp(email.replaceAll('.', '\\.')) });
-const start = () => screen.getByRole('button', { name: '开始会话' });
 
 beforeEach(() => {
   resetApp();
@@ -100,52 +75,21 @@ describe('NewSessionDialog', () => {
     expect(screen.getByRole('radio', { name: /自动轮换/ })).toBeChecked();
   });
 
-  it('shows the quota of the model’s family, and the lowest of all for the default model', async () => {
-    const { user } = await openDialog();
-    expect(radio('bob.work@gmail.com')).toHaveTextContent('12%');
-    expect(screen.getByText(/选「默认模型」时/)).toBeInTheDocument();
+  it('starts from a pinned account when none is in the rotation', async () => {
+    const snapshot = { slot_email: null, accounts: [account('bob.work@gmail.com', { in_rotation: false })] };
+    await openDialog(undefined, { snapshot });
 
-    await user.selectOptions(screen.getByRole('combobox', { name: '模型' }), 'claude-sonnet-4-6');
-
-    expect(radio('bob.work@gmail.com')).toHaveTextContent('54%');
-    expect(screen.queryByText(/选「默认模型」时/)).not.toBeInTheDocument();
+    expect(radio('bob.work@gmail.com')).toBeChecked();
+    expect(start()).toBeEnabled();
   });
 
-  it('says which models share the quota of the one chosen, and nothing for the default', async () => {
-    const { user } = await openDialog();
-    const choose = (id: string) => user.selectOptions(screen.getByRole('combobox', { name: '模型' }), id);
-    expect(screen.queryByText(/共用额度的模型/)).not.toBeInTheDocument();
+  it('cannot start on auto rotation while no account is in the rotation', async () => {
+    const snapshot = { slot_email: null, accounts: [account('bob.work@gmail.com', { in_rotation: false })] };
+    const { user } = await openDialog(undefined, { snapshot });
 
-    // Auto rotation starts on alice, so these are the models agy lists for alice.
-    await choose('claude-opus-4-6-thinking');
-    expect(
-      screen.getByText('共用额度的模型：Claude Opus 5.5、Claude Sonnet 5.5、GPT-OSS 120B'),
-    ).toBeInTheDocument();
-    await choose('gemini-3.8-flash-low');
-    expect(
-      screen.getByText('共用额度的模型：Gemini 4 Neon、Gemini 4 Hydrogen、Orchestrator (Neon)、Gemini 3.8 Flash'),
-    ).toBeInTheDocument();
-    await choose('');
-    expect(screen.queryByText(/共用额度的模型/)).not.toBeInTheDocument();
-  });
-
-  it('lists the models of the account chosen, never a pool of every account’s', async () => {
-    const { user } = await openDialog();
-    await user.selectOptions(screen.getByRole('combobox', { name: '模型' }), 'gemini-3.8-flash-low');
-
-    await user.click(radio('bob.work@gmail.com'));
-    expect(screen.getByText('共用额度的模型：Gemini 3.8 Flash')).toBeInTheDocument();
-    await user.click(radio('alice@gmail.com'));
-    expect(screen.getByText(/共用额度的模型：Gemini 4 Neon/)).toBeInTheDocument();
-  });
-
-  it('does not guess the shared models before agy has named them', async () => {
-    const unlisted = { slot_email: null, accounts: [account('alice@gmail.com', { quota: { state: 'ok' } })] };
-    const { user } = await openDialog(undefined, { snapshot: unlisted });
-
-    await user.selectOptions(screen.getByRole('combobox', { name: '模型' }), 'claude-sonnet-4-6');
-
-    expect(screen.queryByText(/共用额度的模型/)).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /自动轮换/ })).toBeDisabled();
+    await user.click(screen.getByRole('radio', { name: /自动轮换/ }));
+    expect(radio('bob.work@gmail.com')).toBeChecked();
   });
 
   it('tells which accounts can use Gemini 4 where one is picked, and claims nothing it does not know', async () => {
@@ -198,7 +142,7 @@ describe('NewSessionDialog', () => {
 
     expect(screen.getByRole('textbox', { name: '工作目录' })).toHaveValue('/Users/me/work');
     expect(radio('bob.work@gmail.com')).toBeChecked();
-    expect(screen.getByRole('combobox', { name: '模型' })).toHaveValue('claude-sonnet-4-6');
+    expect(modelBox()).toHaveValue('claude-sonnet-4-6');
   });
 
   it('offers the account with the most left when the one chosen last time cannot be used any more', async () => {
@@ -242,33 +186,54 @@ describe('NewSessionDialog', () => {
   });
 
   describe('continuing a conversation on another account', () => {
-    async function openResume() {
+    async function openResume(model = 'claude-sonnet-4-6') {
       const bridge = await prepare();
       const replaced = await useSessions
         .getState()
-        .start({ account: 'bob.work@gmail.com', model: 'claude-sonnet-4-6', cwd: '/Users/me/demo' });
+        .start({ account: 'bob.work@gmail.com', model, cwd: '/Users/me/demo' });
       const preset = {
         cwd: '/Users/me/demo',
-        model: 'claude-sonnet-4-6',
+        model,
         resume: { conversationId: 'conv-9', replaces: replaced },
       };
       return { ...show(bridge, preset), replaced };
     }
+
+    it('does not offer an account that cannot run the model of the conversation', async () => {
+      await openResume();
+
+      expect(radio('alice@gmail.com')).toBeDisabled();
+      expect(radio('alice@gmail.com')).toHaveTextContent('不支持这个会话的模型');
+      expect(radio('carol@gmail.com')).toBeEnabled();
+    });
+
+    it('prefers the account with the most left among those that can run the model', async () => {
+      await openResume('gemini-3.8-flash-low');
+
+      expect(radio('alice@gmail.com')).toBeChecked();
+      expect(radio('alice@gmail.com')).toBeEnabled();
+    });
 
     it('keeps the folder and model, offers another account and replaces the old session', async () => {
       const { user, create, replaced } = await openResume();
 
       expect(screen.getByRole('dialog', { name: '换个账号继续' })).toBeInTheDocument();
       expect(screen.getByRole('textbox', { name: '工作目录' })).toHaveAttribute('readonly');
-      expect(screen.getByRole('combobox', { name: '模型' })).toBeDisabled();
+      expect(modelBox()).toBeDisabled();
+      expect(modelBox()).toHaveDisplayValue('Claude Sonnet 4.6 (Thinking)');
       expect(radio('bob.work@gmail.com')).not.toBeChecked();
-      expect(radio('alice@gmail.com')).toBeChecked();
+      expect(radio('carol@gmail.com')).toBeChecked();
 
       await user.click(screen.getByRole('button', { name: '继续对话' }));
 
       await waitFor(() => {
         expect(create).toHaveBeenCalledWith(
-          expect.objectContaining({ resume: 'conv-9', cwd: '/Users/me/demo', model: 'claude-sonnet-4-6' }),
+          expect.objectContaining({
+            account: 'carol@gmail.com',
+            resume: 'conv-9',
+            cwd: '/Users/me/demo',
+            model: 'claude-sonnet-4-6',
+          }),
           expect.any(Function),
         );
       });

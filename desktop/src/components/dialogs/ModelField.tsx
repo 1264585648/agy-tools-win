@@ -1,0 +1,103 @@
+import { modelsOf } from '../../domain/gemini4';
+import { localPart } from '../../domain/format';
+import type { ModelChoices, ModelOption } from '../../domain/modelChoices';
+import { autoPick } from '../../domain/quota';
+import { AUTO } from '../../domain/types';
+import type { Account, Family } from '../../domain/types';
+
+interface ModelFieldProps {
+  accounts: Account[];
+  /** `auto` or the e-mail of the account the session is pinned to. */
+  account: string;
+  choices: ModelChoices;
+  /** The model id chosen; empty for agy's default. */
+  value: string;
+  family: Family | null;
+  /** Said under the field right after the choice was changed for the user. */
+  note: string;
+  /** The model is fixed (a conversation being continued): it is shown but not offered for change. */
+  lockedName?: string;
+  now: number;
+  onChange: (modelId: string) => void;
+}
+
+/** What is worth knowing about the choice; the rest of it is in the field itself. */
+function hintsFor({ accounts, account, choices, value, family, note, lockedName, now }: ModelFieldProps): string[] {
+  if (note !== '') return [note];
+  const hints: string[] = [];
+  if (lockedName === undefined) {
+    if (choices.known === 0) {
+      return [
+        account === AUTO
+          ? '暂时读取不到可选的模型，先使用默认模型。'
+          : `暂时读取不到 ${localPart(account)} 能用的模型，先使用默认模型。`,
+      ];
+    }
+    const count = choices.groups.flatMap((group) => group.options).find((option) => option.id === value)?.count;
+    if (account === AUTO && choices.known > 1 && count === 1) {
+      hints.push('只有 1 个账号支持这个模型，它的额度用完时无法自动换号。');
+    }
+  }
+  if (family === null) {
+    hints.push('选「默认模型」时，账号旁显示的是各类模型里剩余最少的一项。');
+  } else {
+    // What the session would use: the chosen account, or the one auto rotation starts on.
+    const used =
+      account === AUTO ? autoPick(accounts, family, now, value) : accounts.find((item) => item.email === account);
+    const shared = used ? modelsOf(used, family) : [];
+    if (shared.length > 0) hints.push(`共用额度的模型：${shared.join('、')}`);
+  }
+  return hints;
+}
+
+/** A model offered by only some of the accounts auto rotation moves between says so. */
+function labelOf(option: ModelOption, known: number): string {
+  return known > 1 && option.count < known ? `${option.name} · 仅 ${String(option.count)} 个账号` : option.name;
+}
+
+export function ModelField(props: ModelFieldProps) {
+  const { choices, value, lockedName, onChange } = props;
+  return (
+    <div className="field">
+      <label className="field__label" htmlFor="session-model">
+        模型
+      </label>
+      <select
+        id="session-model"
+        className="select"
+        value={value}
+        disabled={lockedName !== undefined}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+      >
+        {lockedName === undefined ? (
+          <>
+            <option value="">默认模型</option>
+            {choices.groups.map((group) => {
+              const options = group.options.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {labelOf(option, choices.known)}
+                </option>
+              ));
+              return group.label === null ? (
+                options
+              ) : (
+                <optgroup key={group.label} label={group.label}>
+                  {options}
+                </optgroup>
+              );
+            })}
+          </>
+        ) : (
+          <option value={value}>{lockedName}</option>
+        )}
+      </select>
+      {hintsFor(props).map((hint) => (
+        <span key={hint} className="field__hint">
+          {hint}
+        </span>
+      ))}
+    </div>
+  );
+}

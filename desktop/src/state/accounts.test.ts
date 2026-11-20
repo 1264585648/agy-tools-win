@@ -143,15 +143,3 @@ describe('refreshQuota', () => {
     expect(toasts()).toEqual(['找不到核心程序']);
   });
 });
-
-describe('loadModels', () => {
-  it('keeps an empty list when the models cannot be read', async () => {
-    const bridge = installBridge();
-    vi.spyOn(bridge, 'models').mockRejectedValueOnce(new Error('读取失败'));
-
-    await useAccounts.getState().loadModels();
-
-    expect(useAccounts.getState().models).toEqual([]);
-    expect(toasts()).toEqual([]);
-  });
-});

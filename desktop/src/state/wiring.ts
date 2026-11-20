@@ -57,7 +57,6 @@ export async function boot(bridge: Bridge): Promise<void> {
     ui.setHome(await bridge.defaultDirectory());
     await useAccounts.getState().load();
     ui.setBoot({ phase: 'ready' });
-    void useAccounts.getState().loadModels();
     void useAccounts.getState().refreshQuota(false);
   } catch (error) {
     ui.setBoot({ phase: 'blocked', title: '无法启动', detail: errorMessage(error) });

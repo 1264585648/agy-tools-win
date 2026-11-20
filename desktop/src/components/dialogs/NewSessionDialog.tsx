@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { modelsOf } from '../../domain/gemini4';
-import { familyOf, autoPick, selectable } from '../../domain/quota';
+import { modelName } from '../../domain/catalog';
+import { canStartOn, isOffered, modelChoices, startCandidates } from '../../domain/modelChoices';
+import { autoPick, familyOf } from '../../domain/quota';
 import { currentAccount } from '../../domain/session';
 import { AUTO } from '../../domain/types';
 import type { Account, Family } from '../../domain/types';
@@ -17,6 +18,7 @@ import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
 import { AccountChoice } from './AccountChoice';
 import { DirectoryField } from './DirectoryField';
+import { ModelField } from './ModelField';
 
 /** `~/x` means the home directory; the core wants an absolute path. */
 function expandHome(path: string, home: string): string {
@@ -24,28 +26,39 @@ function expandHome(path: string, home: string): string {
   return path.startsWith('~/') ? `${home}${path.slice(1)}` : path;
 }
 
-function initialAccount(
-  accounts: Account[],
-  wanted: string | undefined,
-  family: Family | null,
-  now: number,
-  excluding: string,
-): string {
+interface StartContext {
+  accounts: Account[];
+  /** The account to start on if it can still be used, e.g. the one chosen last time. */
+  wanted: string | undefined;
+  model: string;
+  /** The model cannot change (a conversation being continued), so the account has to fit it. */
+  locked: boolean;
+  family: Family | null;
+  now: number;
+  /** An account that is not offered, e.g. the one a conversation is being moved away from. */
+  excluding: string;
+}
+
+/** The account and model the dialog opens with; the model is dropped when the account lacks it. */
+function initialChoice({ accounts, wanted, model, locked, family, now, excluding }: StartContext) {
   const candidates = accounts.filter((account) => account.email !== excluding);
+  const fits = (account: Account) => canStartOn(account, model, locked);
   const valid = (value: string) =>
     value === AUTO
-      ? autoPick(candidates, family, now) !== null
-      : candidates.some((account) => account.email === value && selectable(account));
-  if (wanted !== undefined && valid(wanted)) return wanted;
-  const best = autoPick(candidates.filter(selectable), family, now);
-  return best?.email ?? AUTO;
+      ? autoPick(candidates, family, now, model) !== null
+      : candidates.some((account) => account.email === value && fits(account));
+  const account =
+    wanted !== undefined && valid(wanted)
+      ? wanted
+      : (autoPick(candidates.filter(fits), family, now, model)?.email ?? candidates.find(fits)?.email ?? AUTO);
+  const offered = isOffered(modelChoices(startCandidates(accounts, account)), model);
+  return { account, model: locked || offered ? model : '' };
 }
 
 export function NewSessionDialog({ preset, inert }: { preset?: SessionPreset; inert: boolean }) {
   const close = useUi((state) => state.close);
   const home = useUi((state) => state.home);
   const accounts = useAccounts((state) => state.snapshot?.accounts ?? []);
-  const models = useAccounts((state) => state.models);
   const openDialog = useUi((state) => state.open);
   const resume = preset?.resume;
   const replaced = useSessions((state) =>
@@ -55,20 +68,53 @@ export function NewSessionDialog({ preset, inert }: { preset?: SessionPreset; in
   const [saved] = useState(loadLaunch);
 
   const [cwd, setCwd] = useState(preset?.cwd ?? (saved.cwd === '' ? home : saved.cwd));
-  const [model, setModel] = useState(preset?.model ?? saved.model);
-  const [account, setAccount] = useState(() =>
-    initialAccount(
+  const locked = resume !== undefined;
+  const [initial] = useState(() => {
+    const wanted = preset?.model ?? saved.model;
+    return initialChoice({
       accounts,
-      resume ? undefined : saved.account,
-      familyOf(model),
+      wanted: resume ? undefined : saved.account,
+      model: wanted,
+      locked,
+      family: familyOf(wanted),
       now,
-      replaced ? currentAccount(replaced) : '',
-    ),
-  );
+      excluding: replaced ? currentAccount(replaced) : '',
+    });
+  });
+  const [account, setAccount] = useState(initial.account);
+  const [chosenModel, setChosenModel] = useState(initial.model);
+  const [note, setNote] = useState('');
   const [starting, setStarting] = useState(false);
 
+  const choices = modelChoices(startCandidates(accounts, account));
+  // What was chosen stops counting once the accounts no longer offer it (their lists changed).
+  const model = locked || chosenModel === '' || isOffered(choices, chosenModel) ? chosenModel : '';
   const family = familyOf(model);
-  const ready = cwd.trim() !== '' && accounts.some(selectable) && !starting;
+
+  const lockedName = locked ? (model === '' ? '默认模型' : (modelName(accounts, model) ?? model)) : undefined;
+
+  const chooseAccount = (next: string) => {
+    setAccount(next);
+    const offeredByNext = modelChoices(startCandidates(accounts, next));
+    if (locked || model === '' || isOffered(offeredByNext, model)) {
+      setNote('');
+      return;
+    }
+    setChosenModel('');
+    // Without a list to go by, the hint under the model field says so instead.
+    const where = next === AUTO ? '自动轮换的账号上' : `${localPart(next)} 上`;
+    const name = modelName(accounts, model) ?? model;
+    setNote(offeredByNext.known === 0 ? '' : `「${name}」在 ${where}不能用，已改用默认模型。`);
+  };
+  const chooseModel = (next: string) => {
+    setChosenModel(next);
+    setNote('');
+  };
+  const startable =
+    account === AUTO
+      ? autoPick(accounts, family, now, model) !== null
+      : accounts.some((item) => item.email === account && canStartOn(item, model, locked));
+  const ready = cwd.trim() !== '' && startable && !starting;
 
   const submit = async () => {
     if (!ready) return;
@@ -91,17 +137,6 @@ export function NewSessionDialog({ preset, inert }: { preset?: SessionPreset; in
     account === AUTO
       ? '额度用完时，会自动换到下一个账号，并接着原来的对话继续。'
       : `这个会话只使用 ${localPart(account)}，额度用完时会停下来提醒你，不会自动换号。`;
-
-  let modelHint = '';
-  if (models.length === 0) modelHint = '正在读取可用模型…';
-  else if (family === null) modelHint = '选「默认模型」时，账号旁显示的是各类模型里剩余最少的一项。';
-  else {
-    // What the session would use: the chosen account, or the one auto rotation starts on.
-    const used =
-      account === AUTO ? autoPick(accounts, family, now) : accounts.find((item) => item.email === account);
-    const shared = used ? modelsOf(used, family) : [];
-    if (shared.length > 0) modelHint = `共用额度的模型：${shared.join('、')}`;
-  }
 
   return (
     <Dialog
@@ -148,34 +183,25 @@ export function NewSessionDialog({ preset, inert }: { preset?: SessionPreset; in
               <AccountChoice
                 accounts={accounts}
                 value={account}
-                onChange={setAccount}
+                onChange={chooseAccount}
                 family={family}
+                model={model}
+                modelLocked={locked}
                 now={now}
               />
               <span className="field__hint">{explanation}</span>
             </div>
-            <div className="field">
-              <label className="field__label" htmlFor="session-model">
-                模型
-              </label>
-              <select
-                id="session-model"
-                className="select"
-                value={model}
-                disabled={resume !== undefined}
-                onChange={(event) => {
-                  setModel(event.target.value);
-                }}
-              >
-                <option value="">默认模型</option>
-                {models.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-              {modelHint && <span className="field__hint">{modelHint}</span>}
-            </div>
+            <ModelField
+              accounts={accounts}
+              account={account}
+              choices={choices}
+              value={model}
+              family={family}
+              note={note}
+              lockedName={lockedName}
+              now={now}
+              onChange={chooseModel}
+            />
           </>
         )}
         <button type="submit" hidden />

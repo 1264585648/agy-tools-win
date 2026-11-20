@@ -1,3 +1,4 @@
+import { modelName } from '../domain/catalog';
 import { localPart, tildePath } from '../domain/format';
 import { currentAccount, isRotating } from '../domain/session';
 import type { Session } from '../domain/types';
@@ -29,9 +30,7 @@ function AccountChip({ session }: { session: Session }) {
 
 export function SessionHeader({ session }: { session: Session }) {
   const home = useUi((state) => state.home);
-  const modelName = useAccounts(
-    (state) => state.models.find((model) => model.id === session.model)?.name,
-  );
+  const modelLabel = useAccounts((state) => modelName(state.snapshot?.accounts ?? [], session.model));
   return (
     <header className="session-header" data-tauri-drag-region>
       <div className="session-header__where">
@@ -42,7 +41,7 @@ export function SessionHeader({ session }: { session: Session }) {
       </div>
       <div className="session-header__chips">
         <AccountChip session={session} />
-        <span className="chip">{session.model === '' ? '默认模型' : (modelName ?? session.model)}</span>
+        <span className="chip">{session.model === '' ? '默认模型' : (modelLabel ?? session.model)}</span>
         <Button
           variant="ghost"
           small

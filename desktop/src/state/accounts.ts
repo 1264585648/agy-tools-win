@@ -4,7 +4,7 @@ import type { RefreshEvent } from '../bridge';
 import { assignColors } from '../domain/palette';
 import type { ColorAssignments } from '../domain/palette';
 import { countryPageUrl } from '../domain/region';
-import type { Account, AccountsSnapshot, Model } from '../domain/types';
+import type { Account, AccountsSnapshot } from '../domain/types';
 import { loadColors, saveColors } from './prefs';
 import { errorMessage, useUi } from './ui';
 
@@ -18,13 +18,11 @@ interface RefreshProgress {
 
 interface AccountsState {
   snapshot: AccountsSnapshot | null;
-  models: Model[];
   colors: ColorAssignments;
   refresh: RefreshProgress | null;
   /** Epoch milliseconds of the last finished refresh. */
   refreshedAt: number;
   load: () => Promise<void>;
-  loadModels: () => Promise<void>;
   reload: () => Promise<void>;
   refreshQuota: (force?: boolean) => Promise<void>;
   handleRefresh: (event: RefreshEvent) => void;
@@ -51,21 +49,12 @@ export const useAccounts = create<AccountsState>()((set, get) => {
 
   return {
     snapshot: null,
-    models: [],
     colors: loadColors(),
     refresh: null,
     refreshedAt: 0,
 
     load: async () => {
       apply(await getBridge().accounts());
-    },
-
-    loadModels: async () => {
-      try {
-        set({ models: await getBridge().models() });
-      } catch {
-        // Without a list the model choice offers agy's default only.
-      }
     },
 
     reload: async () => {

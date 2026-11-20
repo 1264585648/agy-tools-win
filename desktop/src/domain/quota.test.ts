@@ -125,6 +125,21 @@ describe('autoPick', () => {
     expect(autoPick([out], 'gemini', NOW)).toBeNull();
   });
 
+  it('only considers the accounts that can run the model, once it is known where it runs', () => {
+    const gemini4 = account('gemini4', {
+      available_models: [{ id: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }],
+    });
+    const standard = account('standard', {
+      quota: quota({ gw: 10, g5: 10, cw: 10, c5: 10 }),
+      available_models: [{ id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6 (Thinking)' }],
+    });
+
+    expect(autoPick([gemini4, standard], 'claude', NOW, 'claude-sonnet-4-6')?.email).toBe('standard');
+    expect(autoPick([gemini4, standard], 'gemini', NOW, 'gemini-4-neon-high')?.email).toBe('gemini4');
+    expect(autoPick([gemini4, standard], 'claude', NOW)?.email).toBe('gemini4');
+    expect(autoPick([gemini4, standard], null, NOW, 'claude-opus-9')?.email).toBe('gemini4');
+  });
+
   it('counts unknown quota as nothing left, but still a candidate', () => {
     const unknown = account('unknown', { quota: { state: 'unknown' } });
     expect(autoPick([unknown], 'gemini', NOW)?.email).toBe('unknown');

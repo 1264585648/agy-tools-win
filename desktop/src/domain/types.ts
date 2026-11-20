@@ -43,6 +43,8 @@ export interface Account {
   has_login: boolean;
   in_rotation: boolean;
   quota: Quota;
+  /** The models agy lets this account select; absent until agy has listed them for it. */
+  available_models?: Model[];
 }
 
 export interface AccountsSnapshot {
