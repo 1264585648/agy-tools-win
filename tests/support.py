@@ -7,6 +7,7 @@ import contextlib
 import json
 import os
 import signal
+import tempfile
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -82,22 +83,29 @@ class FileKeychain:
         items: dict[str, str] = json.loads(self._path.read_text(encoding="utf-8"))
         return items
 
+    def _save(self, items: dict[str, str]) -> None:
+        """Replace the file in one step, so a reader never sees it half written.
+
+        Each call stages its own file: writers in different processes that shared one staging
+        name would truncate it under each other and move each other's file away.
+        """
+        handle, staged = tempfile.mkstemp(dir=self._path.parent, suffix=".tmp")
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            json.dump(items, stream)
+        Path(staged).replace(self._path)
+
     def read(self, service: str, account: str) -> str | None:
         return self._load().get(f"{service}|{account}")
 
     def write(self, service: str, account: str, secret: str) -> None:
         items = self._load()
         items[f"{service}|{account}"] = secret
-        temp = self._path.with_suffix(".tmp")
-        temp.write_text(json.dumps(items), encoding="utf-8")
-        temp.replace(self._path)
+        self._save(items)
 
     def delete(self, service: str, account: str) -> None:
         items = self._load()
         if items.pop(f"{service}|{account}", None) is not None:
-            temp = self._path.with_suffix(".tmp")
-            temp.write_text(json.dumps(items), encoding="utf-8")
-            temp.replace(self._path)
+            self._save(items)
 
     def seed(self, emails: list[str], live: str) -> None:
         for email in emails:

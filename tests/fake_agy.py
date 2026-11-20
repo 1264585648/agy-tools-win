@@ -15,6 +15,7 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import TypedDict
@@ -49,6 +50,18 @@ class Step(TypedDict, total=False):
     adopt_email: str  # instead, store a login another session wrote back (known refresh token)
 
 
+def save_keychain(path: Path, items: dict[str, str]) -> None:
+    """Replace the keychain file in one step.
+
+    The test process polls the file while this one writes it; writing in place would let it
+    read the file after it is truncated and before it is filled.
+    """
+    handle, staged = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+    with os.fdopen(handle, "w", encoding="utf-8") as stream:
+        json.dump(items, stream)
+    Path(staged).replace(path)
+
+
 def slot_email(keychain_file: str) -> str:
     """Account in the fake keychain's live slot (mirrors how agy reads it at startup)."""
     items = json.loads(Path(keychain_file).read_text(encoding="utf-8"))
@@ -64,7 +77,7 @@ def write_back(keychain_file: str) -> None:
     payload = json.loads(base64.b64decode(items["gemini|antigravity"].removeprefix(prefix)))
     payload["token"]["access_token"] = "refreshed"
     items["gemini|antigravity"] = prefix + base64.b64encode(json.dumps(payload).encode()).decode()
-    path.write_text(json.dumps(items), encoding="utf-8")
+    save_keychain(path, items)
 
 
 def slot_is_empty(keychain_file: str) -> bool:
@@ -83,7 +96,7 @@ def store_login(keychain_file: str, email: str, refresh: str) -> None:
     }
     encoded = base64.b64encode(json.dumps(payload).encode()).decode()
     items["gemini|antigravity"] = "go-keyring-base64:" + encoded
-    path.write_text(json.dumps(items), encoding="utf-8")
+    save_keychain(path, items)
 
 
 def sign_in(step: Step, plan: dict[str, object]) -> None:
