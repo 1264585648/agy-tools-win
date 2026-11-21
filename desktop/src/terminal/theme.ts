@@ -1,3 +1,10 @@
+/**
+ * [INPUT] 无项目内依赖
+ * [OUTPUT]
+ * - TERMINAL_THEME / TERMINAL_FONT / TERMINAL_FONT_SIZE / TERMINAL_LINE_HEIGHT: 终端外观常量
+ * [POS] 终端外观。终端的字体与配色；两种外观下终端都保持深色。
+ */
+
 import type { ITheme } from '@xterm/xterm';
 
 export const TERMINAL_FONT = '"SF Mono", "JetBrains Mono", Menlo, Monaco, "PingFang SC", monospace';

@@ -1,5 +1,18 @@
-// One xterm instance per session. It lives outside React so that output arriving before the
-// view exists, and the scrollback of sessions in the background, are kept.
+/**
+ * One xterm instance per session. It lives outside React so that output arriving before the
+ * view exists, and the scrollback of sessions in the background, are kept.
+ *
+ * [INPUT]
+ * - terminal/geometry::Grid (POS: 终端尺寸估算)
+ * - terminal/theme::TERMINAL_FONT, TERMINAL_FONT_SIZE, TERMINAL_LINE_HEIGHT, TERMINAL_THEME (POS:
+ *   终端外观)
+ * [OUTPUT]
+ * - ManagedTerminal: 一个会话的终端
+ * - registerTerminal / terminalOf / disposeTerminal: 终端注册表
+ * - TerminalIo: 终端与后端的输入输出接口
+ * [POS] 托管终端。每个会话一个 xterm 实例并放在 React 之外，使视图出现前的输出与后台会话的滚动内容
+ *       都不丢失。
+ */
 
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';

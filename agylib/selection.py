@@ -1,4 +1,18 @@
-"""Choosing the account to move a session to when the current one is out of quota."""
+"""Choosing the account to move a session to when the current one is out of quota.
+
+[INPUT]
+- agylib.accounts::AccountStore (POS: 钥匙串槽位与账号仓库)
+- agylib.catalog::Model, ModelCatalog (POS: 每账号模型清单)
+- agylib.quota::AccountQuota, BUCKET_KEYS (POS: 额度模型与解析)
+- agylib.refresh::probe_token (POS: 额度与清单刷新)
+- agylib.usage_cache::UsageCache (POS: 额度缓存)
+[OUTPUT]
+- pick_account: 选出下一个账号
+- need_of / Need: 一次切换所需的模型与家族
+- rank / score: 按额度给候选排序
+- family_of: 模型名所属的家族
+[POS] 换号选择。额度用完时决定会话切到哪个账号：按所需模型过滤候选，按家族额度排序。
+"""
 
 from __future__ import annotations
 

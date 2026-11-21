@@ -1,3 +1,16 @@
+/**
+ * [INPUT]
+ * - domain/format::localPart (POS: 文案格式化)
+ * - domain/gemini4::modelsOf (POS: Gemini 4 支持判定)
+ * - domain/modelChoices::ModelChoices, ModelOption (POS: 新会话候选与模型选项)
+ * - domain/quota::autoPick (POS: 额度读取与自动选号)
+ * - domain/types::Account, AUTO, Family (POS: 领域类型)
+ * [OUTPUT]
+ * - ModelField: 模型选择
+ * [POS] 模型选择。新会话的模型下拉：按家族分组，标注有几个账号提供，并说明所选账号与额度的影响；
+ *       模型固定时只显示它的名字。
+ */
+
 import { modelsOf } from '../../domain/gemini4';
 import { localPart } from '../../domain/format';
 import type { ModelChoices, ModelOption } from '../../domain/modelChoices';

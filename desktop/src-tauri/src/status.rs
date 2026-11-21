@@ -1,5 +1,13 @@
 //! The status file each session's core process keeps up to date.
 
+// [INPUT] 无项目内依赖
+// [OUTPUT]
+// - Watch: 每次变化只报告一次，读到还不完整的文件时稍后重试
+// - directory / path_for: 状态文件位置
+// - remove_stale: 清理过期文件
+// [POS] 会话状态文件。每个会话的核心进程维护一个状态文件；这里定位它、发现其变化，
+//       并清理过期的文件。
+
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};

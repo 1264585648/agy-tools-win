@@ -1,4 +1,12 @@
-"""Quota model and the parser for the report `agy -p /usage --output-format json` prints."""
+"""Quota model and the parser for the report `agy -p /usage --output-format json` prints.
+
+[INPUT] 无项目内依赖
+[OUTPUT]
+- parse_usage / Usage: 解析额度报告
+- AccountQuota / Bucket: 单账号额度与各窗口额度
+- family_of_group: 额度分组名所属的家族（gemini 或 claude）
+[POS] 额度模型与解析。额度的数据结构，以及 agy /usage 报告的解析器。
+"""
 
 from __future__ import annotations
 

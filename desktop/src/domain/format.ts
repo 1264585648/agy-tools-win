@@ -1,4 +1,12 @@
-// Turning raw values into the short Chinese phrases the interface shows.
+/**
+ * Turning raw values into the short Chinese phrases the interface shows.
+ *
+ * [INPUT] 无项目内依赖
+ * [OUTPUT]
+ * - parseReset / resetPassed / resetLabel / duration / ageLabel: 时间文案
+ * - folderName / tildePath / localPart: 路径与邮箱的展示
+ * [POS] 文案格式化。把原始值变成界面上的中文短语：重置时间、时长、路径与账号名。
+ */
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

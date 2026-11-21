@@ -1,3 +1,14 @@
+/**
+ * [INPUT]
+ * - bridge::getBridge (POS: 后端桥入口)
+ * - state/accounts::useAccounts (POS: 账号状态)
+ * - state/ui::errorMessage (POS: 界面状态)
+ * [OUTPUT]
+ * - useAddAccountFlow: 添加账号流程钩子
+ * - AddAccountPhase: 流程阶段类型
+ * [POS] 添加账号流程。一次添加账号尝试：启动、跟随事件、被放弃时取消。
+ */
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge } from '../../bridge';
 import { useAccounts } from '../../state/accounts';

@@ -1,4 +1,12 @@
-"""agy-who / agy-use: show and switch the live agy account."""
+"""agy-who / agy-use: show and switch the live agy account.
+
+[INPUT]
+- agylib.accounts::AccountError, AccountStore, load_accounts (POS: 钥匙串槽位与账号仓库)
+- agylib.cli_quota (POS: 额度概览命令)
+[OUTPUT]
+- who_main / use_main: 两个命令的入口
+[POS] 账号查看与切换命令。agy-who / agy-use：显示和切换当前登录的 agy 账号。
+"""
 
 from __future__ import annotations
 

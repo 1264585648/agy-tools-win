@@ -18,7 +18,7 @@ class SwitchTest(unittest.TestCase):
         s = Scenario(
             self, [{"events": [quota_event()]}, {"exit_after": 0.2}], [Choice("b@x.com", 90)]
         )
-        with mock.patch("agylib.supervisor.terminal.sane") as sane:
+        with mock.patch("agylib.agy_process.terminal.sane") as sane:
             code, err = s.run()
         self.assertEqual(code, 0)
         # The old agy left on SIGTERM by itself; the kill-and-repair path was not needed.

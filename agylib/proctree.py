@@ -4,6 +4,11 @@ agy shuts down the MCP servers it has connected to, but one that is still starti
 `npx` server can take seconds) is orphaned when agy exits, as is everything under an agy
 that had to be killed. The supervisor therefore records agy's descendants before stopping
 it and reaps whichever outlive it.
+
+[INPUT] 无项目内依赖
+[OUTPUT]
+- descendants / reap: 列出并回收后代进程
+[POS] 进程树工具。取进程的后代并回收，确保停止 agy 不留下它的辅助进程。
 """
 
 from __future__ import annotations

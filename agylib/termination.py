@@ -1,4 +1,10 @@
-"""Making termination signals run `finally` blocks."""
+"""Making termination signals run `finally` blocks.
+
+[INPUT] 无项目内依赖
+[OUTPUT]
+- exit_on_termination: 上下文管理器，信号转为 SystemExit
+[POS] 终止信号处理。让 SIGTERM 与 SIGHUP 触发 finally，避免槽位停在被借用的登录上。
+"""
 
 from __future__ import annotations
 

@@ -1,3 +1,11 @@
+/**
+ * [INPUT]
+ * - App::App (POS: 应用根组件)
+ * [OUTPUT]
+ * - 页面挂载：把 App 渲染进 #root
+ * [POS] 前端入口。加载样式并把 App 挂到页面根节点。
+ */
+
 import '@xterm/xterm/css/xterm.css';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';

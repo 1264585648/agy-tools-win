@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""agy-who: print the live agy account."""
+"""agy-who: print the live agy account.
+
+[INPUT]
+- agylib.cli_account::who_main (POS: 账号查看与切换命令)
+[OUTPUT]
+- 命令 agy-who
+[POS] agy-who 启动脚本。转交 agylib.cli_account.who_main，打印当前登录的 agy 账号。
+"""
 
 import sys
 from pathlib import Path

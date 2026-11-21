@@ -1,5 +1,18 @@
-// Reading an account's quota: what is left, how healthy the account is, and which one auto
-// rotation would start on.
+/**
+ * Reading an account's quota: what is left, how healthy the account is, and which one auto
+ * rotation would start on.
+ *
+ * [INPUT]
+ * - domain/catalog::capable (POS: 账号模型清单判定)
+ * - domain/format::resetPassed (POS: 文案格式化)
+ * - domain/types::Account, Bucket, Family, Quota, QuotaKey (POS: 领域类型)
+ * [OUTPUT]
+ * - familyOf / familyKeys / remaining / bucketPct / toneOf: 额度读取
+ * - healthOf / selectable / rotationPool / autoPick: 健康度与自动选号
+ * - FAMILY_LABEL / WINDOW_LABELS / LOW_PCT / HEALTHY_PCT: 文案与阈值
+ * [POS] 额度读取与自动选号。读取账号还剩多少额度与健康度，并选出自动轮换会话应开始的账号（只考虑能
+ *       运行所选模型的账号）。
+ */
 
 import { capable } from './catalog';
 import { resetPassed } from './format';

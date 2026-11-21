@@ -1,4 +1,13 @@
-// Sample data for the simulated bridge: shaped like the core's answers.
+/**
+ * Sample data for the simulated bridge: shaped like the core's answers.
+ *
+ * [INPUT]
+ * - domain/types::Account, AccountsSnapshot, Model, ModelGroups, Quota, QuotaKey (POS: 领域类型)
+ * [OUTPUT]
+ * - account / quotaOf / sampleSnapshot: 构造样例账号、额度与快照
+ * - STANDARD_LIST / GEMINI_4_LIST / STANDARD_MODELS / GEMINI_4_MODELS: 两种账号的模型清单
+ * [POS] 模拟桥样例数据。模拟桥使用的账号、额度与模型清单样例，形状与核心的回答一致。
+ */
 
 import type { Account, AccountsSnapshot, Model, ModelGroups, Quota, QuotaKey } from '../domain/types';
 

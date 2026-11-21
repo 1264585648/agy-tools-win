@@ -1,4 +1,19 @@
-// What the user can ask for, shared by menus, buttons and shortcuts.
+/**
+ * What the user can ask for, shared by menus, buttons and shortcuts.
+ *
+ * [INPUT]
+ * - bridge::getBridge, MenuAction (POS: 后端桥入口)
+ * - domain/types::Session (POS: 领域类型)
+ * - state/accounts::useAccounts (POS: 账号状态)
+ * - state/prefs::saveLaunch (POS: 本地偏好)
+ * - state/sessions::isAlive, StartOptions, useSessions (POS: 会话状态)
+ * - state/ui::errorMessage, SessionPreset, useUi (POS: 界面状态)
+ * [OUTPUT]
+ * - openNewSession / openAccounts / requestCloseSession / requestQuit: 打开对话框
+ * - startSession / resumeSession: 启动、续接会话
+ * - handleMenu: 响应菜单
+ * [POS] 用户命令。菜单、快捷键与界面按钮触发的动作：新建、续接与关闭会话，打开对话框，退出确认。
+ */
 
 import { getBridge } from '../bridge';
 import type { MenuAction } from '../bridge';

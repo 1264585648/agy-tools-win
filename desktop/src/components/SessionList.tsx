@@ -1,3 +1,19 @@
+/**
+ * [INPUT]
+ * - components/ui/Avatar::Avatar (POS: 账号头像)
+ * - components/ui/Button::Button (POS: 按钮)
+ * - components/ui/Icon::Icon (POS: 图标)
+ * - components/ui/Spinner::Spinner (POS: 加载指示)
+ * - domain/format::localPart (POS: 文案格式化)
+ * - domain/session::currentAccount, isRotating, modeLabel, Phase, phaseOf (POS: 会话状态语义)
+ * - domain/types::Session (POS: 领域类型)
+ * - state/commands::requestCloseSession (POS: 用户命令)
+ * - state/sessions::useSessions (POS: 会话状态)
+ * [OUTPUT]
+ * - SessionList: 会话列表
+ * [POS] 会话列表。侧栏里的会话列表：账号头像、标题、账号与模式、状态标记，可切换与关闭。
+ */
+
 import type { CSSProperties } from 'react';
 import { currentAccount, isRotating, modeLabel, phaseOf } from '../domain/session';
 import type { Phase } from '../domain/session';

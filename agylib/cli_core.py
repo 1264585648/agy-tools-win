@@ -3,6 +3,31 @@
 Short commands print one JSON object when they finish (`{"error": ...}` and exit status 1 on
 failure). The long ones (refresh, add-account) print one `{"event": ...}` object per line.
 `launch` is different: it becomes the terminal session itself.
+
+[INPUT]
+- agylib.accounts::AccountError, AccountStore, load_accounts, load_rotation_pool (POS:
+  钥匙串槽位与账号仓库)
+- agylib.add_account::AccountAdder, AddAccountCancelledError, AddAccountError, recover_slot (POS:
+  添加账号流程)
+- agylib.catalog::ModelCatalog (POS: 每账号模型清单)
+- agylib.errors::UserFacingError (POS: 面向用户的错误)
+- agylib.hooks (POS: agy 钩子配置)
+- agylib.inventory (POS: 账号清单快照)
+- agylib.journal::desktop_notification, Journal (POS: 切换日志与提醒)
+- agylib.launch::Anchor, AUTO, choose_account, LaunchError (POS: 会话启动)
+- agylib.paths::ACCOUNTS_FILE, AGY_BIN, EVENTS_DIR, HOOK_BIN, HOOKS_FILE, JOURNAL_FILE,
+  LAUNCH_LOG_DIR, MANUAL_ONLY_FILE, MODELS_CACHE, QUOTA_CACHE, SLOT_OWNER_FILE (POS: 文件路径常量)
+- agylib.refresh::Progress, refresh_stale, RefreshYieldedError (POS: 额度与清单刷新)
+- agylib.roster (POS: 账号名单编辑)
+- agylib.selection::pick_account (POS: 换号选择)
+- agylib.session_status::SessionStatus (POS: 会话状态文件)
+- agylib.supervisor::Supervisor (POS: 会话监管器)
+- agylib.usage_cache::UsageCache (POS: 额度缓存)
+[OUTPUT]
+- main: agy-core 命令行入口
+- Environment: 各命令使用的文件与依赖，测试时可替换
+[POS] agy-core 命令行。桌面应用驱动一切所用的命令行：短命令输出一个 JSON，长任务逐行输出事件，launch
+      在终端里监管一个会话。
 """
 
 from __future__ import annotations

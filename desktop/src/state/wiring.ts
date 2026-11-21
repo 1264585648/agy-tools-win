@@ -1,4 +1,17 @@
-// Connecting the app to its backend: event subscriptions, start-up and the quota timer.
+/**
+ * Connecting the app to its backend: event subscriptions, start-up and the quota timer.
+ *
+ * [INPUT]
+ * - bridge::Bridge, Unsubscribe (POS: 后端桥入口)
+ * - domain/quota::familyOf (POS: 额度读取与自动选号)
+ * - state/accounts::useAccounts (POS: 账号状态)
+ * - state/commands::handleMenu, requestQuit (POS: 用户命令)
+ * - state/sessions::useSessions (POS: 会话状态)
+ * - state/ui::errorMessage, useUi (POS: 界面状态)
+ * [OUTPUT]
+ * - connect / boot / startQuotaTimer / repairHook: 订阅、启动、定时器、修复钩子
+ * [POS] 后端接线。连接应用与后端：订阅事件、启动检查、额度定时刷新与钩子修复。
+ */
 
 import type { Bridge, Unsubscribe } from '../bridge';
 import { familyOf } from '../domain/quota';

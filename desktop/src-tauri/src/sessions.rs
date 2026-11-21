@@ -4,6 +4,17 @@
 //! session are events. The core process is the session leader, so ending a session means
 //! asking it to stop (it stops agy) and, failing that, killing its process group.
 
+// [INPUT]
+// - core::locate (POS: Python 核心调用)
+// - pty::open, Pty, size (POS: 伪终端子进程)
+// - shell_env::get, home (POS: 登录 shell 环境)
+// - status::path_for, Watch (POS: 会话状态文件)
+// [OUTPUT]
+// - Sessions: 创建、写入、调整大小、关闭会话，统计运行中的会话，退出时收尾
+// - NewSession: 新会话的参数（账号、模型、目录、续接对话、终端尺寸）
+// [POS] 终端会话管理。每个会话一个伪终端，里面运行 agy-core launch；终端字节经原始通道送到窗口，
+//       状态变化与会话结束以事件通知；结束会话先请核心停止 agy，不行再杀进程组。
+
 use crate::pty::{self, Pty};
 use crate::{core, shell_env, status};
 use portable_pty::MasterPty;

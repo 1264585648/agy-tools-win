@@ -1,0 +1,115 @@
+"""The agy child of a supervised session: start it, stop it, and clean up after it.
+
+Each agy run reports the hook's events through a file of its own. agy also leaves processes
+behind: MCP servers that were still starting, and everything under an agy that had to be
+killed. Their pids are noted while agy runs, since once agy exits they cannot be traced.
+
+[INPUT]
+- agylib.events::EventTail (POS: Stop 事件解析)
+- agylib.hooks::EVENTS_ENV (POS: agy 钩子配置)
+- agylib.proctree (POS: 进程树工具)
+- agylib.supervisor_settings::Settings (POS: 监管时间参数)
+- agylib.terminal (POS: 终端复位)
+[OUTPUT]
+- AgyProcess: 启动、停止、转发信号与回收 agy 子进程
+- Launch: 一次运行的进程与它的事件文件
+[POS] agy 子进程。启动 agy 并为它备好事件文件，请它退出，并回收它留下的辅助进程。
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from agylib import proctree, terminal
+from agylib.events import EventTail
+from agylib.hooks import EVENTS_ENV
+from agylib.supervisor_settings import Settings
+
+
+@dataclass
+class Launch:
+    """One agy run: the process and the event file it reports through."""
+
+    child: subprocess.Popen[bytes]
+    tail: EventTail
+    events_path: Path
+
+
+class AgyProcess:
+    def __init__(self, agy_bin: Path, events_dir: Path, settings: Settings) -> None:
+        self._agy_bin = agy_bin
+        self._events_dir = events_dir
+        self._settings = settings
+        self._launch: Launch | None = None
+        self._launches = 0
+        self._helpers: set[int] = set()
+
+    @property
+    def started(self) -> bool:
+        return self._launch is not None
+
+    def current(self) -> Launch:
+        if self._launch is None:
+            raise RuntimeError("no agy process has been started")
+        return self._launch
+
+    def running(self) -> bool:
+        return self.current().child.poll() is None
+
+    def spawn(self, args: Sequence[str]) -> None:
+        self.discard_events()
+        self._launches += 1
+        self._events_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        events_path = self._events_dir / f"{os.getpid()}-{self._launches}.jsonl"
+        events_path.touch(mode=0o600)
+        env = {**os.environ, EVENTS_ENV: str(events_path)}
+        child = subprocess.Popen([str(self._agy_bin), *args], env=env)
+        self._launch = Launch(child, EventTail(events_path), events_path)
+
+    def stop(self) -> None:
+        """Ask agy to quit; it restores the terminal itself on SIGTERM."""
+        child = self.current().child
+        if child.poll() is not None:
+            return
+        self._note_helpers(child)
+        child.terminate()
+        self._wait_for_exit(child)
+
+    def exit_code(self) -> int:
+        code = self._wait_for_exit(self.current().child)
+        return 128 - code if code < 0 else code
+
+    def forward(self, signum: int) -> None:
+        """Pass a termination signal on to agy, if it still runs."""
+        if self._launch is not None and self._launch.child.poll() is None:
+            self._note_helpers(self._launch.child)
+            self._launch.child.send_signal(signum)
+
+    def discard_events(self) -> None:
+        if self._launch is not None:
+            self._launch.events_path.unlink(missing_ok=True)
+
+    def _note_helpers(self, child: subprocess.Popen[bytes]) -> None:
+        """Remember agy's descendants: once agy exits they are reparented and untraceable."""
+        self._helpers.update(proctree.descendants(child.pid))
+
+    def _wait_for_exit(self, child: subprocess.Popen[bytes]) -> int:
+        """agy's exit status; an agy still running after the timeout is killed.
+
+        Either way the helpers noted beforehand are reaped: agy leaves behind any MCP
+        server that was still starting, and everything under an agy that had to be killed.
+        """
+        try:
+            code = child.wait(timeout=self._settings.terminate_timeout_seconds)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            code = child.wait()
+            terminal.sane()
+        proctree.reap(self._helpers, self._settings.helper_grace_seconds)
+        # Their pids may belong to unrelated processes by the next switch.
+        self._helpers.clear()
+        return code

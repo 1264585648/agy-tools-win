@@ -1,3 +1,30 @@
+/**
+ * [INPUT]
+ * - components/dialogs/AccountChoice::AccountChoice (POS: 账号选择)
+ * - components/dialogs/DirectoryField::DirectoryField (POS: 目录选择)
+ * - components/dialogs/ModelField::ModelField (POS: 模型选择)
+ * - components/ui/Button::Button (POS: 按钮)
+ * - components/ui/Dialog::Dialog (POS: 对话框外壳)
+ * - components/ui/Icon::Icon (POS: 图标)
+ * - domain/catalog::modelName (POS: 账号模型清单判定)
+ * - domain/format::localPart (POS: 文案格式化)
+ * - domain/modelChoices::canStartOn, isOffered, modelChoices, startCandidates (POS:
+ *   新会话候选与模型选项)
+ * - domain/quota::autoPick, familyOf (POS: 额度读取与自动选号)
+ * - domain/session::currentAccount (POS: 会话状态语义)
+ * - domain/types::Account, AUTO, Family (POS: 领域类型)
+ * - state/accounts::useAccounts (POS: 账号状态)
+ * - state/commands::startSession (POS: 用户命令)
+ * - state/prefs::loadLaunch (POS: 本地偏好)
+ * - state/sessions::useSessions (POS: 会话状态)
+ * - state/ui::SessionPreset, useUi (POS: 界面状态)
+ * - state/useNow::useNow (POS: 当前时间钩子)
+ * [OUTPUT]
+ * - NewSessionDialog: 新建会话对话框
+ * [POS] 新建会话对话框。选目录、账号与模型后开始会话；也用于换个账号续接对话。
+ *       保证所选账号与模型相互兼容后才允许开始。
+ */
+
 import { useState } from 'react';
 import { modelName } from '../../domain/catalog';
 import { canStartOn, isOffered, modelChoices, startCandidates } from '../../domain/modelChoices';

@@ -1,4 +1,13 @@
-"""Running agy for whichever login is in the keychain slot, and judging how it ends."""
+"""Running agy for whichever login is in the keychain slot, and judging how it ends.
+
+[INPUT]
+- agylib.paths::AGY_BIN, PROBE_BIN_DIR, QUOTA_GEMINI_DIR, REAL_GEMINI_DIR (POS: 文件路径常量)
+[OUTPUT]
+- run_agy / query_usage / query_models: 运行 agy 并取回结果
+- AgyResult: 一次运行的结果与结束方式
+[POS] agy 探测运行。在槽位登录的账号下运行 agy 取额度或模型清单：隔离配置目录、拦截浏览器登录、
+      可中途让出，并判定结束方式。
+"""
 
 from __future__ import annotations
 

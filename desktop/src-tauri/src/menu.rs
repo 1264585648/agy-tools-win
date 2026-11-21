@@ -1,5 +1,11 @@
 //! The native menu bar. Items the window reacts to are announced as `menu` events.
 
+// [INPUT] 无项目内依赖
+// [OUTPUT]
+// - build: 构建菜单栏
+// [POS] 原生菜单栏。构建应用、会话、编辑、视图、窗口菜单；窗口关心的菜单项由 lib.rs 以 menu
+//       事件转发。
+
 use tauri::menu::{Menu, MenuItem, Submenu, SubmenuBuilder};
 use tauri::{AppHandle, Runtime};
 

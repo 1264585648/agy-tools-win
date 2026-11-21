@@ -1,4 +1,13 @@
-"""Parsing and classification of the Stop events agy's hook delivers."""
+"""Parsing and classification of the Stop events agy's hook delivers.
+
+[INPUT] 无项目内依赖
+[OUTPUT]
+- parse_event / classify: 解析并分类事件
+- StopEvent / Verdict: 事件与判定结果
+- EventTail: 增量读取事件文件
+- reset_hint: 从错误信息里取出「Resets in …」的剩余时间文字
+[POS] Stop 事件解析。解析 agy 钩子送来的 Stop 事件并判定是否额度耗尽，按行增量读取事件文件。
+"""
 
 from __future__ import annotations
 

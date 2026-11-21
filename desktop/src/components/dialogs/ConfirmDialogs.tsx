@@ -1,3 +1,15 @@
+/**
+ * [INPUT]
+ * - bridge::getBridge (POS: 后端桥入口)
+ * - components/ui/Button::Button (POS: 按钮)
+ * - components/ui/Dialog::Dialog (POS: 对话框外壳)
+ * - state/sessions::isAlive, useSessions (POS: 会话状态)
+ * - state/ui::useUi (POS: 界面状态)
+ * [OUTPUT]
+ * - CloseSessionDialog / QuitDialog: 两个确认对话框
+ * [POS] 确认对话框。结束会话与退出应用前的确认。
+ */
+
 import { getBridge } from '../../bridge';
 import { useSessions, isAlive } from '../../state/sessions';
 import { useUi } from '../../state/ui';

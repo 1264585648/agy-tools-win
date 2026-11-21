@@ -1,3 +1,17 @@
+/**
+ * [INPUT]
+ * - components/dialogs/useAddAccountFlow::AddAccountPhase, useAddAccountFlow (POS: 添加账号流程)
+ * - components/ui/Button::Button (POS: 按钮)
+ * - components/ui/Dialog::Dialog (POS: 对话框外壳)
+ * - components/ui/Icon::Icon (POS: 图标)
+ * - components/ui/Spinner::Spinner (POS: 加载指示)
+ * - state/ui::useUi (POS: 界面状态)
+ * - state/useNow::useNow (POS: 当前时间钩子)
+ * [OUTPUT]
+ * - AddAccountDialog: 添加账号对话框
+ * [POS] 添加账号对话框。引导用浏览器登录 Google：展示登录链接、接收授权码并报告结果。
+ */
+
 import { useEffect, useRef, useState } from 'react';
 import { useNow } from '../../state/useNow';
 import { useUi } from '../../state/ui';

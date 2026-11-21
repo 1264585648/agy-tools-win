@@ -1,4 +1,11 @@
-"""Which agy invocations the supervisor may take over, and how to resume one."""
+"""Which agy invocations the supervisor may take over, and how to resume one.
+
+[INPUT] 无项目内依赖
+[OUTPUT]
+- should_supervise: 本次调用是否由监管器接管
+- resume_args: 续接会话的参数，可显式指定模型
+[POS] 命令行参数判定。判断哪些 agy 调用可由监管器接管，并生成续接会话所需的参数。
+"""
 
 from __future__ import annotations
 

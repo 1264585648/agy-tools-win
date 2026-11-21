@@ -2,6 +2,13 @@
 
 Both are plain text files, one e-mail per line, replaced atomically so a reader never sees
 a half-written list.
+
+[INPUT]
+- agylib.accounts::load_accounts (POS: 钥匙串槽位与账号仓库)
+- agylib.paths::ACCOUNTS_FILE, MANUAL_ONLY_FILE (POS: 文件路径常量)
+[OUTPUT]
+- add_account / remove_account / set_rotation: 增删账号与调整轮换成员
+[POS] 账号名单编辑。编辑账号列表与自动轮换名单，文件整体原子替换。
 """
 
 from __future__ import annotations

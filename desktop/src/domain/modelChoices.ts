@@ -1,4 +1,17 @@
-// The model choice of the new-session dialog: what the accounts a session may start on can run.
+/**
+ * The model choice of the new-session dialog: what the accounts a session may start on can run.
+ *
+ * [INPUT]
+ * - domain/catalog::canRun, listed (POS: 账号模型清单判定)
+ * - domain/quota::FAMILY_LABEL, familyOf, rotationPool, selectable (POS: 额度读取与自动选号)
+ * - domain/types::Account, AUTO, Family (POS: 领域类型)
+ * [OUTPUT]
+ * - startCandidates / canStartOn: 候选账号与能否在某账号上开始
+ * - modelChoices / isOffered: 分组的模型选项与某模型是否在选项中
+ * - ModelOption / ModelGroup / ModelChoices: 选项类型
+ * [POS] 新会话候选与模型选项。按所选账号（或自动轮换的参与者）算出新会话的候选账号与模型选项，
+ *       并统计每个模型有几个账号提供。
+ */
 
 import { canRun, listed } from './catalog';
 import { FAMILY_LABEL, familyOf, rotationPool, selectable } from './quota';

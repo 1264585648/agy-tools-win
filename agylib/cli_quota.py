@@ -1,4 +1,17 @@
-"""agyq: quota overview of every account (cached) or of the current one."""
+"""agyq: quota overview of every account (cached) or of the current one.
+
+[INPUT]
+- agylib.accounts::AccountError, AccountStore, load_accounts (POS: 钥匙串槽位与账号仓库)
+- agylib.paths::AGY_BIN, QUOTA_GEMINI_DIR (POS: 文件路径常量)
+- agylib.probe::prepare_quota_dir, query_usage (POS: agy 探测运行)
+- agylib.refresh::Progress, refresh_stale (POS: 额度与清单刷新)
+- agylib.render::render_matrix_view, render_single_view (POS: 终端渲染)
+- agylib.terminal (POS: 终端复位)
+- agylib.usage_cache::needs_probe, UsageCache (POS: 额度缓存)
+[OUTPUT]
+- main: agyq 命令行入口
+[POS] 额度概览命令。agyq：显示所有账号（缓存）或当前账号的额度，必要时先刷新。
+"""
 
 from __future__ import annotations
 

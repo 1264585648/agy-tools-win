@@ -3,6 +3,13 @@
 Only a session started through agy-auto is covered. One started from a shell that never
 loaded the `agy` alias (a terminal tab opened earlier) is plain agy, and nothing in it
 shows that; this lists the difference.
+
+[INPUT]
+- agylib.accounts::load_rotation_pool, RotationPool (POS: 钥匙串槽位与账号仓库)
+- agylib.hooks (POS: agy 钩子配置)
+[OUTPUT]
+- run / find_sessions / parse_processes: 列出会话并标明是否受监管
+[POS] 监管状态查看。agy-auto --status：区分进程表里受监管与未受监管的 agy 会话。
 """
 
 from __future__ import annotations

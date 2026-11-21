@@ -1,5 +1,13 @@
-// Each account keeps one colour everywhere it appears, so sessions and quota bars can be
-// told apart at a glance.
+/**
+ * Each account keeps one colour everywhere it appears, so sessions and quota bars can be
+ * told apart at a glance.
+ *
+ * [INPUT] 无项目内依赖
+ * [OUTPUT]
+ * - assignColors / colorOf: 分配与读取账号颜色
+ * - PALETTE / NEUTRAL: 色板与中性色
+ * [POS] 账号配色。给每个账号一个固定颜色，会话与额度条处处一致。
+ */
 
 export const PALETTE = [
   '#2dd4bf',

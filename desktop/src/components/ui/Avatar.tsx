@@ -1,3 +1,12 @@
+/**
+ * [INPUT]
+ * - domain/palette::colorOf (POS: 账号配色)
+ * - state/accounts::useAccounts (POS: 账号状态)
+ * [OUTPUT]
+ * - Avatar: 账号头像
+ * [POS] 账号头像。账号邮箱的首字母，底色取自该账号的固定颜色。
+ */
+
 import { colorOf } from '../../domain/palette';
 import { useAccounts } from '../../state/accounts';
 

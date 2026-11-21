@@ -1,3 +1,15 @@
+/**
+ * [INPUT]
+ * - bridge::getBridge (POS: 后端桥入口)
+ * - components/ui/Button::Button (POS: 按钮)
+ * - components/ui/Spinner::Spinner (POS: 加载指示)
+ * - state/ui::Boot (POS: 界面状态)
+ * - state/wiring::boot (POS: 后端接线)
+ * [OUTPUT]
+ * - BootScreen: 启动画面
+ * [POS] 启动画面。启动中显示等待；被阻止时显示原因与重试按钮。
+ */
+
 import { getBridge } from '../bridge';
 import { boot } from '../state/wiring';
 import type { Boot } from '../state/ui';

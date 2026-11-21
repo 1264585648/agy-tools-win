@@ -3,6 +3,14 @@
 //! Each prints one JSON object per line; every line is forwarded to the window as an event.
 //! After the process has ended the window gets one last `{"event": "exit", "code": ...}`.
 
+// [INPUT]
+// - core::command (POS: Python 核心调用)
+// [OUTPUT]
+// - Streams: 启动、向进程发送输入、退出时收尾
+// - Kind / Started: 任务种类与启动结果
+// [POS] 流式核心命令。运行边执行边逐行汇报进度的核心命令（刷新额度、添加账号），每行 JSON
+//       转发给窗口，进程结束后再发一条 exit 事件；添加账号还能接收窗口的输入。
+
 use crate::core;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};

@@ -1,3 +1,10 @@
+/**
+ * [INPUT] 无项目内依赖
+ * [OUTPUT]
+ * - Switch: 开关
+ * [POS] 开关。带无障碍标签的开关。
+ */
+
 interface SwitchProps {
   checked: boolean;
   onChange: (checked: boolean) => void;

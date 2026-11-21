@@ -1,4 +1,10 @@
-"""Filesystem locations shared by every agy tool."""
+"""Filesystem locations shared by every agy tool.
+
+[INPUT] 无项目内依赖
+[OUTPUT]
+- 路径常量: ACCOUNTS_FILE、QUOTA_CACHE、MODELS_CACHE、STATE_DIR 等
+[POS] 文件路径常量。所有 agy 工具共用的文件与目录位置。
+"""
 
 from pathlib import Path
 

@@ -1,6 +1,21 @@
+/**
+ * [INPUT]
+ * - components/ui/Button::Button (POS: 按钮)
+ * - components/ui/Icon::Icon (POS: 图标)
+ * - domain/format::localPart (POS: 文案格式化)
+ * - domain/session::isRotating, phaseOf (POS: 会话状态语义)
+ * - domain/types::Session (POS: 领域类型)
+ * - state/commands::openAccounts, resumeSession (POS: 用户命令)
+ * - state/sessions::useSessions (POS: 会话状态)
+ * - state/ui::useUi (POS: 界面状态)
+ * [OUTPUT]
+ * - SessionBanner: 会话提示条
+ * [POS] 会话提示条。会话额度用完、启动失败或已结束时的提示与可采取的动作（换账号继续、重试、
+ *       继续对话）。
+ */
+
 import { localPart } from '../domain/format';
-import { phaseOf } from '../domain/session';
-import { isRotating } from '../domain/session';
+import { isRotating, phaseOf } from '../domain/session';
 import type { Session } from '../domain/types';
 import { openAccounts, resumeSession } from '../state/commands';
 import { useSessions } from '../state/sessions';

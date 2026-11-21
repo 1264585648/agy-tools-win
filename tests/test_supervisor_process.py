@@ -159,7 +159,7 @@ class ProcessTest(unittest.TestCase):
             [Choice("b@x.com", 90)],
             settings=settings,
         )
-        with mock.patch("agylib.supervisor.terminal.sane") as sane:
+        with mock.patch("agylib.agy_process.terminal.sane") as sane:
             self.assertEqual(s.run()[0], 0)
         sane.assert_called_once_with()
         first = s.launches()[0]["pid"]
@@ -199,7 +199,7 @@ class ProcessTest(unittest.TestCase):
             reaped.append(set(targets))
             real_reap(targets, grace_seconds)
 
-        with mock.patch("agylib.supervisor.proctree.reap", recording_reap):
+        with mock.patch("agylib.agy_process.proctree.reap", recording_reap):
             s.run()
         self.assertEqual(reaped, [set(s.helper_pids(0)), set(s.helper_pids(1)), set()])
 
@@ -210,7 +210,7 @@ class ProcessTest(unittest.TestCase):
             {"exit_after": 0.2},
         ]
         s = Scenario(self, launches, [Choice("b@x.com", 90)], settings=settings)
-        with mock.patch("agylib.supervisor.terminal.sane"):
+        with mock.patch("agylib.agy_process.terminal.sane"):
             s.run()
         helpers = s.helper_pids(0)
         for pid in helpers:

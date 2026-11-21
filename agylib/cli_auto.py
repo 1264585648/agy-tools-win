@@ -1,4 +1,20 @@
-"""agy-auto: run agy and keep the session going when an account runs out of quota."""
+"""agy-auto: run agy and keep the session going when an account runs out of quota.
+
+[INPUT]
+- agylib.accounts::AccountStore, load_rotation_pool (POS: 钥匙串槽位与账号仓库)
+- agylib.argv::should_supervise (POS: 命令行参数判定)
+- agylib.catalog::ModelCatalog (POS: 每账号模型清单)
+- agylib.hooks (POS: agy 钩子配置)
+- agylib.journal::Journal (POS: 切换日志与提醒)
+- agylib.paths::AGY_BIN, EVENTS_DIR, GUARD_BIN, HOOK_BIN, HOOKS_FILE (POS: 文件路径常量)
+- agylib.selection::pick_account (POS: 换号选择)
+- agylib.selftest (POS: 钩子契约自检)
+- agylib.status (POS: 监管状态查看)
+- agylib.supervisor::Supervisor (POS: 会话监管器)
+[OUTPUT]
+- main: agy-auto 命令行入口
+[POS] agy-auto 入口。决定是否监管 agy 会话，并处理钩子安装、自检与状态查看等子命令。
+"""
 
 from __future__ import annotations
 

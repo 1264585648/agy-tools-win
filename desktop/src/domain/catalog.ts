@@ -1,6 +1,15 @@
-// Which models each account may select. The lists differ from account to account, and agy
-// refuses to start on a model its account does not list, so a session's account and model
-// have to fit each other.
+/**
+ * Which models each account may select. The lists differ from account to account, and agy
+ * refuses to start on a model its account does not list, so a session's account and model
+ * have to fit each other.
+ *
+ * [INPUT]
+ * - domain/types::Account, Model (POS: 领域类型)
+ * [OUTPUT]
+ * - listed / offers / capable / canRun: 账号的清单、是否提供某模型、是否可运行
+ * - modelName: 模型 id 对应的显示名
+ * [POS] 账号模型清单判定。判断账号能否运行某个模型；清单未知（桥未回报）时不下结论。
+ */
 
 import type { Account, Model } from './types';
 

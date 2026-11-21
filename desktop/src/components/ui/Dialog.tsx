@@ -1,3 +1,12 @@
+/**
+ * [INPUT]
+ * - components/ui/Button::Button (POS: 按钮)
+ * - components/ui/Icon::Icon (POS: 图标)
+ * [OUTPUT]
+ * - Dialog: 对话框外壳
+ * [POS] 对话框外壳。统一的对话框外壳：标题、页脚、Esc 与点击外部关闭、叠放时下层不可操作。
+ */
+
 import { useEffect, useId, useRef } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { Button } from './Button';

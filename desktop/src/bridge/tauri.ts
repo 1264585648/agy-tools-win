@@ -1,3 +1,12 @@
+/**
+ * [INPUT]
+ * - bridge/types::AddAccountEvent, Bridge, MenuAction, RefreshEvent, Unsubscribe (POS: 后端桥接口)
+ * - domain/types::AccountsSnapshot, Health, SessionRequest, SessionStatus (POS: 领域类型)
+ * [OUTPUT]
+ * - tauriBridge: 真实后端桥
+ * [POS] Tauri 后端桥。把桥接口映射到 Tauri 的命令与事件，失败统一成用户能读懂的句子。
+ */
+
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';

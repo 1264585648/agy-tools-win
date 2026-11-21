@@ -1,4 +1,12 @@
-// Shapes of what the Python core reports (`agy-core`), plus the app's own session model.
+/**
+ * Shapes of what the Python core reports (`agy-core`), plus the app's own session model.
+ *
+ * [INPUT] 无项目内依赖
+ * [OUTPUT]
+ * - Account / Quota / Bucket / Model / Session 等类型
+ * - AUTO: 自动轮换的账号标记
+ * [POS] 领域类型。账号、额度、模型、会话与健康检查的数据形状，与核心的 JSON 一致。
+ */
 
 export const AUTO = 'auto';
 

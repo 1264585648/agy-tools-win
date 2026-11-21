@@ -3,6 +3,15 @@
 agy runs each hook as `sh -c` with the event payload on stdin. The Stop hook appends the
 payload to the file named by AGY_AUTO_EVENTS, which only a supervising agy-auto sets. The
 PreInvocation hook warns, once, in an agy that no agy-auto supervises.
+
+[INPUT]
+- agylib.errors::UserFacingError (POS: 面向用户的错误)
+- agylib.paths::HOOK_BIN, HOOKS_FILE (POS: 文件路径常量)
+[OUTPUT]
+- install / uninstall: 写入和移除钩子配置
+- problem: 钩子目前无法生效时给出原因，已就位则返回 None
+- HOOK_NAME / EVENTS_ENV / PASSTHROUGH_ENV: 钩子名与环境变量约定
+[POS] agy 钩子配置。安装、移除并检查 agy-auto 使用的 Stop 钩子与 guard 钩子。
 """
 
 from __future__ import annotations

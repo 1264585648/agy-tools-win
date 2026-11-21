@@ -1,4 +1,10 @@
-"""The timings a supervised session runs on."""
+"""The timings a supervised session runs on.
+
+[INPUT] 无项目内依赖
+[OUTPUT]
+- Settings: 参数集合，测试时可替换
+[POS] 监管时间参数。受监管会话使用的各项时间参数。
+"""
 
 from __future__ import annotations
 

@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""agy-core: the command line the desktop app drives everything through."""
+"""agy-core: the command line the desktop app drives everything through.
+
+[INPUT]
+- agylib.cli_core::main (POS: agy-core 命令行)
+[OUTPUT]
+- 命令 agy-core: 桌面应用驱动一切的命令行
+[POS] agy-core 启动脚本。桌面应用调用的核心入口：先检查 Python 版本，再转交 agylib.cli_core。
+"""
 
 import json
 import sys

@@ -1,4 +1,14 @@
-"""Per-account quota cache: what each probe found, how fresh it is, what to show when one fails."""
+"""Per-account quota cache: what each probe found, how fresh it is, what to show when one fails.
+
+[INPUT]
+- agylib.paths::QUOTA_CACHE (POS: 文件路径常量)
+- agylib.quota::AccountQuota (POS: 额度模型与解析)
+[OUTPUT]
+- UsageCache: 读写缓存并给出各账号的展示视图
+- needs_probe: 判断一次刷新请求是否需要重新探测该账号
+- advance: 用新的探测结果推进一个账号的记录
+[POS] 额度缓存。每个账号的额度缓存：每次探测的结果、新鲜度，以及某次失败时显示什么。
+"""
 
 from __future__ import annotations
 

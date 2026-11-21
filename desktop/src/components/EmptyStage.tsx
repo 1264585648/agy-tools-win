@@ -1,3 +1,15 @@
+/**
+ * [INPUT]
+ * - components/ui/Button::Button (POS: 按钮)
+ * - components/ui/Icon::Icon (POS: 图标)
+ * - state/accounts::useAccounts (POS: 账号状态)
+ * - state/commands::openAccounts, openNewSession (POS: 用户命令)
+ * - state/ui::useUi (POS: 界面状态)
+ * [OUTPUT]
+ * - EmptyStage: 空状态
+ * [POS] 空状态引导。没有会话时的引导：没有账号就引导添加，否则引导新建会话。
+ */
+
 import { useAccounts } from '../state/accounts';
 import { openAccounts, openNewSession } from '../state/commands';
 import { useUi } from '../state/ui';

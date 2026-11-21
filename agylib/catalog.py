@@ -3,6 +3,14 @@
 The lists differ between accounts: one that has Gemini 4 offers ids the others reject, and agy
 refuses to start with an id its account does not list. A session may therefore only move to an
 account whose list contains the session's model.
+
+[INPUT]
+- agylib.paths::MODELS_CACHE (POS: 文件路径常量)
+[OUTPUT]
+- ModelCatalog: 按账号查询、记录、合并与保存模型清单
+- parse_models: 解析 agy models 的输出
+- Model: 模型 id 与显示名
+[POS] 每账号模型清单。记录每个账号可选的模型（agy models 的结果）、取得时间与重取节奏，并落盘缓存。
 """
 
 from __future__ import annotations

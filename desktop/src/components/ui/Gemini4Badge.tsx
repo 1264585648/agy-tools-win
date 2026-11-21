@@ -1,3 +1,11 @@
+/**
+ * [INPUT]
+ * - components/ui/Icon::Icon (POS: 图标)
+ * [OUTPUT]
+ * - Gemini4Badge: Gemini 4 徽标
+ * [POS] Gemini 4 徽标。账号是否支持 Gemini 4 的标记，所有账号出现处外观一致；未知时不显示。
+ */
+
 import { Icon } from './Icon';
 
 const BASIS = 'agy 的额度报告里，这个账号';

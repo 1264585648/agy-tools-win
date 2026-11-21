@@ -1,3 +1,18 @@
+/**
+ * [INPUT]
+ * - components/EmptyStage::EmptyStage (POS: 空状态引导)
+ * - components/HookBanner::HookBanner (POS: 钩子横幅)
+ * - components/SessionBanner::SessionBanner (POS: 会话提示条)
+ * - components/SessionHeader::SessionHeader (POS: 会话标题栏)
+ * - components/TerminalHost::TerminalHost (POS: 终端视图)
+ * - state/sessions::useSessions (POS: 会话状态)
+ * - state/ui::useUi (POS: 界面状态)
+ * [OUTPUT]
+ * - Stage: 主区域
+ * [POS] 舞台。右侧主区域：钩子横幅、当前会话的标题与提示，以及全部会话的终端（仅当前可见）；
+ *       空时显示引导。
+ */
+
 import { useEffect, useRef } from 'react';
 import { useSessions } from '../state/sessions';
 import { useUi } from '../state/ui';

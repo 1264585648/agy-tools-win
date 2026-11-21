@@ -1,3 +1,18 @@
+// [INPUT]
+// - commands (POS: 窗口命令)
+// - core (POS: Python 核心调用)
+// - menu::build (POS: 原生菜单栏)
+// - proc (POS: 带期限的子进程)
+// - pty (POS: 伪终端子进程)
+// - sessions::Sessions (POS: 终端会话管理)
+// - shell_env::home (POS: 登录 shell 环境)
+// - status::directory, remove_stale (POS: 会话状态文件)
+// - stream::Streams (POS: 流式核心命令)
+// [OUTPUT]
+// - run: 启动 Tauri 应用
+// [POS] 应用装配。注册插件、窗口命令与菜单；还有会话在运行时，关窗或退出先请窗口确认；
+//       退出时收尾会话与流式任务，启动时清理过期的状态文件。
+
 mod commands;
 mod core;
 mod menu;

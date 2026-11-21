@@ -1,3 +1,20 @@
+/**
+ * [INPUT]
+ * - bridge::getBridge (POS: 后端桥入口)
+ * - domain/format::folderName, localPart (POS: 文案格式化)
+ * - domain/session::currentAccount, isRotating (POS: 会话状态语义)
+ * - domain/types::Session, SessionStatus (POS: 领域类型)
+ * - state/ui::useUi (POS: 界面状态)
+ * - terminal/geometry::estimateGrid (POS: 终端尺寸估算)
+ * - terminal/managed::disposeTerminal, ManagedTerminal, registerTerminal (POS: 托管终端)
+ * [OUTPUT]
+ * - useSessions: 会话状态仓库
+ * - isAlive: 会话是否仍在运行
+ * - StartOptions: 启动会话的参数
+ * [POS] 会话状态。会话列表与当前会话：启动、切换、关闭，应用后端汇报的状态与结束，
+ *       并为每个会话保留一个终端。
+ */
+
 import { create } from 'zustand';
 import { getBridge } from '../bridge';
 import { folderName, localPart } from '../domain/format';

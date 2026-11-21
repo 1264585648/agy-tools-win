@@ -1,3 +1,24 @@
+/**
+ * [INPUT]
+ * - components/ui/Avatar::Avatar (POS: 账号头像)
+ * - components/ui/Button::Button (POS: 按钮)
+ * - components/ui/Gemini4Badge::Gemini4Badge (POS: Gemini 4 徽标)
+ * - components/ui/Icon::Icon (POS: 图标)
+ * - components/ui/QuotaBar::QuotaBar (POS: 额度条)
+ * - domain/format::ageLabel, localPart (POS: 文案格式化)
+ * - domain/gemini4::hasGemini4 (POS: Gemini 4 支持判定)
+ * - domain/quota::FAMILY_LABEL, HEALTH_TEXT, healthOf, remaining, toneOf (POS: 额度读取与自动选号)
+ * - domain/types::Account, Family (POS: 领域类型)
+ * - state/accounts::useAccounts (POS: 账号状态)
+ * - state/commands::openAccounts (POS: 用户命令)
+ * - state/ui::useUi (POS: 界面状态)
+ * - state/useNow::useNow (POS: 当前时间钩子)
+ * [OUTPUT]
+ * - AccountsPanel: 账号概览
+ * [POS] 账号概览。侧栏底部：按家族显示各账号的额度与数据新鲜度，可刷新额度、进入账号管理；
+ *       没有账号时引导添加。
+ */
+
 import { HEALTH_TEXT, FAMILY_LABEL, healthOf, remaining, toneOf } from '../domain/quota';
 import { ageLabel, localPart } from '../domain/format';
 import { hasGemini4 } from '../domain/gemini4';

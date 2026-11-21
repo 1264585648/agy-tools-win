@@ -1,3 +1,11 @@
+/**
+ * [INPUT]
+ * - components/ui/Spinner::Spinner (POS: 加载指示)
+ * [OUTPUT]
+ * - Button: 按钮
+ * [POS] 按钮。统一样式的按钮。
+ */
+
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { Spinner } from './Spinner';
 

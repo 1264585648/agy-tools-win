@@ -1,3 +1,10 @@
+/**
+ * [INPUT] 无项目内依赖
+ * [OUTPUT]
+ * - Icon / IconName: 图标与图标名
+ * [POS] 图标。界面用到的全部图标。
+ */
+
 const PATHS = {
   plus: 'M8 3v10M3 8h10',
   x: 'M4 4l8 8M12 4l-8 8',

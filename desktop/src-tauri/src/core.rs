@@ -1,5 +1,15 @@
 //! The Python core (`agy-core`): where it lives and how short commands are run.
 
+// [INPUT]
+// - proc::run (POS: 带期限的子进程)
+// - shell_env::get, home (POS: 登录 shell 环境)
+// [OUTPUT]
+// - locate: 定位 agy-core
+// - command: 带登录 shell 环境的核心命令
+// - run_json: 运行短命令并解析其输出的 JSON
+// [POS] Python 核心调用。找到 agy-core（应用包内，开发版回退到源码目录），以用户的登录 shell
+//       环境运行短命令并取回 JSON。
+
 use crate::{proc, shell_env};
 use serde_json::Value;
 use std::path::{Path, PathBuf};

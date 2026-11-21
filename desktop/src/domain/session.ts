@@ -1,4 +1,12 @@
-// What a session looks like to the user: where it is in its life and which account it is on.
+/**
+ * What a session looks like to the user: where it is in its life and which account it is on.
+ *
+ * [INPUT]
+ * - domain/types::AUTO, Session, SessionState (POS: 领域类型)
+ * [OUTPUT]
+ * - phaseOf / currentAccount / isRotating / modeLabel: 会话的阶段、当前账号、是否自动轮换与模式文案
+ * [POS] 会话状态语义。会话对用户呈现的状态：处于生命周期的哪一段、当前用的是哪个账号。
+ */
 
 import { AUTO } from './types';
 import type { Session, SessionState } from './types';

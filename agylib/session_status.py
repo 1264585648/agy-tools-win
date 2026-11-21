@@ -1,4 +1,10 @@
-"""A session's live status, kept in one small JSON file for the desktop app to watch."""
+"""A session's live status, kept in one small JSON file for the desktop app to watch.
+
+[INPUT] 无项目内依赖
+[OUTPUT]
+- SessionStatus: 状态变化时原子写文件
+[POS] 会话状态文件。把一个会话的实时状态写成小 JSON 文件，供桌面应用监视。
+"""
 
 from __future__ import annotations
 

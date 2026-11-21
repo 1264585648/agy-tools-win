@@ -1,4 +1,12 @@
-"""What the supervisor tells the user when an account runs out of quota."""
+"""What the supervisor tells the user when an account runs out of quota.
+
+[INPUT]
+- agylib.events::reset_hint, StopEvent (POS: Stop 事件解析)
+- agylib.selection::Choice (POS: 换号选择)
+[OUTPUT]
+- short / switched / pinned_exhausted: 三种提示的文案
+[POS] 监管提示文案。额度用完时监管器对用户说的话。
+"""
 
 from __future__ import annotations
 

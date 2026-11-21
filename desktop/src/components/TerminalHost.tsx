@@ -1,3 +1,15 @@
+/**
+ * [INPUT]
+ * - components/ui/Spinner::Spinner (POS: 加载指示)
+ * - domain/format::localPart (POS: 文案格式化)
+ * - domain/session::isRotating, phaseOf (POS: 会话状态语义)
+ * - domain/types::Session (POS: 领域类型)
+ * - terminal/managed::terminalOf (POS: 托管终端)
+ * [OUTPUT]
+ * - TerminalHost: 一个会话的终端视图
+ * [POS] 终端视图。显示一个会话的终端；隐藏的会话保持尺寸，因此保持正确的行列。
+ */
+
 import { useEffect, useRef } from 'react';
 import { localPart } from '../domain/format';
 import { isRotating, phaseOf } from '../domain/session';

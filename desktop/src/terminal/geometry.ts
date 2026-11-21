@@ -1,5 +1,14 @@
-// The terminal's size in characters, estimated before its first layout so the session can
-// start at (almost) the right size.
+/**
+ * The terminal's size in characters, estimated before its first layout so the session can
+ * start at (almost) the right size.
+ *
+ * [INPUT]
+ * - terminal/theme::TERMINAL_FONT, TERMINAL_FONT_SIZE, TERMINAL_LINE_HEIGHT (POS: 终端外观)
+ * [OUTPUT]
+ * - estimateGrid: 估算行列数
+ * - Grid / Box: 行列与像素尺寸
+ * [POS] 终端尺寸估算。在首次布局之前估算终端的字符行列，让会话以接近正确的尺寸启动。
+ */
 
 import { TERMINAL_FONT, TERMINAL_FONT_SIZE, TERMINAL_LINE_HEIGHT } from './theme';
 

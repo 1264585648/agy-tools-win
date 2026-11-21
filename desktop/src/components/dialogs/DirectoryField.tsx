@@ -1,3 +1,16 @@
+/**
+ * [INPUT]
+ * - bridge::getBridge (POS: 后端桥入口)
+ * - components/ui/Button::Button (POS: 按钮)
+ * - components/ui/Icon::Icon (POS: 图标)
+ * - domain/format::folderName (POS: 文案格式化)
+ * - state/prefs::loadLaunch (POS: 本地偏好)
+ * - state/ui::errorMessage, useUi (POS: 界面状态)
+ * [OUTPUT]
+ * - DirectoryField: 目录选择
+ * [POS] 目录选择。新会话的工作目录：手输、系统目录选择器与最近用过的目录；目录固定时只读。
+ */
+
 import { useId, useMemo } from 'react';
 import { getBridge } from '../../bridge';
 import { folderName } from '../../domain/format';

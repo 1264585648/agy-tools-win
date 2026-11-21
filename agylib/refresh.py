@@ -5,6 +5,21 @@ time by putting each login into the slot. Each probe holds the slot lock only fo
 duration and always puts the original login back; a background run steps aside whenever
 someone interactive (starting a session) is waiting for the slot. An account's model list is
 fetched in the same slot window as its quota, so it costs no extra switch.
+
+[INPUT]
+- agylib.accounts::AccountError, AccountStore, email_of (POS: 钥匙串槽位与账号仓库)
+- agylib.catalog::Model, ModelCatalog, parse_models (POS: 每账号模型清单)
+- agylib.paths::MODELS_CACHE, QUOTA_CACHE (POS: 文件路径常量)
+- agylib.probe::AbortCheck, AgyResult, query_models, query_usage (POS: agy 探测运行)
+- agylib.quota::AccountQuota, parse_usage (POS: 额度模型与解析)
+- agylib.termination::exit_on_termination (POS: 终止信号处理)
+- agylib.usage_cache::needs_probe, UsageCache (POS: 额度缓存)
+[OUTPUT]
+- refresh_stale: 刷新过期的额度与清单
+- probe_token: 在给定登录下探测额度
+- quota_from_result / models_from_result: 把运行结果判定为额度状态与模型清单
+- RefreshYieldedError: 刷新为让出槽位而中止
+[POS] 额度与清单刷新。逐账号在同一次槽位切换里探测额度并按需取模型清单，结果即时落盘，过程可被让出。
 """
 
 from __future__ import annotations

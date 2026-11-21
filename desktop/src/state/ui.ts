@@ -1,3 +1,15 @@
+/**
+ * [INPUT]
+ * - domain/types::Family (POS: 领域类型)
+ * - state/prefs::loadFamily, saveFamily (POS: 本地偏好)
+ * - terminal/geometry::Box (POS: 终端尺寸估算)
+ * [OUTPUT]
+ * - useUi: 界面状态仓库
+ * - errorMessage: 异常转成用户可读的句子
+ * - Dialog / Toast / Boot / SessionPreset: 界面状态类型
+ * [POS] 界面状态。对话框栈、提示条、启动状态、额度列表所示家族与舞台尺寸。
+ */
+
 import { create } from 'zustand';
 import type { Family } from '../domain/types';
 import type { Box } from '../terminal/geometry';

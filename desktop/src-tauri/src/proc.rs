@@ -1,5 +1,12 @@
 //! Running a child process to completion with a deadline.
 
+// [INPUT] 无项目内依赖
+// [OUTPUT]
+// - run: 运行并等待
+// - Output: 退出状态与两路输出
+// [POS] 带期限的子进程。运行子进程直到结束或超时（超时即杀掉），收集标准输出与错误输出，
+//       不等待仍握着管道的后台进程。
+
 use std::io::{self, Read};
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard};

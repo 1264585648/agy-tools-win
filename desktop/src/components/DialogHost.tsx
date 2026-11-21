@@ -1,3 +1,15 @@
+/**
+ * [INPUT]
+ * - components/dialogs/AccountsDialog::AccountsDialog (POS: 账号管理对话框)
+ * - components/dialogs/AddAccountDialog::AddAccountDialog (POS: 添加账号对话框)
+ * - components/dialogs/ConfirmDialogs::CloseSessionDialog, QuitDialog (POS: 确认对话框)
+ * - components/dialogs/NewSessionDialog::NewSessionDialog (POS: 新建会话对话框)
+ * - state/ui::Dialog, useUi (POS: 界面状态)
+ * [OUTPUT]
+ * - DialogHost: 对话框宿主
+ * [POS] 对话框宿主。把对话框栈渲染成叠放的对话框，只有最上面一个可用。
+ */
+
 import { useUi } from '../state/ui';
 import type { Dialog } from '../state/ui';
 import { AccountsDialog } from './dialogs/AccountsDialog';

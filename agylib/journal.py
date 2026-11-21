@@ -3,6 +3,14 @@
 The agy TUI owns the screen while it runs, so the terminal cannot carry a message
 mid-session; the journal file and a macOS notification are the channels that still
 work then.
+
+[INPUT]
+- agylib.errors::with_detail (POS: 面向用户的错误)
+- agylib.paths::JOURNAL_FILE (POS: 文件路径常量)
+[OUTPUT]
+- Journal: 追加日志并按需通知
+- desktop_notification: 发桌面通知
+[POS] 切换日志与提醒。记录自动切换的决定，需要用户处理时发桌面通知；两者都不能拖垮会话。
 """
 
 from __future__ import annotations

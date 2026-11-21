@@ -1,3 +1,17 @@
+/**
+ * [INPUT]
+ * - bridge::getBridge, RefreshEvent (POS: 后端桥入口)
+ * - domain/palette::assignColors, ColorAssignments (POS: 账号配色)
+ * - domain/region::countryPageUrl (POS: 账号地区)
+ * - domain/types::Account, AccountsSnapshot (POS: 领域类型)
+ * - state/prefs::loadColors, saveColors (POS: 本地偏好)
+ * - state/ui::errorMessage, useUi (POS: 界面状态)
+ * [OUTPUT]
+ * - useAccounts: 账号状态仓库
+ * - accountOf: 按邮箱取账号
+ * [POS] 账号状态。账号快照、账号颜色与额度刷新进度；刷新、轮换开关、移除账号都经桥完成。
+ */
+
 import { create } from 'zustand';
 import { getBridge } from '../bridge';
 import type { RefreshEvent } from '../bridge';

@@ -1,5 +1,13 @@
 //! A child process on a pseudo-terminal.
 
+// [INPUT] 无项目内依赖
+// [OUTPUT]
+// - Pty: 子进程及其读写与调整大小的句柄
+// - open: 启动子进程
+// - size: 终端尺寸
+// [POS] 伪终端子进程。在伪终端里按给定环境、目录与尺寸启动子进程，交出读写两端与调整大小所需的句
+//       柄。
+
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use std::io::{Read, Write};
 use std::path::Path;

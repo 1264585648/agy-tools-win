@@ -5,6 +5,18 @@ inside a throwaway gemini dir, and checks that the Stop hook delivers what the
 supervisor relies on (the event, the quota error, the conversation id, the model)
 and that the conversation can be reopened by id. It spends no quota and leaves the
 live login and the user's agy data untouched.
+
+[INPUT]
+- agylib.accounts::AccountStore (POS: 钥匙串槽位与账号仓库)
+- agylib.events::classify, parse_event, reset_hint, StopEvent, Verdict (POS: Stop 事件解析)
+- agylib.fakecloud (POS: Cloud Code 假服务)
+- agylib.hooks (POS: agy 钩子配置)
+- agylib.paths::AGY_BIN, HOOK_BIN, REAL_GEMINI_DIR, STATE_DIR, VERIFIED_FILE (POS: 文件路径常量)
+[OUTPUT]
+- run: agy-auto --selftest
+- unverified_hint: 尚未验证过当前 agy 版本时的提示
+- agy_fingerprint: agy 可执行文件的大小与修改时间，用来识别验证过的构建
+[POS] 钩子契约自检。用真实 agy 对假 Cloud Code 服务验证钩子契约是否仍然成立。
 """
 
 from __future__ import annotations

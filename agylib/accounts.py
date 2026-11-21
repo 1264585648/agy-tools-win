@@ -5,6 +5,17 @@ Switching account therefore means rewriting that item, and every writer takes th
 slot lock first: otherwise concurrent tools (quota refresh, manual switch, several
 supervisors) would hand a freshly started agy whichever account happened to be in
 the slot at that instant.
+
+[INPUT]
+- agylib.errors::UserFacingError (POS: 面向用户的错误)
+- agylib.paths::ACCOUNTS_FILE, LOCK_FILE, MANUAL_ONLY_FILE (POS: 文件路径常量)
+[OUTPUT]
+- AccountStore: 读写槽位、读取登录备份、跨进程槽位锁（可让出）
+- MacKeychain: macOS 钥匙串访问
+- load_accounts / load_rotation_pool: 读取账号列表与轮换名单
+- parse_login / email_of: 解析登录凭据
+[POS] 钥匙串槽位与账号仓库。agy 当前登录所在的钥匙串槽位、各账号的登录备份、账号列表与自动轮换名单；
+      换号期间持有跨进程槽位锁。
 """
 
 from __future__ import annotations

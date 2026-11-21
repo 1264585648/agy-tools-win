@@ -1,4 +1,15 @@
-"""What the desktop app shows about the accounts: login, rotation membership and quota."""
+"""What the desktop app shows about the accounts: login, rotation membership and quota.
+
+[INPUT]
+- agylib.accounts::AccountError, AccountStore, load_accounts, load_rotation_pool, parse_login,
+  RotationPool (POS: 钥匙串槽位与账号仓库)
+- agylib.catalog::ModelCatalog (POS: 每账号模型清单)
+- agylib.paths::ACCOUNTS_FILE, MANUAL_ONLY_FILE, MODELS_CACHE, QUOTA_CACHE (POS: 文件路径常量)
+- agylib.usage_cache::UsageCache (POS: 额度缓存)
+[OUTPUT]
+- snapshot: 账号清单 JSON
+[POS] 账号清单快照。汇总桌面应用要展示的账号信息：登录、是否参与轮换、额度与可选模型。
+"""
 
 from __future__ import annotations
 

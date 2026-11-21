@@ -9,6 +9,12 @@ Relaying uses the system `curl`: its trust store works everywhere, unlike a bare
 python.org interpreter. Credentials only travel loopback -> curl -> the real server,
 exactly where agy would have sent them, and never touch disk beyond a 0700 temp dir
 that lives for one request.
+
+[INPUT] 无项目内依赖
+[OUTPUT]
+- serve: 启动假服务
+[POS] Cloud Code 假服务。本机回环服务：转发 agy 的请求，只对模型调用返回额度耗尽错误，
+      供钩子自检使用。
 """
 
 from __future__ import annotations

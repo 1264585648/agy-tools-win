@@ -1,4 +1,13 @@
-"""Terminal rendering for the quota views (single account and all-account matrix)."""
+"""Terminal rendering for the quota views (single account and all-account matrix).
+
+[INPUT]
+- agylib.quota::AccountQuota, Bucket, parse_usage (POS: 额度模型与解析)
+- agylib.usage_cache::AccountView (POS: 额度缓存)
+[OUTPUT]
+- render_single_view / render_matrix_view: 两种额度视图
+- render_bar / format_reset_time / format_age: 额度条与时间文字
+[POS] 终端渲染。额度视图（单账号与全账号矩阵）的终端渲染。
+"""
 
 from __future__ import annotations
 

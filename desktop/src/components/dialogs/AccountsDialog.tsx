@@ -1,3 +1,19 @@
+/**
+ * [INPUT]
+ * - components/dialogs/AccountCard::AccountCard (POS: 账号卡片)
+ * - components/ui/Button::Button (POS: 按钮)
+ * - components/ui/Dialog::Dialog (POS: 对话框外壳)
+ * - components/ui/Gemini4Badge::Gemini4Badge (POS: Gemini 4 徽标)
+ * - components/ui/Icon::Icon (POS: 图标)
+ * - domain/gemini4::countGemini4 (POS: Gemini 4 支持判定)
+ * - state/accounts::useAccounts (POS: 账号状态)
+ * - state/ui::useUi (POS: 界面状态)
+ * - state/useNow::useNow (POS: 当前时间钩子)
+ * [OUTPUT]
+ * - AccountsDialog: 账号管理对话框
+ * [POS] 账号管理对话框。账号卡片列表、立即刷新额度与添加账号入口。
+ */
+
 import { countGemini4 } from '../../domain/gemini4';
 import { useAccounts } from '../../state/accounts';
 import { useUi } from '../../state/ui';

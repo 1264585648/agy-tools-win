@@ -10,6 +10,16 @@ sees that row, and the model call itself goes ahead.
 Sessions that are supervised, or that agy-auto deliberately left alone, are answered by
 the `agy-auto-guard` shell script before Python starts; print mode and subcommands are
 skipped here, since an error row would fail a script's `agy -p`.
+
+[INPUT]
+- agylib.argv::should_supervise (POS: 命令行参数判定)
+- agylib.journal::Journal (POS: 切换日志与提醒)
+- agylib.paths::GUARD_DIR (POS: 文件路径常量)
+[OUTPUT]
+- run: guard 钩子入口
+- respond: 对一次 PreInvocation 事件，每个 agy 只提示一次，其余回答 {}
+- warning_text / find_agy: 生成提示文案；找到运行钩子的 agy 进程
+[POS] 未监管会话提示。为没有 agy-auto 监管的 agy 会话做一次性警告，且绝不拖慢 agy。
 """
 
 from __future__ import annotations

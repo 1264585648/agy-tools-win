@@ -1,5 +1,18 @@
-// A bridge that simulates the backend: for previewing the interface in a plain browser and for
-// tests. In a simulated session, typing `/exhaust`, `/fail` or `/exit` plays those endings.
+/**
+ * A bridge that simulates the backend: for previewing the interface in a plain browser and for
+ * tests. In a simulated session, typing `/exhaust`, `/fail` or `/exit` plays those endings.
+ *
+ * [INPUT]
+ * - bridge/mock-data::account, quotaOf, sampleSnapshot (POS: 模拟桥样例数据)
+ * - bridge/types::AddAccountEvent, Bridge, MenuAction, RefreshEvent, Unsubscribe (POS: 后端桥接口)
+ * - domain/quota::autoPick, familyOf (POS: 额度读取与自动选号)
+ * - domain/types::AccountsSnapshot, AUTO, Health, SessionRequest, SessionStatus (POS: 领域类型)
+ * [OUTPUT]
+ * - createMockBridge: 创建模拟桥及其控制接口
+ * - MockOptions / MockControls / MockBridge: 选项与控制类型
+ * [POS] 模拟后端桥。在普通浏览器里预览界面、也供测试使用的模拟后端：账号、额度刷新、
+ *       添加账号与会话（输入 /exhaust、/fail、/exit 演示结局）。
+ */
 
 import { AUTO } from '../domain/types';
 import type {

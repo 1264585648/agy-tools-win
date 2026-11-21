@@ -4,6 +4,19 @@ While agy waits for the browser it also polls the slot, so the slot stays empty,
 for the whole attempt (agy itself gives up after 60 s). A login that shows up is told apart
 from one a running session wrote back by its refresh token: a fresh sign-in always gets a
 new one, a written-back login carries one that is already known.
+
+[INPUT]
+- agylib.accounts::AccountError, AccountStore, load_accounts, LOCK_TIMEOUT_SECONDS, parse_login
+  (POS: 钥匙串槽位与账号仓库)
+- agylib.errors::UserFacingError (POS: 面向用户的错误)
+- agylib.paths::ACCOUNTS_FILE, AGY_BIN, QUOTA_GEMINI_DIR, SLOT_OWNER_FILE (POS: 文件路径常量)
+- agylib.probe::install_open_stub, OAUTH_MARKER_ENV, prepare_quota_dir (POS: agy 探测运行)
+- agylib.roster (POS: 账号名单编辑)
+- agylib.termination::exit_on_termination (POS: 终止信号处理)
+[OUTPUT]
+- AccountAdder: 驱动一次登录并回报登录链接与结果
+- recover_slot: 登录中途被打断时把槽位还给原账号
+[POS] 添加账号流程。借 agy 自带的 Google 登录往清空的槽位里登录，取得新账号后写入备份与账号列表。
 """
 
 from __future__ import annotations

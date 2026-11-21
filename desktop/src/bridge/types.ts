@@ -1,5 +1,14 @@
-// Everything the interface needs from outside the webview. The real implementation talks to
-// the Rust backend; a simulated one backs browser previews and tests.
+/**
+ * Everything the interface needs from outside the webview. The real implementation talks to
+ * the Rust backend; a simulated one backs browser previews and tests.
+ *
+ * [INPUT]
+ * - domain/types::AccountsSnapshot, Health, SessionRequest, SessionStatus (POS: 领域类型)
+ * [OUTPUT]
+ * - Bridge: 后端桥接口
+ * - RefreshEvent / AddAccountEvent / MenuAction / Unsubscribe: 事件与订阅类型
+ * [POS] 后端桥接口。前端对后端的全部要求：命令、流式事件与订阅；真实桥与模拟桥都实现它。
+ */
 
 import type {
   AccountsSnapshot,

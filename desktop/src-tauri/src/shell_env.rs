@@ -4,6 +4,14 @@
 //! locale. Everything the app launches (the core, the terminals) gets the user's login-shell
 //! environment instead, resolved once.
 
+// [INPUT]
+// - proc::run (POS: 带期限的子进程)
+// [OUTPUT]
+// - get: 登录 shell 环境
+// - home: 用户主目录
+// [POS] 登录 shell 环境。取得用户登录 shell 的环境（补全 PATH 与 UTF-8 locale）并只解析一次，
+//       核心与终端都以它启动。
+
 use crate::proc;
 use std::collections::HashMap;
 use std::path::Path;

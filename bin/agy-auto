@@ -1,5 +1,14 @@
 #!/usr/bin/env python3
-"""agy-auto: run agy and keep the session going when an account runs out of quota."""
+"""agy-auto: run agy and keep the session going when an account runs out of quota.
+
+[INPUT]
+- agylib.cli_auto::main (POS: agy-auto 入口)
+- agylib.guard::run (POS: 未监管会话提示)
+[OUTPUT]
+- 命令 agy-auto: 监管 agy 会话
+[POS] agy-auto 启动脚本。用户在终端运行的入口：转交 agylib.cli_auto；带 --guard 时只走 guard，
+      避免为每次模型调用导入监管器。
+"""
 
 import sys
 from pathlib import Path

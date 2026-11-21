@@ -1,4 +1,11 @@
-"""Failures that are worded for the person using the app."""
+"""Failures that are worded for the person using the app.
+
+[INPUT] 无项目内依赖
+[OUTPUT]
+- UserFacingError: 文案给用户，detail 给日志
+- with_detail: 把技术原因附在文案之后
+[POS] 面向用户的错误。带用户可读文案与技术细节的异常基类。
+"""
 
 from __future__ import annotations
 

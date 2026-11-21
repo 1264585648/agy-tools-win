@@ -1,6 +1,11 @@
 #!/bin/sh
 # agy Stop hook: hand the event payload to the agy-auto supervisor that launched this
 # agy (if any). Always answers `{}` so agy's own behaviour is never altered.
+#
+# [INPUT] 无项目内依赖
+# [OUTPUT]
+# - 向 AGY_AUTO_EVENTS 文件追加事件行；标准输出恒为 {}
+# [POS] Stop 钩子脚本。把事件载荷交给启动该 agy 的监管器，并始终回答 {}，不改变 agy 自身行为。
 if [ -n "${AGY_AUTO_EVENTS:-}" ]; then
   { tr '\n' ' '; echo; } >> "$AGY_AUTO_EVENTS"
 else

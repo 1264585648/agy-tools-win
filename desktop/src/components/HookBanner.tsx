@@ -1,3 +1,15 @@
+/**
+ * [INPUT]
+ * - bridge::getBridge (POS: 后端桥入口)
+ * - components/ui/Button::Button (POS: 按钮)
+ * - components/ui/Icon::Icon (POS: 图标)
+ * - state/ui::useUi (POS: 界面状态)
+ * - state/wiring::repairHook (POS: 后端接线)
+ * [OUTPUT]
+ * - HookBanner: 钩子横幅
+ * [POS] 钩子横幅。自动轮换依赖的钩子没有就位时，提示并提供一键启用。
+ */
+
 import { getBridge } from '../bridge';
 import { repairHook } from '../state/wiring';
 import { useUi } from '../state/ui';

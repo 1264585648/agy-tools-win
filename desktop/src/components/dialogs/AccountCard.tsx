@@ -1,3 +1,25 @@
+/**
+ * [INPUT]
+ * - components/ui/Avatar::Avatar (POS: 账号头像)
+ * - components/ui/Button::Button (POS: 按钮)
+ * - components/ui/Gemini4Badge::Gemini4Badge (POS: Gemini 4 徽标)
+ * - components/ui/Icon::Icon (POS: 图标)
+ * - components/ui/QuotaBar::QuotaBar (POS: 额度条)
+ * - components/ui/Switch::Switch (POS: 开关)
+ * - domain/format::localPart, resetLabel (POS: 文案格式化)
+ * - domain/gemini4::hasGemini4, isGemini4, modelsOf (POS: Gemini 4 支持判定)
+ * - domain/quota::bucketPct, FAMILY_LABEL, familyKeys, HEALTH_TEXT, healthOf, toneOf, WINDOW_LABELS
+ *   (POS: 额度读取与自动选号)
+ * - domain/region::REGION_MARK, regionOf, RESTRICTED_NOTE (POS: 账号地区)
+ * - domain/types::Account, Family (POS: 领域类型)
+ * - state/accounts::useAccounts (POS: 账号状态)
+ * - state/ui::useUi (POS: 界面状态)
+ * [OUTPUT]
+ * - AccountCard: 账号卡片
+ * [POS] 账号卡片。一个账号的卡片：登录方式与地区、Gemini 4 标记、各家族额度、轮换开关、
+ *       重新登录与移除。
+ */
+
 import { Fragment, useState } from 'react';
 import { resetLabel, localPart } from '../../domain/format';
 import { hasGemini4, isGemini4, modelsOf } from '../../domain/gemini4';

@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""agyq: quota overview of every agy account."""
+"""agyq: quota overview of every agy account.
+
+[INPUT]
+- agylib.cli_quota::main (POS: 额度概览命令)
+[OUTPUT]
+- 命令 agyq
+[POS] agyq 启动脚本。转交 agylib.cli_quota.main，显示所有账号的额度概览。
+"""
 
 import sys
 from pathlib import Path

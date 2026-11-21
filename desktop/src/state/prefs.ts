@@ -1,5 +1,17 @@
-// What the app remembers between runs, kept in localStorage. Anything unreadable falls back
-// to a default: a stale or damaged entry must never stop the app from starting.
+/**
+ * What the app remembers between runs, kept in localStorage. Anything unreadable falls back
+ * to a default: a stale or damaged entry must never stop the app from starting.
+ *
+ * [INPUT]
+ * - domain/palette::ColorAssignments (POS: 账号配色)
+ * - domain/types::AUTO, Family (POS: 领域类型)
+ * [OUTPUT]
+ * - loadLaunch / saveLaunch: 上次启动的目录与账号
+ * - loadColors / saveColors / loadFamily / saveFamily: 账号颜色与额度家族
+ * - LaunchPrefs: 启动偏好类型
+ * [POS] 本地偏好。用 localStorage 记住上次的启动选择、账号颜色与额度家族；读不出来就用默认值，
+ *       绝不阻止应用启动。
+ */
 
 import type { ColorAssignments } from '../domain/palette';
 import { AUTO } from '../domain/types';

@@ -1,3 +1,21 @@
+/**
+ * [INPUT]
+ * - components/ui/Avatar::Avatar (POS: 账号头像)
+ * - components/ui/Gemini4Badge::Gemini4Badge (POS: Gemini 4 徽标)
+ * - components/ui/Icon::Icon (POS: 图标)
+ * - components/ui/QuotaBar::QuotaBar (POS: 额度条)
+ * - domain/format::localPart (POS: 文案格式化)
+ * - domain/gemini4::hasGemini4 (POS: Gemini 4 支持判定)
+ * - domain/modelChoices::canStartOn (POS: 新会话候选与模型选项)
+ * - domain/quota::autoPick, HEALTH_TEXT, healthOf, remaining, rotationPool, selectable, toneOf
+ *   (POS: 额度读取与自动选号)
+ * - domain/types::Account, AUTO, Family (POS: 领域类型)
+ * [OUTPUT]
+ * - AccountChoice: 账号单选
+ * [POS] 账号选择。新会话的账号单选：自动轮换，或指定一个账号；不支持所选模型的账号不可选并说明原
+ *       因。
+ */
+
 import type { KeyboardEvent, ReactNode } from 'react';
 import { localPart } from '../../domain/format';
 import { hasGemini4 } from '../../domain/gemini4';

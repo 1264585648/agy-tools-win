@@ -1,3 +1,14 @@
+/**
+ * [INPUT]
+ * - bridge/mock (POS: 模拟后端桥)
+ * - bridge/tauri (POS: Tauri 后端桥)
+ * - bridge/types::AddAccountEvent, Bridge, MenuAction, RefreshEvent, Unsubscribe (POS: 后端桥接口)
+ * [OUTPUT]
+ * - loadBridge / getBridge / setBridge: 取得、读取、替换当前后端桥
+ * - Bridge 等类型: 重新导出桥的接口类型
+ * [POS] 后端桥入口。只加载一个后端桥：Tauri 窗口里用真实桥，普通浏览器里用模拟桥。
+ */
+
 import type { Bridge } from './types';
 
 export type {

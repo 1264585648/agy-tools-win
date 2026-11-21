@@ -4,6 +4,20 @@ agy reads the keychain slot once, at startup, so a session is pinned to an accou
 putting that login into the slot, starting agy, and waiting until agy's own log says it
 signed in as the expected e-mail. Only then is the slot given back: other tools (and other
 sessions starting at the same time) see the slot exactly as they left it.
+
+[INPUT]
+- agylib.accounts::AccountStore, RotationPool (POS: 钥匙串槽位与账号仓库)
+- agylib.catalog::ModelCatalog (POS: 每账号模型清单)
+- agylib.errors::UserFacingError (POS: 面向用户的错误)
+- agylib.quota::AccountQuota (POS: 额度模型与解析)
+- agylib.selection::need_of, rank (POS: 换号选择)
+[OUTPUT]
+- choose_account: 选定起始账号，只考虑提供所选模型的账号
+- Anchor / wait_authenticated: 起始账号与登录确认
+- put_back: 归还槽位
+- LaunchError / AUTO: 启动失败与自动轮换标记
+[POS] 会话启动。按所选账号（或自动选择）启动 agy，以 agy 自己的日志确认登录的账号，
+      确认后才归还槽位。
 """
 
 from __future__ import annotations
