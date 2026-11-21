@@ -30,7 +30,8 @@ flowchart LR
 
 | 组件 | 位置 | 职责 |
 | --- | --- | --- |
-| `ModelCatalog` / `Listing` / `Model` | [catalog.py](catalog.py) | 每账号清单、取得时间与重取节奏，落盘 |
+| `ModelCatalog` / `Listing` / `Model` | [catalog.py](catalog.py) | 每账号清单、取得时间与失败退避，落盘 |
+| `retry_delay` | [backoff.py](backoff.py) | 连续失败后的等待时间，额度探测与清单获取共用 |
 | `query_models` | [probe.py](probe.py) | 在槽位登录的账号下运行 `agy models` |
 | `_Run._learn_models` | [refresh.py](refresh.py) | 额度探测成功后，在同一次槽位切换里按需取清单 |
 | `need_of` / `Need` | [selection.py](selection.py) | 一次选号要满足的模型与家族 |
@@ -46,13 +47,14 @@ flowchart LR
 
 - `agy models` 每行输出 `id<TAB>显示名`，由 `parse_models` 解析；运行超时 30 秒（`MODELS_TIMEOUT_SECONDS`）。
 - 只在该账号的额度探测结果为 `ok` 时才取（`_probe_one` → `_learn_models`）：额度探测先落盘，再取清单，清单被中断也不丢额度。
-- 清单缓存 24 小时（`CATALOG_TTL_SECONDS`）；取不到清单后 10 分钟重试（`RETRY_AFTER_SECONDS`），失败时保留旧清单。取得时间晚于当前时间（时钟被调回）视为需要重取。
+- 清单缓存 24 小时（`CATALOG_TTL_SECONDS`）。取不到清单后按共用的失败退避曲线重试（`backoff.retry_delay`）：连续失败 1 次后 60 秒，每多失败 1 次间隔翻倍，上限 30 分钟；取到清单后计数清零。失败时保留旧清单。取得时间晚于当前时间（时钟被调回）视为需要重取。
+- 重试要靠一次完整的额度探测才能顺带取清单，所以退避对槽位占用很关键：一个额度正常、清单却一直取不到的账号，不会在每次刷新时都占用槽位。
 - 额度还新鲜、但账号可达且清单缺失或过期时，该账号同样算到期（`_Run.is_due`），下一次刷新会补取清单。
 - 强制刷新额度（`refresh --force`）只强制额度，不重取清单；清单是否重取只看上面的时间。清单在额度探测的同一次槽位占用里取，每取一次就让槽位多被占用一次 `agy models` 的时间，所以不随每次刷新重取，清单最长滞后 24 小时。
 
 ### 持久化与并发
 
-- 文件 `models.json`：`{"accounts": {邮箱: {"at": 时间, "models": [{"id", "name"}], "failed": true?}}}`，原子替换；损坏的条目逐条丢弃，不丢整份。
+- 文件 `models.json`：`{"accounts": {邮箱: {"at": 时间, "models": [{"id", "name"}], "failures": 连续失败次数?}}}`（没有失败时省略 `failures`），原子替换；损坏的条目（包括 `failures` 不是非负整数的）逐条丢弃，不丢整份。
 - 写入者持有槽位锁，同一时刻只有一个；读后用 `absorb` 合并别的进程新取到的清单（取 `at` 更新的），用 `retain` 去掉已移除的账号。
 
 ### 「未知」的含义

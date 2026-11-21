@@ -1,6 +1,7 @@
 """Per-account quota cache: what each probe found, how fresh it is, what to show when one fails.
 
 [INPUT]
+- agylib.backoff::retry_delay (POS: 失败退避)
 - agylib.paths::QUOTA_CACHE (POS: 文件路径常量)
 - agylib.quota::AccountQuota (POS: 额度模型与解析)
 [OUTPUT]
@@ -18,6 +19,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from agylib.backoff import retry_delay
 from agylib.paths import QUOTA_CACHE
 from agylib.quota import AccountQuota
 
@@ -26,14 +28,6 @@ from agylib.quota import AccountQuota
 CACHE_TTL_SECONDS = 1800
 # A refusal follows the account, not the network: only a forced refresh asks again sooner.
 REFUSAL_TTL_SECONDS = 24 * 3600
-# A failed probe says little about the account, so the first retry comes soon. Each further
-# consecutive failure doubles the wait up to the cap, so an account that keeps failing does not
-# take the keychain slot every time a refresh is requested.
-RETRY_AFTER_SECONDS = 60
-MAX_RETRY_AFTER_SECONDS = 1800
-# The failure count is read from a file that may be edited by hand; capping the exponent keeps
-# the wait a small number whatever the file says.
-_MAX_DOUBLINGS = 10
 
 
 @dataclass(frozen=True)
@@ -84,8 +78,7 @@ def _lifetime(entry: Entry) -> float:
     """How long the newest probe of an account answers a refresh request."""
     quota = entry.latest.quota
     if quota.failed:
-        doublings = min(max(entry.failures, 1) - 1, _MAX_DOUBLINGS)
-        return min(RETRY_AFTER_SECONDS << doublings, MAX_RETRY_AFTER_SECONDS)
+        return retry_delay(entry.failures)
     return REFUSAL_TTL_SECONDS if quota.refused else CACHE_TTL_SECONDS
 
 

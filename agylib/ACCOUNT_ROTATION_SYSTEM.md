@@ -40,6 +40,7 @@ flowchart TB
 | `query_usage` / `run_agy` | [probe.py](probe.py) | 在槽位登录的账号下运行 `agy -p /usage` |
 | `AccountQuota` / `parse_usage` | [quota.py](quota.py) | 额度的数据结构与报告解析 |
 | `UsageCache` | [usage_cache.py](usage_cache.py) | 每个账号的探测结果、新鲜度与失败时的展示 |
+| `retry_delay` | [backoff.py](backoff.py) | 连续失败后的等待时间，额度探测与清单获取共用 |
 | `refresh_stale` | [refresh.py](refresh.py) | 逐账号探测过期的额度（同时按需取模型清单） |
 | `classify` / `EventTail` | [events.py](events.py) | 解析 Stop 事件并判定是否额度耗尽 |
 | `hooks` | [hooks.py](hooks.py) | 安装与检查 Stop 与 PreInvocation 钩子 |
@@ -65,7 +66,7 @@ flowchart TB
 - 缓存按账号保存每次探测的结果，有效期按结果分档（`usage_cache._lifetime`）：
   - 额度与无登录：30 分钟（`CACHE_TTL_SECONDS`）。额度只在账号被使用时变化，换号时又会实时探测，缓存旧一点只影响界面上数字的新旧。
   - 拒绝（`ineligible`、`unsupported_region`，即 `REFUSED_STATUSES`）：24 小时（`REFUSAL_TTL_SECONDS`）。拒绝跟着账号走（所在地区、资格），不随网络变化；改过账号地区后用强制刷新立即重新探测。
-  - 失败：连续失败 1 次后 60 秒（`RETRY_AFTER_SECONDS`）重试，每多连续失败 1 次间隔翻倍，上限 30 分钟（`MAX_RETRY_AFTER_SECONDS`）；成功后计数清零。
+  - 失败：连续失败 1 次后 60 秒（`backoff.RETRY_AFTER_SECONDS`）重试，每多连续失败 1 次间隔翻倍，上限 30 分钟（`backoff.MAX_RETRY_AFTER_SECONDS`）；成功后计数清零。模型清单取不到时用同一条曲线（见 [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_SYSTEM.md)）。
   - 强制刷新（`refresh --force`、`agyq -f`）对所有档位都无视有效期。
 - 最近一次成功的数据在后续失败时继续展示，并标明已过去多久与失败原因。
 - 一次刷新开始后别的进程已探测完的账号不再重复探测。失败的账号会立刻重试一次；但账号不止一个、且没有任何一个得到过 Google 的回答（多半是网络断了）时不重试。

@@ -6,12 +6,11 @@ import unittest
 from pathlib import Path
 
 from agylib import quota
+from agylib.backoff import MAX_RETRY_AFTER_SECONDS, RETRY_AFTER_SECONDS
 from agylib.quota import AccountQuota
 from agylib.usage_cache import (
     CACHE_TTL_SECONDS,
-    MAX_RETRY_AFTER_SECONDS,
     REFUSAL_TTL_SECONDS,
-    RETRY_AFTER_SECONDS,
     AccountView,
     Entry,
     Snapshot,

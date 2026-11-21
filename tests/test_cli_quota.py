@@ -11,10 +11,11 @@ from unittest import mock
 
 from agylib import cli_quota
 from agylib.accounts import AccountError, AccountStore
+from agylib.backoff import RETRY_AFTER_SECONDS
 from agylib.probe import AgyResult
 from agylib.quota import AccountQuota, Bucket
 from agylib.refresh import Progress
-from agylib.usage_cache import RETRY_AFTER_SECONDS, UsageCache, advance
+from agylib.usage_cache import UsageCache, advance
 from tests.support import FIXTURES, FakeKeychain
 
 ACCOUNTS = ["a@x.com", "b@x.com", "c@x.com"]

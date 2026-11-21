@@ -10,13 +10,13 @@ from unittest import mock
 
 from agylib import refresh
 from agylib.accounts import AccountError, AccountStore
+from agylib.backoff import RETRY_AFTER_SECONDS
 from agylib.probe import AbortCheck, AgyResult
 from agylib.quota import AccountQuota
 from agylib.refresh import Progress, RefreshYieldedError
 from agylib.usage_cache import (
     CACHE_TTL_SECONDS,
     REFUSAL_TTL_SECONDS,
-    RETRY_AFTER_SECONDS,
     UsageCache,
     advance,
 )

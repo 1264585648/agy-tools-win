@@ -5,9 +5,9 @@ from __future__ import annotations
 import json
 import unittest
 
+from agylib.backoff import MAX_RETRY_AFTER_SECONDS, RETRY_AFTER_SECONDS
 from agylib.catalog import (
     CATALOG_TTL_SECONDS,
-    RETRY_AFTER_SECONDS,
     Listing,
     Model,
     ModelCatalog,
@@ -88,6 +88,25 @@ class LifetimeTest(unittest.TestCase):
         self.assertFalse(catalog.needs_fetch("a@x.com", NOW + RETRY_AFTER_SECONDS - 1))
         self.assertTrue(catalog.needs_fetch("a@x.com", NOW + RETRY_AFTER_SECONDS))
 
+    def test_each_consecutive_failed_fetch_doubles_the_wait_up_to_the_cap(self) -> None:
+        catalog = ModelCatalog()
+        at = NOW
+        for wait in (60, 120, 240, 480, 960, MAX_RETRY_AFTER_SECONDS, MAX_RETRY_AFTER_SECONDS):
+            catalog.record("a@x.com", None, at)
+            self.assertFalse(catalog.needs_fetch("a@x.com", at + wait - 1), wait)
+            self.assertTrue(catalog.needs_fetch("a@x.com", at + wait), wait)
+            at += wait
+
+    def test_a_list_that_worked_ends_the_failure_streak(self) -> None:
+        catalog = ModelCatalog()
+        for step in range(4):
+            catalog.record("a@x.com", None, NOW + step)
+        catalog.record("a@x.com", LISTED, NOW + 10)
+        self.assertFalse(catalog.needs_fetch("a@x.com", NOW + 10 + CATALOG_TTL_SECONDS - 1))
+        # The next failure starts again from the shortest wait, not from where the streak ended.
+        catalog.record("a@x.com", None, NOW + 100)
+        self.assertTrue(catalog.needs_fetch("a@x.com", NOW + 100 + RETRY_AFTER_SECONDS))
+
     def test_an_empty_answer_is_a_failure_not_a_list_of_nothing(self) -> None:
         catalog = ModelCatalog()
         catalog.record("a@x.com", LISTED, NOW)
@@ -151,9 +170,19 @@ class FileTest(TempDirTestCase):
         self.assertTrue(loaded.needs_fetch("b@x.com", NOW + 1 + RETRY_AFTER_SECONDS))
         self.assertFalse(loaded.needs_fetch("b@x.com", NOW + RETRY_AFTER_SECONDS))
 
-    def test_the_file_names_the_account_its_models_and_whether_the_last_try_failed(self) -> None:
+    def test_the_failure_streak_survives_a_save(self) -> None:
+        catalog = ModelCatalog(path=self.path)
+        for step in range(3):
+            catalog.record("a@x.com", None, NOW + step)
+        catalog.save()
+        loaded = ModelCatalog.load(self.path)
+        self.assertFalse(loaded.needs_fetch("a@x.com", NOW + 2 + 240 - 1))
+        self.assertTrue(loaded.needs_fetch("a@x.com", NOW + 2 + 240))
+
+    def test_the_file_names_the_account_its_models_and_how_many_tries_failed(self) -> None:
         catalog = ModelCatalog(path=self.path)
         catalog.record("a@x.com", LISTED[:1], NOW)
+        catalog.record("b@x.com", None, NOW)
         catalog.record("b@x.com", None, NOW)
         catalog.save()
         saved = json.loads(self.path.read_text(encoding="utf-8"))
@@ -162,7 +191,7 @@ class FileTest(TempDirTestCase):
             {
                 "accounts": {
                     "a@x.com": {"at": NOW, "models": [LISTED[0].to_json()]},
-                    "b@x.com": {"at": NOW, "models": [], "failed": True},
+                    "b@x.com": {"at": NOW, "models": [], "failures": 2},
                 }
             },
         )
@@ -191,6 +220,10 @@ class FileTest(TempDirTestCase):
             "no-models@x.com": {"at": NOW},
             "nothing@x.com": {"at": NOW, "models": []},
             "junk-models@x.com": {"at": NOW, "models": [{"id": 1, "name": "x"}, "y"]},
+            "negative-count@x.com": {"at": NOW, "models": [], "failures": -1},
+            "bool-count@x.com": {**good, "failures": True},
+            "text-count@x.com": {**good, "failures": "2"},
+            "unknown-flag@x.com": {"at": NOW, "models": [], "failed": True},
         }
         self.path.parent.mkdir(parents=True)
         self.path.write_text(json.dumps({"accounts": listings}), encoding="utf-8")
@@ -200,6 +233,15 @@ class FileTest(TempDirTestCase):
             if name != "good@x.com":
                 with self.subTest(name):
                     self.assertIsNone(loaded.models(name))
+
+    def test_a_hand_edited_failure_count_still_gives_a_sane_wait(self) -> None:
+        item = {"at": NOW, "models": [LISTED[0].to_json()], "failures": 10**9}
+        self.path.parent.mkdir(parents=True)
+        self.path.write_text(json.dumps({"accounts": {"a@x.com": item}}), encoding="utf-8")
+        loaded = ModelCatalog.load(self.path)
+        self.assertEqual(loaded.models("a@x.com"), (LISTED[0],))
+        self.assertFalse(loaded.needs_fetch("a@x.com", NOW + MAX_RETRY_AFTER_SECONDS - 1))
+        self.assertTrue(loaded.needs_fetch("a@x.com", NOW + MAX_RETRY_AFTER_SECONDS))
 
     def test_one_bad_model_does_not_cost_the_rest(self) -> None:
         item = {"at": NOW, "models": [{"id": 1, "name": "x"}, LISTED[0].to_json()]}

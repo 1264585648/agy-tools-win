@@ -5,12 +5,13 @@ refuses to start with an id its account does not list. A session may therefore o
 account whose list contains the session's model.
 
 [INPUT]
+- agylib.backoff::retry_delay (POS: 失败退避)
 - agylib.paths::MODELS_CACHE (POS: 文件路径常量)
 [OUTPUT]
 - ModelCatalog: 按账号查询、记录、合并与保存模型清单
 - parse_models: 解析 agy models 的输出
 - Model: 模型 id 与显示名
-[POS] 每账号模型清单。记录每个账号可选的模型（agy models 的结果）、取得时间与重取节奏，并落盘缓存。
+[POS] 每账号模型清单。记录每个账号可选的模型（agy models 的结果）、取得时间与失败退避，并落盘缓存。
 """
 
 from __future__ import annotations
@@ -21,12 +22,12 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from agylib.backoff import retry_delay
 from agylib.paths import MODELS_CACHE
 
-# Lists change rarely (a new model family, a plan change), so one fetch a day is plenty.
+# Lists change rarely (a new model family, a plan change), so one fetch a day is plenty. A failed
+# fetch is retried sooner, on the shared backoff curve.
 CATALOG_TTL_SECONDS = 24 * 3600
-# A failed fetch is retried sooner, but not so soon that repeated refreshes hammer a broken network.
-RETRY_AFTER_SECONDS = 600
 
 
 @dataclass(frozen=True)
@@ -44,7 +45,7 @@ class Listing:
 
     at: float  # when the newest attempt finished
     models: tuple[Model, ...] = ()  # from the newest successful attempt, kept while later ones fail
-    failed: bool = False  # the newest attempt produced no list
+    failures: int = 0  # consecutive attempts that produced no list, the newest included
 
 
 def parse_models(output: str) -> list[Model]:
@@ -71,15 +72,17 @@ def _listing_from_json(obj: object) -> Listing | None:
     if isinstance(at, bool) or not isinstance(at, int | float) or not isinstance(items, list):
         return None
     models = tuple(model for item in items if (model := _model_from_json(item)) is not None)
-    failed = obj.get("failed") is True
+    failures = obj.get("failures", 0)
+    if isinstance(failures, bool) or not isinstance(failures, int) or failures < 0:
+        return None
     # A listing is either a list that worked or an attempt that did not; anything else is damage.
-    return Listing(float(at), models, failed) if models or failed else None
+    return Listing(float(at), models, failures) if models or failures else None
 
 
 def _listing_to_json(listing: Listing) -> dict[str, object]:
     data: dict[str, object] = {"at": listing.at, "models": [m.to_json() for m in listing.models]}
-    if listing.failed:
-        data["failed"] = True
+    if listing.failures:
+        data["failures"] = listing.failures
     return data
 
 
@@ -135,19 +138,24 @@ class ModelCatalog:
         listing = self._listings.get(email)
         if listing is None or listing.at > now:
             return True  # dated in the future: the clock was set back, so the age is meaningless
-        lifetime = RETRY_AFTER_SECONDS if listing.failed else CATALOG_TTL_SECONDS
+        lifetime = retry_delay(listing.failures) if listing.failures else CATALOG_TTL_SECONDS
         return now - listing.at >= lifetime
 
     def record(self, email: str, models: Sequence[Model] | None, at: float) -> None:
         """Remember a fetch; `models` is None or empty when it produced no list.
 
-        A failed fetch keeps the older list, which still describes the account better than none.
+        A failed fetch keeps the older list, which still describes the account better than none,
+        and lengthens the wait before the next attempt; a list that worked resets it.
         """
         if models:
             self._listings[email] = Listing(at, tuple(models))
             return
         previous = self._listings.get(email)
-        self._listings[email] = Listing(at, previous.models if previous else (), failed=True)
+        self._listings[email] = Listing(
+            at,
+            previous.models if previous else (),
+            (previous.failures if previous else 0) + 1,
+        )
 
     def absorb(self, other: ModelCatalog) -> None:
         """Take over what another process learned since this catalog was loaded."""

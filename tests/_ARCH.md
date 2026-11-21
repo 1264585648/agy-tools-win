@@ -40,7 +40,8 @@ tests/__init__.py 让所有测试碰不到真实 agy；e2e_*.py 是需要真实 
 | `test_accounts.py` | 测试 | 槽位与账号仓库：邮箱与登录解析、账号列表、轮换名单、槽位锁、钥匙串拒绝与校验。 | — |
 | `test_add_account.py` | 测试 | 对一个在空槽位打印登录提示的假 agy 添加账号。 | — |
 | `test_argv.py` | 测试 | 哪些调用由监管器接管，以及续接参数。 | — |
-| `test_catalog.py` | 测试 | 模型清单：解析 agy models，记住每个账号提供的模型。 | — |
+| `test_backoff.py` | 测试 | 失败退避曲线：首次等待、逐次翻倍、上限，以及异常的次数。 | — |
+| `test_catalog.py` | 测试 | 模型清单：解析 agy models，记住每个账号提供的模型，以及取不到清单后的退避与落盘。 | — |
 | `test_cli_accounts.py` | 测试 | agy-core accounts：应用能得知的每个账号信息。 | — |
 | `test_cli_auto.py` | 测试 | agy-auto 入口：何时监管、何时让开，以及钩子命令。 | — |
 | `test_cli_core.py` | 测试 | agy-core 各命令，在临时环境与假钥匙串里进程内运行。 | — |

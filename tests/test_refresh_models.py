@@ -81,6 +81,22 @@ class FetchModelsTest(RefreshHarness):
         self.assertEqual(self.listed, [B])
         self.assertEqual(self._catalog().models(B), STANDARD_MODELS[:2])
 
+    def test_a_list_that_keeps_failing_is_asked_for_less_and_less_often(self) -> None:
+        self._seed_settled_quota()
+        self._seed_catalog(A, C)
+        self.models_script[B] = [NO_LIST["timeout"]] * 10
+        fetched_at: list[int] = []
+        for second in range(0, 930, 30):  # a refresh every half minute
+            self.now = NOW + second
+            before = self.listed.count(B)
+            self._refresh()
+            if self.listed.count(B) > before:
+                fetched_at.append(second)
+        # Each failure doubles the wait: 60, 120, 240, 480 seconds.
+        self.assertEqual(fetched_at, [0, 60, 180, 420, 900])
+        # Probing B for its list never put its quota in doubt, nor touched the other accounts.
+        self.assertEqual(self.probed.count(A) + self.probed.count(C), 0)
+
     def test_accounts_that_cannot_use_agy_are_neither_asked_nor_probed_again(self) -> None:
         self._seed_catalog(A, C)
         self.script[B] = [LOCATION_REFUSAL]
