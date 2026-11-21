@@ -7,7 +7,7 @@
 - UsageCache: 读写缓存并给出各账号的展示视图
 - needs_probe: 判断一次刷新请求是否需要重新探测该账号
 - advance: 用新的探测结果推进一个账号的记录
-[POS] 额度缓存。每个账号的额度缓存：每次探测的结果、新鲜度，以及某次失败时显示什么。
+[POS] 额度缓存。每个账号的额度缓存：每次探测的结果、按结果分档的新鲜度，以及某次失败时显示什么。
 """
 
 from __future__ import annotations
@@ -21,11 +21,19 @@ from pathlib import Path
 from agylib.paths import QUOTA_CACHE
 from agylib.quota import AccountQuota
 
-# Settled answers (quota, a refusal, no credentials) are reused for this long.
-CACHE_TTL_SECONDS = 600
-# A failed probe says little about the account, so the next call tries again soon, but not so
-# soon that repeated calls hammer a network that is down.
+# A quota or "no credentials" answer is reused this long. Quota only moves while the account is
+# used, and a switch probes live anyway, so an older number costs accuracy on screen only.
+CACHE_TTL_SECONDS = 1800
+# A refusal follows the account, not the network: only a forced refresh asks again sooner.
+REFUSAL_TTL_SECONDS = 24 * 3600
+# A failed probe says little about the account, so the first retry comes soon. Each further
+# consecutive failure doubles the wait up to the cap, so an account that keeps failing does not
+# take the keychain slot every time a refresh is requested.
 RETRY_AFTER_SECONDS = 60
+MAX_RETRY_AFTER_SECONDS = 1800
+# The failure count is read from a file that may be edited by hand; capping the exponent keeps
+# the wait a small number whatever the file says.
+_MAX_DOUBLINGS = 10
 
 
 @dataclass(frozen=True)
@@ -72,6 +80,15 @@ def advance(previous: Entry | None, quota: AccountQuota, at: float) -> Entry:
     )
 
 
+def _lifetime(entry: Entry) -> float:
+    """How long the newest probe of an account answers a refresh request."""
+    quota = entry.latest.quota
+    if quota.failed:
+        doublings = min(max(entry.failures, 1) - 1, _MAX_DOUBLINGS)
+        return min(RETRY_AFTER_SECONDS << doublings, MAX_RETRY_AFTER_SECONDS)
+    return REFUSAL_TTL_SECONDS if quota.refused else CACHE_TTL_SECONDS
+
+
 def needs_probe(entry: Entry | None, now: float, requested_at: float, force: bool) -> bool:
     """Whether a refresh requested at `requested_at` has to probe this account.
 
@@ -87,8 +104,7 @@ def needs_probe(entry: Entry | None, now: float, requested_at: float, force: boo
         return False
     if force:
         return True
-    lifetime = RETRY_AFTER_SECONDS if entry.latest.quota.failed else CACHE_TTL_SECONDS
-    return now - checked >= lifetime
+    return now - checked >= _lifetime(entry)
 
 
 def _view_of(entry: Entry, now: float) -> AccountView:

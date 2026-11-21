@@ -130,6 +130,16 @@ class RankTest(unittest.TestCase):
         self.assertEqual(rank(["a", "b"], "x", cached, "gemini"), ["b", "a"])
         self.assertEqual(rank(["a", "b"], "x", cached, "claude"), ["a", "b"])
 
+    def test_accounts_known_to_be_refused_are_left_out(self) -> None:
+        cached = {
+            "a": ok(gw=10),
+            "b": AccountQuota("ineligible"),
+            "c": AccountQuota("unsupported_region"),
+            "d": AccountQuota("error"),
+        }
+        # A failed probe says nothing lasting about an account, and an uncached one is unknown.
+        self.assertEqual(rank(["a", "b", "c", "d", "e"], "x", cached, "gemini"), ["a", "d", "e"])
+
 
 class PickTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -194,6 +204,12 @@ class PickTest(unittest.TestCase):
     def test_nothing_usable(self) -> None:
         live = {"a": ok(gw=0), "b": AccountQuota("ineligible")}
         self.assertIsNone(self._pick(live, {}))
+
+    def test_an_account_the_cache_knows_to_be_refused_is_never_probed_live(self) -> None:
+        live = {"a": ok(gw=0), "b": ok(gw=90)}
+        cached = {"a": ok(gw=50), "b": AccountQuota("unsupported_region")}
+        self.assertIsNone(self._pick(live, cached))
+        self.assertEqual(self.probed, ["a"])
 
     def test_family_is_respected(self) -> None:
         live = {"a": ok(gw=0, cw=90)}

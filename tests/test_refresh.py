@@ -15,6 +15,7 @@ from agylib.quota import AccountQuota
 from agylib.refresh import Progress, RefreshYieldedError
 from agylib.usage_cache import (
     CACHE_TTL_SECONDS,
+    REFUSAL_TTL_SECONDS,
     RETRY_AFTER_SECONDS,
     UsageCache,
     advance,
@@ -152,6 +153,28 @@ class RefreshTest(RefreshHarness):
         cache = self._refresh()
         self.assertEqual(self.probed, ACCOUNTS)
         self.assertEqual(self._status(cache, B), ("unsupported_region", 0))
+
+    def test_a_refused_account_is_asked_again_only_after_a_day_or_when_forced(self) -> None:
+        self.script[B] = [LOCATION_REFUSAL] * 3
+        self._refresh()
+        self.assertEqual(self.probed, ACCOUNTS)
+
+        # Past the quota TTL only the accounts with quota are due again.
+        self.calls.clear()
+        self.now = NOW + CACHE_TTL_SECONDS + 1
+        self._refresh()
+        self.assertEqual(self.probed, [A, C])
+
+        self.calls.clear()
+        self.now = NOW + REFUSAL_TTL_SECONDS + 1
+        self._refresh()
+        self.assertEqual(self.probed, ACCOUNTS)
+
+        # A forced refresh does not wait for the day to pass.
+        self.calls.clear()
+        self.now += 1
+        self._refresh(force=True)
+        self.assertEqual(self.probed, ACCOUNTS)
 
     def test_each_answer_is_saved_as_it_arrives(self) -> None:
         self.script[B] = [KeyboardInterrupt()]

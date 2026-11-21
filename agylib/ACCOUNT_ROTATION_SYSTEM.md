@@ -62,7 +62,12 @@ flowchart TB
 - `run_agy` 在私有的 gemini 目录下运行 agy，把 `open` 换成会拦截 Google 登录页的桩：token 刷新失败时 agy 会退回浏览器登录并无限等待，桩把它变成立刻可识别的信号。独立会话，结束时杀整个进程组。超时 25 秒（`PROBE_TIMEOUT_SECONDS`）。结局是 `exited`、`oauth_prompt`、`timeout` 或 `yielded`（调用方要求提前停止，不说明账号状况）。
 - 额度分四个桶：`gw`、`g5`（Gemini 家族的每周与 5 小时）、`cw`、`c5`（Claude 家族的每周与 5 小时）。agy 报告里的分组按名字归属：含 gemini 的归 `gemini`，其余归 `claude`（`family_of_group`）；分组描述里列出的模型就是共享该家族额度的模型（`members`）。家族里另有不列出模型的分组，说明某些模型有独立额度，这些行照常展示，但不顶替整个家族的桶（`separate`）。
 - 会话模型的家族由 `selection.family_of` 判定：含 gemini 属于 `gemini`，含 claude 或 gpt 属于 `claude`，其余未知（`None`）。
-- 缓存按账号保存每次探测的结果：确定的回答（额度、地区拒绝、无登录）复用 10 分钟（`CACHE_TTL_SECONDS`）；失败的探测 60 秒后重试（`RETRY_AFTER_SECONDS`）。最近一次成功的数据在后续失败时继续展示，并标明已过去多久与失败原因。
+- 缓存按账号保存每次探测的结果，有效期按结果分档（`usage_cache._lifetime`）：
+  - 额度与无登录：30 分钟（`CACHE_TTL_SECONDS`）。额度只在账号被使用时变化，换号时又会实时探测，缓存旧一点只影响界面上数字的新旧。
+  - 拒绝（`ineligible`、`unsupported_region`，即 `REFUSED_STATUSES`）：24 小时（`REFUSAL_TTL_SECONDS`）。拒绝跟着账号走（所在地区、资格），不随网络变化；改过账号地区后用强制刷新立即重新探测。
+  - 失败：连续失败 1 次后 60 秒（`RETRY_AFTER_SECONDS`）重试，每多连续失败 1 次间隔翻倍，上限 30 分钟（`MAX_RETRY_AFTER_SECONDS`）；成功后计数清零。
+  - 强制刷新（`refresh --force`、`agyq -f`）对所有档位都无视有效期。
+- 最近一次成功的数据在后续失败时继续展示，并标明已过去多久与失败原因。
 - 一次刷新开始后别的进程已探测完的账号不再重复探测。失败的账号会立刻重试一次；但账号不止一个、且没有任何一个得到过 Google 的回答（多半是网络断了）时不重试。
 
 ### 判定额度耗尽
@@ -82,6 +87,7 @@ flowchart TB
 
 ### 选号
 
+- 缓存里已知被拒绝（`refused`）的账号不进入候选：拒绝跟着账号走，实时探测只会让等待换号的会话多等一次。
 - 候选先按缓存里最近一次已知的额度排序（只为少探测几次），再逐个实时探测；第一个剩余额度不低于 20%（`MIN_GOOD_PCT`）的立即采用，否则取有额度的里最好的。
 - 账号的分数是它在会话模型所属家族的各个桶里最小的剩余百分比；模型家族未知时看全部四个桶。
 - 只考虑提供会话模型的账号，见 [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_SYSTEM.md)。

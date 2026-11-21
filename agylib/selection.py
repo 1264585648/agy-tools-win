@@ -11,7 +11,7 @@
 - need_of / Need: 一次切换所需的模型与家族
 - rank / score: 按额度给候选排序
 - family_of: 模型名所属的家族
-[POS] 换号选择。额度用完时决定会话切到哪个账号：按所需模型过滤候选，按家族额度排序。
+[POS] 换号选择。额度用完时决定会话切到哪个账号：按所需模型过滤候选，跳过已拒绝账号，按家族额度排序。
 """
 
 from __future__ import annotations
@@ -111,13 +111,23 @@ def rank(
     cached: Mapping[str, AccountQuota],
     family: Family | None,
 ) -> list[str]:
-    """Candidates ordered by last-known quota, best first (cache order only saves probes)."""
+    """Candidates ordered by last-known quota, best first (cache order only saves probes).
+
+    An account the cache knows to be refused is left out: the refusal follows the account, so a
+    live probe would only hear it again while the session waits.
+    """
 
     def cached_score(email: str) -> int:
         quota = cached.get(email)
         return max(score(quota, family), 0) if quota else 0
 
-    return sorted((a for a in accounts if a != exclude), key=lambda a: -cached_score(a))
+    def refused(email: str) -> bool:
+        quota = cached.get(email)
+        return quota is not None and quota.refused
+
+    return sorted(
+        (a for a in accounts if a != exclude and not refused(a)), key=lambda a: -cached_score(a)
+    )
 
 
 def pick_account(

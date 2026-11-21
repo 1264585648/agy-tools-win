@@ -42,6 +42,9 @@ _STATUSES: frozenset[str] = frozenset(get_args(Status))
 # Outcomes that say nothing about the account itself: the network, agy or its login
 # misbehaved. The previous answer stays the best one known, and trying again is worthwhile.
 FAILED_STATUSES: frozenset[str] = frozenset({"parse_err", "auth_failed", "timeout", "error"})
+# Google's refusal of the account itself. It follows the account (its country, its eligibility),
+# not the network, so asking again soon only gets the same answer.
+REFUSED_STATUSES: frozenset[str] = frozenset({"ineligible", "unsupported_region"})
 
 
 def family_of_group(name: str) -> str:
@@ -66,6 +69,10 @@ class AccountQuota:
     @property
     def failed(self) -> bool:
         return self.status in FAILED_STATUSES
+
+    @property
+    def refused(self) -> bool:
+        return self.status in REFUSED_STATUSES
 
     def to_json(self) -> dict[str, object]:
         data: dict[str, object] = {

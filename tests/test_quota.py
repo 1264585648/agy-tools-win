@@ -202,6 +202,12 @@ class QuotaJsonTest(unittest.TestCase):
         failed = {status for status in ALL_STATUSES if AccountQuota(status).failed}
         self.assertEqual(failed, {"parse_err", "auth_failed", "timeout", "error"})
 
+    def test_only_the_refusal_of_the_account_itself_counts_as_refused(self) -> None:
+        refused = {status for status in ALL_STATUSES if AccountQuota(status).refused}
+        self.assertEqual(refused, {"ineligible", "unsupported_region"})
+        # A refusal is a settled answer, never a failure to be retried.
+        self.assertFalse(any(AccountQuota(status).failed for status in refused))
+
 
 if __name__ == "__main__":
     unittest.main()

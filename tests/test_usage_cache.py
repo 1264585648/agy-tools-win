@@ -9,6 +9,8 @@ from agylib import quota
 from agylib.quota import AccountQuota
 from agylib.usage_cache import (
     CACHE_TTL_SECONDS,
+    MAX_RETRY_AFTER_SECONDS,
+    REFUSAL_TTL_SECONDS,
     RETRY_AFTER_SECONDS,
     AccountView,
     Entry,
@@ -23,12 +25,10 @@ USAGE = quota.parse_usage((FIXTURES / "usage_real.json").read_text(encoding="utf
 assert USAGE is not None
 OK = AccountQuota("ok", USAGE.buckets(), USAGE.members)
 TIMEOUT = AccountQuota("timeout")
+# Google's refusal of the account itself.
+REFUSALS = (AccountQuota("ineligible"), AccountQuota("unsupported_region"))
 # Answers about the account itself that are not quota.
-SETTLED = (
-    AccountQuota("ineligible"),
-    AccountQuota("unsupported_region"),
-    AccountQuota("no_keychain"),
-)
+SETTLED = (*REFUSALS, AccountQuota("no_keychain"))
 NOW = 10_000.0
 
 
@@ -64,18 +64,49 @@ class NeedsProbeTest(unittest.TestCase):
     def test_unknown_account_is_probed(self) -> None:
         self.assertTrue(self._needs(None))
 
-    def test_settled_and_good_answers_live_for_the_ttl(self) -> None:
-        for quota_ in (OK, *SETTLED):
+    def test_quota_and_missing_login_live_for_the_ttl(self) -> None:
+        for quota_ in (OK, AccountQuota("no_keychain")):
             young = advance(None, quota_, NOW - CACHE_TTL_SECONDS + 1)
             old = advance(None, quota_, NOW - CACHE_TTL_SECONDS)
             self.assertFalse(self._needs(young), quota_.status)
             self.assertTrue(self._needs(old), quota_.status)
+
+    def test_refusals_live_for_a_day(self) -> None:
+        for quota_ in REFUSALS:
+            # Well past the quota TTL, still answered by the cache.
+            self.assertFalse(self._needs(advance(None, quota_, NOW - CACHE_TTL_SECONDS * 10)))
+            young = advance(None, quota_, NOW - REFUSAL_TTL_SECONDS + 1)
+            old = advance(None, quota_, NOW - REFUSAL_TTL_SECONDS)
+            self.assertFalse(self._needs(young), quota_.status)
+            self.assertTrue(self._needs(old), quota_.status)
+
+    def test_force_asks_a_refusal_again(self) -> None:
+        for quota_ in REFUSALS:
+            fresh = advance(None, quota_, NOW - 5)
+            self.assertFalse(self._needs(fresh), quota_.status)
+            self.assertTrue(self._needs(fresh, force=True), quota_.status)
 
     def test_failures_are_retried_sooner(self) -> None:
         young = advance(None, TIMEOUT, NOW - RETRY_AFTER_SECONDS + 1)
         old = advance(None, TIMEOUT, NOW - RETRY_AFTER_SECONDS)
         self.assertFalse(self._needs(young))
         self.assertTrue(self._needs(old))
+
+    def test_each_consecutive_failure_doubles_the_wait_up_to_the_cap(self) -> None:
+        waits = [60, 120, 240, 480, 960, MAX_RETRY_AFTER_SECONDS, MAX_RETRY_AFTER_SECONDS]
+        for failures, wait in enumerate(waits, 1):
+            young = Entry(Snapshot(TIMEOUT, NOW - wait + 1), failures=failures)
+            old = Entry(Snapshot(TIMEOUT, NOW - wait), failures=failures)
+            self.assertFalse(self._needs(young), failures)
+            self.assertTrue(self._needs(old), failures)
+
+    def test_an_odd_failure_count_in_the_file_still_gives_a_sane_wait(self) -> None:
+        # A hand-edited cache must neither retry at once nor build an astronomical number.
+        for failures, wait in ((0, RETRY_AFTER_SECONDS), (10**9, MAX_RETRY_AFTER_SECONDS)):
+            young = Entry(Snapshot(TIMEOUT, NOW - wait + 1), failures=failures)
+            old = Entry(Snapshot(TIMEOUT, NOW - wait), failures=failures)
+            self.assertFalse(self._needs(young), failures)
+            self.assertTrue(self._needs(old), failures)
 
     def test_a_failure_with_stale_good_data_is_still_retried_on_the_short_clock(self) -> None:
         entry = advance(advance(None, OK, NOW - 5000), TIMEOUT, NOW - RETRY_AFTER_SECONDS)
