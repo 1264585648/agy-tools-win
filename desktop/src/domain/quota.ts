@@ -9,7 +9,7 @@
  * [OUTPUT]
  * - familyOf / familyKeys / remaining / bucketPct / toneOf: 额度读取
  * - healthOf / selectable / rotationPool / autoPick: 健康度与自动选号
- * - FAMILY_LABEL / WINDOW_LABELS / LOW_PCT / HEALTHY_PCT: 文案与阈值
+ * - FAMILIES / FAMILY_LABEL / FAMILY_SHORT_LABEL / WINDOW_LABELS / LOW_PCT / HEALTHY_PCT: 文案与阈值
  * [POS] 额度读取与自动选号。读取账号还剩多少额度与健康度，并选出自动轮换会话应开始的账号（只考虑能
  *       运行所选模型的账号）。
  */
@@ -25,7 +25,11 @@ const FAMILY_KEYS: Record<Family, readonly [QuotaKey, QuotaKey]> = {
 };
 const ALL_KEYS: readonly QuotaKey[] = ['g5', 'gw', 'c5', 'cw'];
 
+/** Quota families in display order. */
+export const FAMILIES: readonly Family[] = ['gemini', 'claude'];
 export const FAMILY_LABEL: Record<Family, string> = { gemini: 'Gemini', claude: 'Claude · GPT' };
+/** For narrow columns; the family's models are listed where space allows. */
+export const FAMILY_SHORT_LABEL: Record<Family, string> = { gemini: 'Gemini', claude: 'Claude' };
 export const WINDOW_LABELS = ['5 小时', '每周'] as const;
 
 /** Same thresholds the terminal tools use to call an account healthy, running low, or low. */

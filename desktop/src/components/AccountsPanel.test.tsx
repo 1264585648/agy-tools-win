@@ -1,0 +1,200 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { account, quotaOf, sampleSnapshot } from '../bridge/mock-data';
+import type { AccountsSnapshot, Quota } from '../domain/types';
+import { useAccounts } from '../state/accounts';
+import { useUi } from '../state/ui';
+import { installBridge, resetApp } from '../test/harness';
+import { AccountsPanel } from './AccountsPanel';
+
+const HOUR = 3_600_000;
+
+async function showPanel(snapshot: AccountsSnapshot = sampleSnapshot()) {
+  const bridge = installBridge({ snapshot });
+  await useAccounts.getState().load();
+  render(<AccountsPanel />);
+  return { bridge, user: userEvent.setup() };
+}
+
+const row = (name: string): HTMLElement => {
+  const item = screen.getByText(name).closest('li');
+  if (!item) throw new Error(`no row for ${name}`);
+  return item;
+};
+
+const withQuota = (email: string, quota: Quota) => account(email, { quota });
+
+beforeEach(() => {
+  // Only the clock stands still, so reset countdowns come out exact.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(Date.parse('2026-11-18T12:00:00Z'));
+  resetApp();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('AccountsPanel', () => {
+  it('shows both windows of both families for every account that has quota', async () => {
+    await showPanel();
+
+    const left = (email: string, name: string) =>
+      within(row(email)).getByRole('progressbar', { name }).getAttribute('aria-valuenow');
+    expect(left('alice', 'alice 的 Gemini 5 小时额度')).toBe('78');
+    expect(left('alice', 'alice 的 Gemini 每周额度')).toBe('92');
+    expect(left('alice', 'alice 的 Claude · GPT 5 小时额度')).toBe('100');
+    expect(left('bob.work', 'bob.work 的 Gemini 5 小时额度')).toBe('12');
+    expect(left('bob.work', 'bob.work 的 Gemini 每周额度')).toBe('41');
+    expect(left('bob.work', 'bob.work 的 Claude · GPT 5 小时额度')).toBe('54');
+    expect(left('bob.work', 'bob.work 的 Claude · GPT 每周额度')).toBe('66');
+    expect(within(row('carol')).getAllByRole('progressbar')).toHaveLength(4);
+  });
+
+  it('says when each window resets, in a few characters', async () => {
+    await showPanel();
+
+    const alice = within(row('alice'));
+    expect(alice.getAllByText('2时18分后')).toHaveLength(1);
+    expect(alice.getByText('3时6分后')).toBeInTheDocument();
+    expect(alice.getAllByText('2天4时后')).toHaveLength(2);
+  });
+
+  it('spells the reset out when hovering a window', async () => {
+    await showPanel();
+
+    const bar = within(row('alice')).getByRole('progressbar', { name: 'alice 的 Gemini 5 小时额度' });
+    expect(bar.closest('.window-cell')).toHaveAttribute('title', '2 小时 18 分钟后重置');
+  });
+
+  it('shows a window that has already reset as full', async () => {
+    const quota = quotaOf({ gw: 40, g5: 5, cw: 40, c5: 40 });
+    quota.buckets = { ...quota.buckets, g5: { pct: 5, reset: new Date(Date.now() - HOUR).toISOString() } };
+    await showPanel({ slot_email: null, accounts: [withQuota('erin@gmail.com', quota)] });
+
+    const erin = within(row('erin'));
+    expect(erin.getByRole('progressbar', { name: 'erin 的 Gemini 5 小时额度' })).toHaveAttribute(
+      'aria-valuenow',
+      '100',
+    );
+    expect(erin.getByText('已重置')).toBeInTheDocument();
+  });
+
+  it('shows a dash for a window the report does not contain', async () => {
+    const quota: Quota = { state: 'ok', checked_at: Date.now() / 1000, buckets: {} };
+    await showPanel({ slot_email: null, accounts: [withQuota('erin@gmail.com', quota)] });
+
+    const bar = within(row('erin')).getByRole('progressbar', { name: 'erin 的 Gemini 每周额度' });
+    expect(bar).not.toHaveAttribute('aria-valuenow');
+    expect(within(row('erin')).getAllByText('—')).toHaveLength(4);
+  });
+
+  it('names the two windows once above the list', async () => {
+    await showPanel();
+
+    expect(screen.getAllByText('5 小时')).toHaveLength(1);
+    expect(screen.getAllByText('每周')).toHaveLength(1);
+  });
+
+  it('lists the email and each family’s models on hover', async () => {
+    await showPanel();
+
+    const title = row('alice').querySelector('button')?.getAttribute('title');
+    expect(title).toBe(
+      [
+        'alice@gmail.com',
+        'Gemini：Gemini 4 Neon、Gemini 4 Hydrogen、Orchestrator (Neon)、Gemini 3.8 Flash',
+        'Claude · GPT：Claude Opus 5.5、Claude Sonnet 5.5、GPT-OSS 120B',
+      ].join('\n'),
+    );
+  });
+
+  it('gives only the email when no models are known yet', async () => {
+    const snapshot: AccountsSnapshot = {
+      slot_email: null,
+      accounts: [withQuota('erin@gmail.com', { state: 'unknown' })],
+    };
+    await showPanel(snapshot);
+
+    expect(row('erin').querySelector('button')).toHaveAttribute('title', 'erin@gmail.com');
+  });
+
+  it('marks the accounts in rotation, but not ones that cannot log in', async () => {
+    await showPanel();
+
+    expect(within(row('alice')).getByTitle('参与自动轮换')).toBeInTheDocument();
+    expect(within(row('carol')).queryByTitle('参与自动轮换')).not.toBeInTheDocument();
+    expect(within(row('dave')).queryByTitle('参与自动轮换')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['auth_failed', '需要重新登录'],
+    ['unsupported_region', '地区受限'],
+    ['ineligible', '暂无使用资格'],
+    ['unknown', '正在获取额度'],
+    ['timeout', '暂时无法获取额度'],
+  ] as const)('says why an account in state %s has no numbers, and draws no bars', async (state, note) => {
+    await showPanel({ slot_email: null, accounts: [withQuota('erin@gmail.com', { state })] });
+
+    const erin = within(row('erin'));
+    expect(erin.getByText(note)).toBeInTheDocument();
+    expect(erin.queryAllByRole('progressbar')).toHaveLength(0);
+  });
+
+  it('shows no window names when no account has numbers to show', async () => {
+    await showPanel({ slot_email: null, accounts: [withQuota('erin@gmail.com', { state: 'ineligible' })] });
+
+    expect(screen.queryByText('5 小时')).not.toBeInTheDocument();
+  });
+
+  it('keeps showing old numbers and says they are old after a failed update', async () => {
+    const quota: Quota = { ...quotaOf({ gw: 40, g5: 30, cw: 20, c5: 10 }), failure: 'timeout' };
+    await showPanel({ slot_email: null, accounts: [withQuota('erin@gmail.com', quota)] });
+
+    const erin = within(row('erin'));
+    expect(erin.getByText('数据较旧')).toBeInTheDocument();
+    expect(erin.getByRole('progressbar', { name: 'erin 的 Gemini 5 小时额度' })).toHaveAttribute(
+      'aria-valuenow',
+      '30',
+    );
+  });
+
+  it('says nothing about age when the numbers are current', async () => {
+    await showPanel();
+
+    expect(screen.queryByText('数据较旧')).not.toBeInTheDocument();
+  });
+
+  it('says when the quota was last updated', async () => {
+    await showPanel();
+
+    expect(screen.getByText('额度更新于 4 分钟前')).toBeInTheDocument();
+  });
+
+  it('opens account management from an account row', async () => {
+    const { user } = await showPanel();
+
+    await user.click(within(row('bob.work')).getByRole('button'));
+
+    expect(useUi.getState().dialogs).toEqual([{ kind: 'accounts' }]);
+  });
+
+  it('refreshes the quota on request', async () => {
+    const { bridge, user } = await showPanel();
+    const refresh = vi.spyOn(bridge, 'startRefresh');
+
+    await user.click(screen.getByRole('button', { name: '刷新额度' }));
+
+    expect(refresh).toHaveBeenCalledWith(true);
+  });
+
+  it('invites adding an account when there are none', async () => {
+    const { user } = await showPanel({ slot_email: null, accounts: [] });
+
+    expect(screen.getByText('还没有账号')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '添加账号' }));
+
+    expect(useUi.getState().dialogs).toEqual([{ kind: 'add-account' }]);
+  });
+});

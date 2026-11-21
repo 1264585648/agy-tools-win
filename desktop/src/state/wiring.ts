@@ -3,7 +3,6 @@
  *
  * [INPUT]
  * - bridge::Bridge, Unsubscribe (POS: 后端桥入口)
- * - domain/quota::familyOf (POS: 额度读取与自动选号)
  * - state/accounts::useAccounts (POS: 账号状态)
  * - state/commands::handleMenu, requestQuit (POS: 用户命令)
  * - state/sessions::useSessions (POS: 会话状态)
@@ -14,7 +13,6 @@
  */
 
 import type { Bridge, Unsubscribe } from '../bridge';
-import { familyOf } from '../domain/quota';
 import { useAccounts } from './accounts';
 import { handleMenu, requestQuit } from './commands';
 import { useSessions } from './sessions';
@@ -37,13 +35,6 @@ export function connect(bridge: Bridge): Unsubscribe {
     }),
     bridge.onMenu(handleMenu),
     bridge.onCloseRequested(requestQuit),
-    // The quota list shows the family of the model the visible session runs on.
-    useSessions.subscribe((state, previous) => {
-      if (state.activeId === previous.activeId) return;
-      const model = state.sessions.find((session) => session.id === state.activeId)?.model ?? '';
-      const family = familyOf(model);
-      if (family) useUi.getState().setFamily(family);
-    }),
   ];
   return () => {
     subscriptions.forEach((unsubscribe) => {

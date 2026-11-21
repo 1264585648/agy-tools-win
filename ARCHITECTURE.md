@@ -59,7 +59,7 @@ flowchart TB
 | `~/.cache/agy-tools/` | 额度缓存、模型清单、槽位锁、槽位归属记录、事件文件、启动日志、操作日志、钩子验证记录、未监管提示的标记、探测用的桩 | `agylib` |
 | `~/.cache/agy-tools/app/` | 各会话的状态文件 | `agylib.session_status`、外壳 `status` |
 | `~/.gemini/config/hooks.json` | agy 的钩子配置，其中 `agy-auto` 一项是本项目的 | `agylib.hooks` |
-| 浏览器 `localStorage`（键前缀 `agy.`） | 上次的启动选择、账号颜色、额度家族 | 前端 `state/prefs` |
+| 浏览器 `localStorage`（键前缀 `agy.`） | 上次的启动选择、账号颜色 | 前端 `state/prefs` |
 
 ## 核心依赖
 

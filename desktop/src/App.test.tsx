@@ -102,15 +102,17 @@ describe('opening the app', () => {
     expect(screen.queryByRole('img', { name: /Gemini 4/ })).not.toBeInTheDocument();
   });
 
-  it('switches which family of quota the sidebar shows', async () => {
-    const { user } = launch();
-    await screen.findByRole('heading', { name: '开始一个新会话' });
+  it('shows both families of quota in the sidebar without opening anything', async () => {
+    launch();
 
-    await user.click(screen.getByRole('button', { name: 'Claude · GPT' }));
+    const bob = within(await screen.findByRole('button', { name: /^bob\.work/ }));
 
-    expect(screen.getByRole('button', { name: /^bob\.work.*54%/ })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Gemini' }));
-    expect(screen.getByRole('button', { name: /^bob\.work.*12%/ })).toBeInTheDocument();
+    const left = (name: string) => bob.getByRole('progressbar', { name }).getAttribute('aria-valuenow');
+    expect(left('bob.work 的 Gemini 5 小时额度')).toBe('12');
+    expect(left('bob.work 的 Gemini 每周额度')).toBe('41');
+    expect(left('bob.work 的 Claude · GPT 5 小时额度')).toBe('54');
+    expect(left('bob.work 的 Claude · GPT 每周额度')).toBe('66');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
 

@@ -1,19 +1,15 @@
 /**
  * [INPUT]
- * - domain/types::Family (POS: 领域类型)
- * - state/prefs::loadFamily, saveFamily (POS: 本地偏好)
  * - terminal/geometry::Box (POS: 终端尺寸估算)
  * [OUTPUT]
  * - useUi: 界面状态仓库
  * - errorMessage: 异常转成用户可读的句子
  * - Dialog / Toast / Boot / SessionPreset: 界面状态类型
- * [POS] 界面状态。对话框栈、提示条、启动状态、额度列表所示家族与舞台尺寸。
+ * [POS] 界面状态。对话框栈、提示条、启动状态与舞台尺寸。
  */
 
 import { create } from 'zustand';
-import type { Family } from '../domain/types';
 import type { Box } from '../terminal/geometry';
-import { loadFamily, saveFamily } from './prefs';
 
 export interface SessionPreset {
   cwd?: string;
@@ -52,7 +48,6 @@ interface UiState {
   toasts: Toast[];
   /** Size of the area terminals occupy, for choosing a session's first size. */
   stage: Box | null;
-  family: Family;
   hookProblem: boolean;
   home: string;
   setBoot: (boot: Boot) => void;
@@ -62,7 +57,6 @@ interface UiState {
   notify: (message: string, tone?: ToastTone) => void;
   dismiss: (id: number) => void;
   setStage: (stage: Box) => void;
-  setFamily: (family: Family) => void;
   setHookProblem: (problem: boolean) => void;
   setHome: (home: string) => void;
 }
@@ -72,7 +66,6 @@ export const useUi = create<UiState>()((set) => ({
   dialogs: [],
   toasts: [],
   stage: null,
-  family: loadFamily(),
   hookProblem: false,
   home: '',
   setBoot: (boot) => {
@@ -96,10 +89,6 @@ export const useUi = create<UiState>()((set) => ({
   },
   setStage: (stage) => {
     set({ stage });
-  },
-  setFamily: (family) => {
-    saveFamily(family);
-    set({ family });
   },
   setHookProblem: (hookProblem) => {
     set({ hookProblem });

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   ageLabel,
+  compactDuration,
+  compactResetLabel,
   duration,
   folderName,
   localPart,
@@ -29,6 +31,13 @@ describe('reset times', () => {
     expect(resetLabel('garbage', NOW)).toBe('');
   });
 
+  it('has a short form for narrow columns', () => {
+    expect(compactResetLabel('2026-11-18T02:15:00Z', NOW)).toBe('2时15分后');
+    expect(compactResetLabel('2026-11-18T00:20:00Z', NOW)).toBe('20分后');
+    expect(compactResetLabel('2026-11-17T23:00:00Z', NOW)).toBe('已重置');
+    expect(compactResetLabel('garbage', NOW)).toBe('');
+  });
+
   it('knows whether a reset has passed', () => {
     expect(resetPassed('2026-11-17T23:59:00Z', NOW)).toBe(true);
     expect(resetPassed('2026-11-18T00:01:00Z', NOW)).toBe(false);
@@ -43,6 +52,14 @@ describe('duration', () => {
     expect(duration(5 * HOUR)).toBe('5 小时');
     expect(duration(90 * MIN)).toBe('1 小时 30 分钟');
     expect(duration(10 * 1000)).toBe('1 分钟');
+  });
+
+  it('has a compact form with the same units', () => {
+    expect(compactDuration(3 * 24 * HOUR + 4 * HOUR + 5 * MIN)).toBe('3天4时');
+    expect(compactDuration(2 * 24 * HOUR)).toBe('2天');
+    expect(compactDuration(5 * HOUR)).toBe('5时');
+    expect(compactDuration(90 * MIN)).toBe('1时30分');
+    expect(compactDuration(10 * 1000)).toBe('1分');
   });
 });
 

@@ -117,34 +117,6 @@ describe('connect', () => {
 
     expect(useUi.getState().dialogs).toEqual([]);
   });
-
-  it('shows the quota of the family the visible session runs on', async () => {
-    const bridge = installBridge();
-    const stop = connect(bridge);
-    const gemini = await useSessions.getState().start({ account: 'auto', model: 'gemini-3.8-flash-high', cwd: '/a' });
-    expect(useUi.getState().family).toBe('gemini');
-
-    const claude = await useSessions.getState().start({ account: 'auto', model: 'claude-sonnet-4-6', cwd: '/b' });
-    expect(useUi.getState().family).toBe('claude');
-
-    useSessions.getState().activate(gemini);
-    expect(useUi.getState().family).toBe('gemini');
-
-    useSessions.getState().activate(claude);
-    expect(useUi.getState().family).toBe('claude');
-    stop();
-  });
-
-  it('leaves the family alone for a session on the default model', async () => {
-    const bridge = installBridge();
-    const stop = connect(bridge);
-    useUi.getState().setFamily('claude');
-
-    await useSessions.getState().start({ account: 'auto', model: '', cwd: '/a' });
-
-    expect(useUi.getState().family).toBe('claude');
-    stop();
-  });
 });
 
 describe('startQuotaTimer', () => {

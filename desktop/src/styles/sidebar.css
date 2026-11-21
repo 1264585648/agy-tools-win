@@ -40,11 +40,14 @@
   flex: 1 1 0;
   overflow-y: auto;
 }
+/* The head and footer stay put; only the accounts scroll, under their column heads. */
 .panel--accounts {
   flex: none;
-  max-height: 52%;
+  max-height: 60%;
   padding-bottom: 10px;
   border-top: 1px solid var(--border);
+}
+.account-scroll {
   overflow-y: auto;
 }
 .panel__head {
@@ -82,32 +85,23 @@
   color: var(--text-3);
   font-size: 11px;
 }
-
-.segmented {
-  display: flex;
-  margin: 2px 8px 6px;
-  padding: 2px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-hover);
-}
-.segmented button {
-  flex: 1;
-  height: 22px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--text-2);
-  font-size: 11px;
+.panel__columns {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0 8px 2px;
+  background: var(--bg-sidebar);
+  color: var(--text-3);
+  font-size: 10px;
   font-weight: 600;
-  transition:
-    background var(--fast) var(--ease),
-    color var(--fast) var(--ease);
 }
-.segmented button.is-selected {
-  background: var(--bg-elevated);
-  color: var(--text);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+
+/* Family name, then the 5-hour and weekly windows; the column heads line up with every row. */
+.quota-grid {
+  display: grid;
+  grid-template-columns: 42px repeat(2, minmax(0, 1fr));
+  column-gap: 8px;
+  align-items: center;
 }
 
 .session-list,
@@ -188,10 +182,10 @@
 
 .account-row {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  gap: 4px;
   width: 100%;
-  padding: 6px 10px;
+  padding: 6px 8px;
   border: 0;
   border-radius: var(--radius);
   background: transparent;
@@ -201,16 +195,9 @@
 .account-row:hover {
   background: var(--bg-hover);
 }
-.account-row__body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-}
 .account-row__line {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
 }
 .account-row__name {
@@ -221,22 +208,47 @@
 }
 .account-row__rotation {
   display: inline-flex;
-  align-self: center;
   color: var(--text-3);
-}
-.account-row__line .g4 {
-  align-self: center;
-}
-.account-row__pct {
-  margin-left: auto;
-  color: var(--tone);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
 }
 .account-row__note {
   margin-left: auto;
   color: var(--warn);
   font-size: 11px;
   white-space: nowrap;
+}
+.account-row__family {
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.window-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.window-cell__line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.window-cell__pct {
+  color: var(--tone);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.window-cell__reset {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 10px;
+  text-overflow: ellipsis;
+}
+.window-cell .quota-bar {
+  height: 3px;
 }

@@ -4,18 +4,17 @@
  *
  * [INPUT]
  * - domain/palette::ColorAssignments (POS: 账号配色)
- * - domain/types::AUTO, Family (POS: 领域类型)
+ * - domain/types::AUTO (POS: 领域类型)
  * [OUTPUT]
  * - loadLaunch / saveLaunch: 上次启动的目录与账号
- * - loadColors / saveColors / loadFamily / saveFamily: 账号颜色与额度家族
+ * - loadColors / saveColors: 账号颜色
  * - LaunchPrefs: 启动偏好类型
- * [POS] 本地偏好。用 localStorage 记住上次的启动选择、账号颜色与额度家族；读不出来就用默认值，
- *       绝不阻止应用启动。
+ * [POS] 本地偏好。用 localStorage 记住上次的启动选择与账号颜色；读不出来就用默认值，绝不阻止
+ *       应用启动。
  */
 
 import type { ColorAssignments } from '../domain/palette';
 import { AUTO } from '../domain/types';
-import type { Family } from '../domain/types';
 
 const PREFIX = 'agy.';
 const MAX_RECENT = 6;
@@ -42,7 +41,6 @@ function write(key: string, value: unknown): void {
 const isString = (value: unknown): value is string => typeof value === 'string';
 const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every(isString);
-const isFamily = (value: unknown): value is Family => value === 'gemini' || value === 'claude';
 const isColorMap = (value: unknown): value is ColorAssignments =>
   typeof value === 'object' &&
   value !== null &&
@@ -75,9 +73,4 @@ export function saveLaunch(choice: { cwd: string; account: string; model: string
 export const loadColors = (): ColorAssignments => read('colors', isColorMap, {});
 export const saveColors = (colors: ColorAssignments): void => {
   write('colors', colors);
-};
-
-export const loadFamily = (): Family => read('family', isFamily, 'gemini');
-export const saveFamily = (family: Family): void => {
-  write('family', family);
 };

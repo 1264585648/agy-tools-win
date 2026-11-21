@@ -1,0 +1,119 @@
+/**
+ * [INPUT]
+ * - components/ui/Avatar::Avatar (POS: 账号头像)
+ * - components/ui/Gemini4Badge::Gemini4Badge (POS: Gemini 4 徽标)
+ * - components/ui/Icon::Icon (POS: 图标)
+ * - components/ui/QuotaBar::QuotaBar (POS: 额度条)
+ * - domain/format::compactResetLabel, localPart, resetLabel (POS: 文案格式化)
+ * - domain/gemini4::hasGemini4, modelsOf (POS: Gemini 4 支持判定)
+ * - domain/quota::AccountHealth, bucketPct, FAMILIES, FAMILY_LABEL, FAMILY_SHORT_LABEL,
+ *   familyKeys, HEALTH_TEXT, healthOf, toneOf, WINDOW_LABELS (POS: 额度读取与自动选号)
+ * - domain/types::Account, Family (POS: 领域类型)
+ * - state/commands::openAccounts (POS: 用户命令)
+ * [OUTPUT]
+ * - AccountRow: 账号行
+ * [POS] 账号行。侧栏里的一个账号：两个家族各自的 5 小时与每周额度和重置倒计时，悬停显示邮箱与
+ *       可用模型；不能用的账号只说明原因。
+ */
+
+import { compactResetLabel, localPart, resetLabel } from '../domain/format';
+import { hasGemini4, modelsOf } from '../domain/gemini4';
+import {
+  FAMILIES,
+  FAMILY_LABEL,
+  FAMILY_SHORT_LABEL,
+  HEALTH_TEXT,
+  WINDOW_LABELS,
+  bucketPct,
+  familyKeys,
+  healthOf,
+  toneOf,
+  type AccountHealth,
+} from '../domain/quota';
+import type { Account, Family } from '../domain/types';
+import { openAccounts } from '../state/commands';
+import { Avatar } from './ui/Avatar';
+import { Gemini4Badge } from './ui/Gemini4Badge';
+import { Icon } from './ui/Icon';
+import { QuotaBar } from './ui/QuotaBar';
+
+const STALE_NOTE = '数据较旧';
+const STALE_HINT = '最近一次更新没有成功，显示的是之前的数据。';
+
+interface WindowCellProps {
+  account: Account;
+  family: Family;
+  index: 0 | 1;
+  now: number;
+}
+
+function WindowCell({ account, family, index, now }: WindowCellProps) {
+  const bucket = account.quota.buckets?.[familyKeys(family)[index]];
+  const pct = bucketPct(bucket, now);
+  const tone = toneOf(pct);
+  const label = `${localPart(account.email)} 的 ${FAMILY_LABEL[family]} ${WINDOW_LABELS[index]}额度`;
+  return (
+    <span className="window-cell" title={bucket ? resetLabel(bucket.reset, now) : undefined}>
+      <span className="window-cell__line">
+        <span className={`window-cell__pct tone-${tone}`}>
+          {pct === null ? '—' : `${String(pct)}%`}
+        </span>
+        <span className="window-cell__reset">
+          {bucket ? compactResetLabel(bucket.reset, now) : ''}
+        </span>
+      </span>
+      <QuotaBar pct={pct} tone={tone} label={label} />
+    </span>
+  );
+}
+
+/** Why the account shows no (or old) numbers; null when its numbers are current. */
+function noteOf(account: Account, health: AccountHealth): string | null {
+  if (health !== 'ok') return HEALTH_TEXT[health];
+  return account.quota.failure === undefined ? null : STALE_NOTE;
+}
+
+/** The email and the models each family offers, for the hover tooltip. */
+function titleOf(account: Account): string {
+  const offered = FAMILIES.flatMap((family) => {
+    const models = modelsOf(account, family);
+    return models.length > 0 ? [`${FAMILY_LABEL[family]}：${models.join('、')}`] : [];
+  });
+  return [account.email, ...offered].join('\n');
+}
+
+export function AccountRow({ account, now }: { account: Account; now: number }) {
+  const health = healthOf(account);
+  const note = noteOf(account, health);
+  return (
+    <li>
+      <button className="account-row" onClick={openAccounts} title={titleOf(account)}>
+        <span className="account-row__line">
+          <Avatar email={account.email} size={20} />
+          <span className="account-row__name">{localPart(account.email)}</span>
+          <Gemini4Badge support={hasGemini4(account)} compact />
+          {account.in_rotation && health !== 'login' && (
+            <span className="account-row__rotation" title="参与自动轮换">
+              <Icon name="rotate" size={11} />
+            </span>
+          )}
+          {note !== null && (
+            <span className="account-row__note" title={health === 'ok' ? STALE_HINT : undefined}>
+              {note}
+            </span>
+          )}
+        </span>
+        {health === 'ok' &&
+          FAMILIES.map((family) => (
+            <span key={family} className="quota-grid">
+              <span className="account-row__family" title={FAMILY_LABEL[family]}>
+                {FAMILY_SHORT_LABEL[family]}
+              </span>
+              <WindowCell account={account} family={family} index={0} now={now} />
+              <WindowCell account={account} family={family} index={1} now={now} />
+            </span>
+          ))}
+      </button>
+    </li>
+  );
+}

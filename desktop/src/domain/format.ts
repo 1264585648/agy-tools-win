@@ -3,7 +3,8 @@
  *
  * [INPUT] 无项目内依赖
  * [OUTPUT]
- * - parseReset / resetPassed / resetLabel / duration / ageLabel: 时间文案
+ * - parseReset / resetPassed / resetLabel / compactResetLabel / duration / compactDuration /
+ *   ageLabel: 时间文案
  * - folderName / tildePath / localPart: 路径与邮箱的展示
  * [POS] 文案格式化。把原始值变成界面上的中文短语：重置时间、时长、路径与账号名。
  */
@@ -30,24 +31,57 @@ export function resetPassed(reset: string, now: number): boolean {
   return at !== null && at <= now;
 }
 
-export function duration(ms: number): string {
+interface Units {
+  day: string;
+  hour: string;
+  minute: string;
+  /** Between the two units a span shows. */
+  gap: string;
+}
+const FULL_UNITS: Units = { day: ' 天', hour: ' 小时', minute: ' 分钟', gap: ' ' };
+const COMPACT_UNITS: Units = { day: '天', hour: '时', minute: '分', gap: '' };
+
+/** A span as its two largest units (days and hours, hours and minutes), or minutes alone. */
+function span(ms: number, units: Units): string {
   if (ms >= DAY) {
     const days = Math.floor(ms / DAY);
     const hours = Math.floor((ms % DAY) / HOUR);
-    return hours > 0 ? `${days} 天 ${hours} 小时` : `${days} 天`;
+    return hours > 0
+      ? `${days}${units.day}${units.gap}${hours}${units.hour}`
+      : `${days}${units.day}`;
   }
   if (ms >= HOUR) {
     const hours = Math.floor(ms / HOUR);
     const minutes = Math.floor((ms % HOUR) / MINUTE);
-    return minutes > 0 ? `${hours} 小时 ${minutes} 分钟` : `${hours} 小时`;
+    return minutes > 0
+      ? `${hours}${units.hour}${units.gap}${minutes}${units.minute}`
+      : `${hours}${units.hour}`;
   }
-  return `${Math.max(1, Math.ceil(ms / MINUTE))} 分钟`;
+  return `${Math.max(1, Math.ceil(ms / MINUTE))}${units.minute}`;
+}
+
+export function duration(ms: number): string {
+  return span(ms, FULL_UNITS);
+}
+
+/** The same span short enough for a narrow column: 2天3时, 2时17分, 45分. */
+export function compactDuration(ms: number): string {
+  return span(ms, COMPACT_UNITS);
+}
+
+function untilReset(reset: string, now: number, describe: (ms: number) => string): string {
+  const at = parseReset(reset);
+  if (at === null) return '';
+  return at <= now ? '已重置' : describe(at - now);
 }
 
 export function resetLabel(reset: string, now: number): string {
-  const at = parseReset(reset);
-  if (at === null) return '';
-  return at <= now ? '已重置' : `${duration(at - now)}后重置`;
+  return untilReset(reset, now, (ms) => `${duration(ms)}后重置`);
+}
+
+/** How long until the reset in the short form of `compactDuration`: 2时17分后. */
+export function compactResetLabel(reset: string, now: number): string {
+  return untilReset(reset, now, (ms) => `${compactDuration(ms)}后`);
 }
 
 /** How long ago something happened. */

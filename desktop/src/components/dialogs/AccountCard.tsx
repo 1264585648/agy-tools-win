@@ -8,8 +8,8 @@
  * - components/ui/Switch::Switch (POS: 开关)
  * - domain/format::localPart, resetLabel (POS: 文案格式化)
  * - domain/gemini4::hasGemini4, isGemini4, modelsOf (POS: Gemini 4 支持判定)
- * - domain/quota::bucketPct, FAMILY_LABEL, familyKeys, HEALTH_TEXT, healthOf, toneOf, WINDOW_LABELS
- *   (POS: 额度读取与自动选号)
+ * - domain/quota::bucketPct, FAMILIES, FAMILY_LABEL, familyKeys, HEALTH_TEXT, healthOf, toneOf,
+ *   WINDOW_LABELS (POS: 额度读取与自动选号)
  * - domain/region::REGION_MARK, regionOf, RESTRICTED_NOTE (POS: 账号地区)
  * - domain/types::Account, Family (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
@@ -24,6 +24,7 @@ import { Fragment, useState } from 'react';
 import { resetLabel, localPart } from '../../domain/format';
 import { hasGemini4, isGemini4, modelsOf } from '../../domain/gemini4';
 import {
+  FAMILIES,
   FAMILY_LABEL,
   HEALTH_TEXT,
   WINDOW_LABELS,
@@ -42,8 +43,6 @@ import { Gemini4Badge } from '../ui/Gemini4Badge';
 import { Icon } from '../ui/Icon';
 import { QuotaBar } from '../ui/QuotaBar';
 import { Switch } from '../ui/Switch';
-
-const FAMILIES: Family[] = ['gemini', 'claude'];
 
 function QuotaRow({
   account,
