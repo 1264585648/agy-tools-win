@@ -83,6 +83,36 @@ def models_from_result(result: AgyResult) -> list[Model] | None:
     return parse_models(result.stdout) or None
 
 
+def _catalog_misses_members(
+    catalog_models: Sequence[Model] | None, members: Mapping[str, tuple[str, ...]] | None
+) -> bool:
+    """Whether quota reports models in its members that the catalog does not yet know."""
+    if not members or not catalog_models:
+        return False
+    catalog_names = {m.name.lower() for m in catalog_models}
+    for group_members in members.values():
+        for member in group_members:
+            m_lower = member.lower()
+            if not any(m_lower in c_name for c_name in catalog_names):
+                return True
+    return False
+
+
+def _should_fetch_models(
+    catalog: ModelCatalog,
+    email: str,
+    members: Mapping[str, tuple[str, ...]] | None,
+    now: float,
+) -> bool:
+    """Whether an account's model list is missing, due for retry, expired, or out of sync."""
+    listing = catalog._listings.get(email)
+    if listing is not None and listing.failures > 0:
+        return catalog.needs_fetch(email, now)
+    if catalog.needs_fetch(email, now):
+        return True
+    return _catalog_misses_members(catalog.models(email), members)
+
+
 class RefreshYieldedError(Exception):
     """The run stopped because an interactive caller needs the slot; it can resume later."""
 
@@ -153,7 +183,11 @@ class _Run:
         if needs_probe(entry, now, self._asked_at, self._force):
             return True
         reachable = entry is not None and entry.latest.quota.status == "ok"
-        return reachable and self._catalog.needs_fetch(email, now)
+        if not reachable:
+            return False
+        return _should_fetch_models(
+            self._catalog, email, entry.latest.quota.members, now
+        )
 
     def probe(self, emails: Sequence[str], *, retry: bool) -> dict[str, AccountQuota]:
         results: dict[str, AccountQuota] = {}
@@ -193,18 +227,20 @@ class _Run:
                 self._cache.retain(self._accounts)
                 self._cache.save()
                 if quota.status == "ok":
-                    self._learn_models(email, abort)
+                    self._learn_models(email, quota, abort)
             finally:
                 if self._store.slot_raw() != original:
                     self._store.write_slot(original)
             return quota
 
-    def _learn_models(self, email: str, abort: AbortCheck | None) -> None:
+    def _learn_models(self, email: str, quota: AccountQuota, abort: AbortCheck | None) -> None:
         """Ask the account now in the slot which models it may select, when that is due.
 
         A failed fetch says nothing about the quota just read; it only schedules a retry.
         """
-        if not self._catalog.needs_fetch(email, self._clock()):
+        if not _should_fetch_models(
+            self._catalog, email, quota.members, self._clock()
+        ):
             return
         result = query_models(abort)
         if result.outcome == "yielded":

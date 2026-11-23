@@ -11,7 +11,7 @@ from agylib.catalog import CATALOG_TTL_SECONDS, ModelCatalog
 from agylib.probe import AgyResult
 from agylib.refresh import RefreshYieldedError
 from agylib.usage_cache import UsageCache
-from tests.probe_results import LOCATION_REFUSAL, MODELS_OK, STANDARD_LIST
+from tests.probe_results import GOOD, LOCATION_REFUSAL, MODELS_OK, REAL_USAGE, STANDARD_LIST
 from tests.refresh_harness import NOW, STANDARD_MODELS, A, B, C, RefreshHarness
 from tests.support import ACCOUNTS
 
@@ -61,6 +61,20 @@ class FetchModelsTest(RefreshHarness):
         self._seed_catalog(A, B)
         self._refresh()
         self.assertEqual((self.probed, self.listed), ([C], [C]))
+
+    def test_an_account_whose_quota_reveals_new_models_fetches_its_list(self) -> None:
+        self._seed_settled_quota()
+        self._seed_catalog(*ACCOUNTS)
+        usage_g4 = REAL_USAGE.replace(
+            "Models within this group: Gemini 3.8 Flash",
+            "Models within this group: Gemini 4 Neon, Gemini 3.8 Flash",
+        )
+        self.script[A] = [AgyResult(0, usage_g4, "")]
+        ok_g4 = refresh.quota_from_result(AgyResult(0, usage_g4, ""))
+        ok = refresh.quota_from_result(GOOD)
+        self._seed_cache(a=(ok_g4, NOW - 5), b=(ok, NOW - 5), c=(ok, NOW - 5))
+        self._refresh()
+        self.assertEqual((self.probed, self.listed), ([A], [A]))
 
     def test_a_failed_fetch_never_changes_the_quota(self) -> None:
         for name, result in NO_LIST.items():
