@@ -17,7 +17,7 @@ describe('the model choice of the new-session dialog', () => {
     expect(radio('bob.work@gmail.com')).toHaveTextContent('12%');
     expect(screen.getByText(/选「默认模型」时/)).toBeInTheDocument();
 
-    await user.selectOptions(screen.getByRole('combobox', { name: '模型' }), 'claude-sonnet-4-6');
+    await user.selectOptions(screen.getByRole('combobox', { name: '模型' }), 'Claude Sonnet 4.6 (Thinking)');
 
     expect(radio('bob.work@gmail.com')).toHaveTextContent('54%');
     expect(screen.queryByText(/选「默认模型」时/)).not.toBeInTheDocument();
@@ -30,11 +30,11 @@ describe('the model choice of the new-session dialog', () => {
 
     // Auto rotation starts on an account that can run the model: only bob can run Claude 4.6,
     // and alice has the most Gemini left.
-    await choose('claude-opus-4-6-thinking');
+    await choose('Claude Opus 4.6 (Thinking)');
     expect(
       screen.getByText('共用额度的模型：Claude Sonnet 4.6、Claude Opus 4.6、GPT-OSS 120B'),
     ).toBeInTheDocument();
-    await choose('gemini-3.8-flash-low');
+    await choose('Gemini 3.8 Flash');
     expect(
       screen.getByText('共用额度的模型：Gemini 4 Neon、Gemini 4 Hydrogen、Orchestrator (Neon)、Gemini 3.8 Flash'),
     ).toBeInTheDocument();
@@ -44,7 +44,7 @@ describe('the model choice of the new-session dialog', () => {
 
   it('names the shared models of the account chosen, never a pool of every account’s', async () => {
     const { user } = await openDialog();
-    await user.selectOptions(modelBox(), 'gemini-3.8-flash-low');
+    await user.selectOptions(modelBox(), 'Gemini 3.8 Flash');
 
     await user.click(radio('bob.work@gmail.com'));
     expect(screen.getByText('共用额度的模型：Gemini 3.8 Flash')).toBeInTheDocument();
@@ -56,16 +56,16 @@ describe('the model choice of the new-session dialog', () => {
     const { user } = await openDialog();
 
     // Auto rotation covers alice and bob (carol is left out of it, dave cannot sign in).
-    expect(option('Gemini 4 Neon (High) · 仅 1 个账号')).toBeInTheDocument();
+    expect(option('Gemini 4 Neon · 仅 1 个账号')).toBeInTheDocument();
     expect(option('Claude Sonnet 4.6 (Thinking) · 仅 1 个账号')).toBeInTheDocument();
-    expect(option('Gemini 3.8 Flash (Low)')).toBeInTheDocument();
+    expect(option('Gemini 3.8 Flash')).toBeInTheDocument();
 
     await user.click(radio('bob.work@gmail.com'));
     expect(option(/Gemini 4 Neon/)).not.toBeInTheDocument();
     expect(option('Claude Sonnet 4.6 (Thinking)')).toBeInTheDocument();
 
     await user.click(radio('alice@gmail.com'));
-    expect(option('Gemini 4 Neon (High)')).toBeInTheDocument();
+    expect(option('Gemini 4 Neon')).toBeInTheDocument();
     expect(option(/Claude Sonnet 4\.6/)).not.toBeInTheDocument();
   });
 
@@ -74,7 +74,7 @@ describe('the model choice of the new-session dialog', () => {
     expect(radio('alice@gmail.com')).toBeEnabled();
     expect(screen.getByText('从 alice 开始，额度用完自动换下一个')).toBeInTheDocument();
 
-    await user.selectOptions(modelBox(), 'claude-opus-4-6-thinking');
+    await user.selectOptions(modelBox(), 'Claude Opus 4.6 (Thinking)');
 
     expect(screen.getByText('从 bob.work 开始，额度用完自动换下一个')).toBeInTheDocument();
   });
@@ -82,25 +82,25 @@ describe('the model choice of the new-session dialog', () => {
   it('warns that a model few accounts offer cannot follow the session to another account', async () => {
     const { user } = await openDialog();
 
-    await user.selectOptions(modelBox(), 'gemini-4-neon-high');
+    await user.selectOptions(modelBox(), 'Gemini 4 Neon');
     expect(screen.getByText(/只有 1 个账号支持这个模型/)).toBeInTheDocument();
 
-    await user.selectOptions(modelBox(), 'gemini-3.8-flash-low');
+    await user.selectOptions(modelBox(), 'Gemini 3.8 Flash');
     expect(screen.queryByText(/只有 1 个账号支持这个模型/)).not.toBeInTheDocument();
 
     await user.click(radio('alice@gmail.com'));
-    await user.selectOptions(modelBox(), 'gemini-4-neon-high');
+    await user.selectOptions(modelBox(), 'Gemini 4 Neon');
     expect(screen.queryByText(/只有 1 个账号支持这个模型/)).not.toBeInTheDocument();
   });
 
   it('falls back to the default model, and says so, when the account picked cannot run the model', async () => {
     const { user, create } = await openDialog();
-    await user.selectOptions(modelBox(), 'gemini-4-neon-high');
+    await user.selectOptions(modelBox(), 'Gemini 4 Neon');
 
     await user.click(radio('bob.work@gmail.com'));
 
     expect(modelBox()).toHaveValue('');
-    expect(screen.getByText('「Gemini 4 Neon (High)」在 bob.work 上不能用，已改用默认模型。')).toBeInTheDocument();
+    expect(screen.getByText('「Gemini 4 Neon (Medium)」在 bob.work 上不能用，已改用默认模型。')).toBeInTheDocument();
     await user.click(start());
     await waitFor(() => {
       expect(create).toHaveBeenCalledWith(
@@ -112,7 +112,7 @@ describe('the model choice of the new-session dialog', () => {
 
   it('does not bring the model back when the first account is picked again', async () => {
     const { user } = await openDialog();
-    await user.selectOptions(modelBox(), 'gemini-4-neon-high');
+    await user.selectOptions(modelBox(), 'Gemini 4 Neon');
     await user.click(radio('bob.work@gmail.com'));
 
     await user.click(radio('alice@gmail.com'));
@@ -122,11 +122,11 @@ describe('the model choice of the new-session dialog', () => {
 
   it('drops that note as soon as the model or the account is changed on purpose', async () => {
     const { user } = await openDialog();
-    await user.selectOptions(modelBox(), 'gemini-4-neon-high');
+    await user.selectOptions(modelBox(), 'Gemini 4 Neon');
     await user.click(radio('bob.work@gmail.com'));
     expect(screen.getByText(/已改用默认模型/)).toBeInTheDocument();
 
-    await user.selectOptions(modelBox(), 'claude-sonnet-4-6');
+    await user.selectOptions(modelBox(), 'Claude Sonnet 4.6 (Thinking)');
     expect(screen.queryByText(/已改用默认模型/)).not.toBeInTheDocument();
   });
 
@@ -140,12 +140,12 @@ describe('the model choice of the new-session dialog', () => {
     };
     const { user } = await openDialog(undefined, { snapshot });
     await user.click(radio('alice@gmail.com'));
-    await user.selectOptions(modelBox(), 'gemini-4-neon-high');
+    await user.selectOptions(modelBox(), 'Gemini 4 Neon');
 
     await user.click(screen.getByRole('radio', { name: /自动轮换/ }));
 
     expect(modelBox()).toHaveValue('');
-    expect(screen.getByText('「Gemini 4 Neon (High)」在 自动轮换的账号上不能用，已改用默认模型。')).toBeInTheDocument();
+    expect(screen.getByText('「Gemini 4 Neon (Medium)」在 自动轮换的账号上不能用，已改用默认模型。')).toBeInTheDocument();
   });
 
   it('says so, and offers only the default model, while an account’s models are not known', async () => {
@@ -163,7 +163,7 @@ describe('the model choice of the new-session dialog', () => {
     const unlisted = { slot_email: null, accounts: [account('alice@gmail.com', { quota: { state: 'ok' } })] };
     const { user } = await openDialog(undefined, { snapshot: unlisted });
 
-    await user.selectOptions(screen.getByRole('combobox', { name: '模型' }), 'claude-sonnet-4-6');
+    await user.selectOptions(screen.getByRole('combobox', { name: '模型' }), 'Claude Sonnet 4.6 (Thinking)');
 
     expect(screen.queryByText(/共用额度的模型/)).not.toBeInTheDocument();
   });
@@ -176,5 +176,28 @@ describe('the model choice of the new-session dialog', () => {
     expect(radio('bob.work@gmail.com')).toBeChecked();
     expect(modelBox()).toHaveValue('');
     expect(screen.queryByText(/已改用默认模型/)).not.toBeInTheDocument();
+  });
+
+  it('lets the user pick thinking depth separately and preserves depth across models', async () => {
+    const { user, create } = await openDialog();
+    expect(screen.queryByRole('combobox', { name: '思考深度' })).not.toBeInTheDocument();
+
+    await user.selectOptions(modelBox(), 'Gemini 4 Neon');
+    const depthBox = screen.getByRole('combobox', { name: '思考深度' });
+    expect(depthBox).toHaveValue('gemini-4-neon-medium');
+
+    await user.selectOptions(depthBox, 'gemini-4-neon-xhigh');
+    expect(depthBox).toHaveValue('gemini-4-neon-xhigh');
+
+    await user.selectOptions(modelBox(), 'Gemini 4 Hydrogen');
+    expect(screen.getByRole('combobox', { name: '思考深度' })).toHaveValue('gemini-4-hydrogen-xhigh');
+
+    await user.click(start());
+    await waitFor(() => {
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({ model: 'gemini-4-hydrogen-xhigh' }),
+        expect.any(Function),
+      );
+    });
   });
 });

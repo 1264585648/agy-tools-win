@@ -107,6 +107,18 @@
   transform: rotate(90deg);
   pointer-events: none;
 }
+.model-selects {
+  display: flex;
+  gap: 8px;
+}
+.model-selects__model {
+  flex: 1;
+  min-width: 0;
+}
+.model-selects__depth {
+  width: 112px;
+  flex: none;
+}
 .input--mono {
   font-family: var(--mono);
   font-size: 12px;

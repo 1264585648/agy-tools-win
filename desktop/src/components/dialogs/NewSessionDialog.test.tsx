@@ -142,7 +142,7 @@ describe('NewSessionDialog', () => {
 
     expect(screen.getByRole('textbox', { name: '工作目录' })).toHaveValue('/Users/me/work');
     expect(radio('bob.work@gmail.com')).toBeChecked();
-    expect(modelBox()).toHaveValue('claude-sonnet-4-6');
+    expect(modelBox()).toHaveValue('Claude Sonnet 4.6 (Thinking)');
   });
 
   it('offers the account with the most left when the one chosen last time cannot be used any more', async () => {
@@ -258,7 +258,7 @@ describe('NewSessionDialog', () => {
       expect(radio('alice@gmail.com')).toBeEnabled();
 
       await user.click(radio('carol@gmail.com'));
-      await user.selectOptions(modelBox(), 'claude-sonnet-4-6');
+      await user.selectOptions(modelBox(), 'Claude Sonnet 4.6 (Thinking)');
       await user.click(radio('alice@gmail.com'));
       expect(modelBox()).toHaveValue('');
       expect(screen.getByText(/已改用默认模型/)).toBeInTheDocument();

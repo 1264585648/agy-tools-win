@@ -33,6 +33,15 @@ This downloads the prebuilt desktop app for your Mac (**Apple Silicon `arm64` & 
 - **Instant Account Switch**: Click the active account chip in the session header to switch accounts mid-conversation (automatically falls back to the target account's default model if the original model is unsupported).
 - **Clean Native Workspace**: Built with Tauri v2, React 19, and xterm.js. Multi-session tabs with `⌘1…⌘9` shortcuts, terminal search, dark/light theme toggle, and a collapsible single-line account summary bar.
 
+## Why Native PTY + Supervisor (vs. ACP Wrappers like `t3code`)
+
+| Dimension | `agy-tools` (Native PTY + Supervisor) | ACP-Based Clients (e.g. `t3code`) |
+| --- | --- | --- |
+| **Fidelity & Features** | Runs the official `agy` binary directly in a real PTY — 100% native tool approvals, MCP output, slash commands, shortcuts, and TUI rendering with zero protocol loss. | Must translate agent events into generic JSON-RPC messages and redraw UI; newly added CLI behaviors often lag or lose detail. |
+| **Multi-Account Rotation** | Built-in parent supervisor + Keychain slot swapping + Stop hook detection: automatically switches to a healthy account with remaining quota and resumes the exact `--conversation=<id>`. | Designed for single-process sessions; does not manage Keychain account slots, cross-account quota, or seamless mid-conversation account handoff. |
+| **Cross-Account Awareness** | Passively observes per-account tiers (`Ultra`/`Pro`/`Free`), region eligibility, egress IP, and model catalogs (e.g. Gemini 4 access) before you start or rotate. | Blind to other accounts' quotas, membership tiers, or model availability outside the active session. |
+| **Zero Overhead & Upgrade-Safe** | Zero extra system prompts or wrapper token overhead; immune to upstream `agy` UI/model/tool updates as long as CLI flags and Stop hooks remain intact. | May inject adapter prompts/tool schemas and requires protocol schema updates as upstream CLIs evolve. |
+
 ## Architecture & Docs
 
 For internal architecture, module layout, and data flows, see [ARCHITECTURE.md](ARCHITECTURE.md).

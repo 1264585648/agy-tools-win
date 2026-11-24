@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canStartOn, isOffered, modelChoices, startCandidates } from './modelChoices';
+import { baseModelGroups, canStartOn, isOffered, modelChoices, pickVariant, splitModelName, startCandidates } from './modelChoices';
 import type { Account, Model } from './types';
 import { AUTO } from './types';
 
@@ -79,5 +79,54 @@ describe('canStartOn', () => {
 
   it('never offers an account that cannot be used at all', () => {
     expect(canStartOn(account('x', [FLASH], { has_login: false }), FLASH.id, true)).toBe(false);
+  });
+});
+
+describe('baseModelGroups', () => {
+  it('groups thinking-depth variants under one base model sorted from Low to XHigh', () => {
+    const choices = modelChoices([
+      account('a', [
+        { id: 'gemini-4-neon-xhigh', name: 'Gemini 4 Neon (XHigh)' },
+        { id: 'gemini-4-neon-low', name: 'Gemini 4 Neon (Low)' },
+        { id: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' },
+        { id: 'gemini-4-neon-medium', name: 'Gemini 4 Neon (Medium)' },
+        SONNET,
+        GPT,
+      ]),
+    ]);
+
+    const grouped = baseModelGroups(choices);
+    expect(grouped[0]?.options).toEqual([
+      {
+        key: 'Gemini 4 Neon',
+        name: 'Gemini 4 Neon',
+        count: 1,
+        variants: [
+          { id: 'gemini-4-neon-low', depth: 'Low', count: 1 },
+          { id: 'gemini-4-neon-medium', depth: 'Medium', count: 1 },
+          { id: 'gemini-4-neon-high', depth: 'High', count: 1 },
+          { id: 'gemini-4-neon-xhigh', depth: 'XHigh', count: 1 },
+        ],
+      },
+    ]);
+    // Single-variant models keep their original full display name.
+    expect(grouped[1]?.options.map((o) => o.name)).toEqual([
+      'Claude Sonnet 4.6 (Thinking)',
+      'GPT-OSS 120B (Medium)',
+    ]);
+  });
+
+  it('preserves non-depth parenthetical suffixes and picks Medium -> High -> first variant', () => {
+    expect(splitModelName('Orchestrator (Neon)')).toEqual({ baseName: 'Orchestrator (Neon)', depth: null });
+    expect(splitModelName('Gemini 4 Neon (xhigh)')).toEqual({ baseName: 'Gemini 4 Neon', depth: 'XHigh' });
+
+    const variants = [
+      { id: 'm-low', depth: 'Low', count: 1 },
+      { id: 'm-medium', depth: 'Medium', count: 1 },
+      { id: 'm-high', depth: 'High', count: 1 },
+    ];
+    expect(pickVariant(variants, 'High')?.id).toBe('m-high');
+    expect(pickVariant(variants, 'XHigh')?.id).toBe('m-medium');
+    expect(pickVariant(variants, null)?.id).toBe('m-medium');
   });
 });

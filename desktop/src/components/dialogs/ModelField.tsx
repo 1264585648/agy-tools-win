@@ -3,7 +3,8 @@
  * - domain/catalog::modelName (POS: 账号模型清单判定)
  * - domain/format::localPart (POS: 文案格式化)
  * - domain/gemini4::modelsOf (POS: Gemini 4 支持判定)
- * - domain/modelChoices::ModelChoices, ModelOption (POS: 新会话候选与模型选项)
+ * - domain/modelChoices::baseModelGroups, BaseModelOption, ModelChoices, ModelVariant, pickVariant
+ *   (POS: 新会话候选与模型选项)
  * - domain/quota::autoPick (POS: 额度读取与自动选号)
  * - domain/types::Account, AUTO, Family (POS: 领域类型)
  * [OUTPUT]
@@ -15,7 +16,8 @@
 import { modelName } from '../../domain/catalog';
 import { modelsOf } from '../../domain/gemini4';
 import { localPart } from '../../domain/format';
-import type { ModelChoices, ModelOption } from '../../domain/modelChoices';
+import { baseModelGroups, pickVariant } from '../../domain/modelChoices';
+import type { BaseModelOption, ModelChoices, ModelVariant } from '../../domain/modelChoices';
 import { autoPick } from '../../domain/quota';
 import { AUTO } from '../../domain/types';
 import type { Account, Family } from '../../domain/types';
@@ -77,7 +79,7 @@ const TAG_LABEL: Record<string, string | undefined> = {
 };
 
 /** A model offered by only some of the accounts auto rotation moves between says so. */
-function labelOf(option: ModelOption, known: number): string {
+function labelOf(option: BaseModelOption, known: number): string {
   const parts = [option.name];
   const tagText = option.tag ? TAG_LABEL[option.tag] : undefined;
   if (tagText) parts.push(tagText);
@@ -85,48 +87,93 @@ function labelOf(option: ModelOption, known: number): string {
   return parts.join(' · ');
 }
 
+function depthLabel(variant: ModelVariant, baseCount: number, known: number): string {
+  const label = variant.depth ?? variant.id;
+  if (known > 1 && variant.count < baseCount) {
+    return `${label} · 仅 ${String(variant.count)} 个账号`;
+  }
+  return label;
+}
+
 export function ModelField(props: ModelFieldProps) {
   const { choices, value, lockedName, onChange } = props;
+  const baseGroups = baseModelGroups(choices);
+  const allBases = baseGroups.flatMap((group) => group.options);
+  const activeBase = value === '' ? undefined : allBases.find((base) => base.variants.some((v) => v.id === value));
+  const activeDepth = activeBase?.variants.find((v) => v.id === value)?.depth ?? null;
+  const showDepth = lockedName === undefined && activeBase !== undefined && activeBase.variants.length > 1;
+
   return (
     <div className="field">
       <label className="field__label" htmlFor="session-model">
         模型
       </label>
-      <div className="select-wrap">
-        <select
-          id="session-model"
-          className="select"
-          value={value}
-          disabled={lockedName !== undefined}
-          onChange={(event) => {
-            onChange(event.target.value);
-          }}
-        >
-          {lockedName === undefined ? (
-            <>
-              <option value="">默认模型</option>
-              {choices.groups.map((group) => {
-                const options = group.options.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {labelOf(option, choices.known)}
-                  </option>
-                ));
-                return group.label === null ? (
-                  options
-                ) : (
-                  <optgroup key={group.label} label={group.label}>
-                    {options}
-                  </optgroup>
-                );
-              })}
-            </>
-          ) : (
-            <option value={value}>{lockedName}</option>
-          )}
-        </select>
-        <span className="select-wrap__chevron" aria-hidden="true">
-          <Icon name="chevron" size={14} />
-        </span>
+      <div className="model-selects">
+        <div className="select-wrap model-selects__model">
+          <select
+            id="session-model"
+            className="select"
+            value={lockedName !== undefined ? value : (activeBase?.key ?? '')}
+            disabled={lockedName !== undefined}
+            onChange={(event) => {
+              const key = event.target.value;
+              if (key === '') {
+                onChange('');
+                return;
+              }
+              const nextBase = allBases.find((base) => base.key === key);
+              const nextVariant = nextBase ? pickVariant(nextBase.variants, activeDepth) : undefined;
+              if (nextVariant) onChange(nextVariant.id);
+            }}
+          >
+            {lockedName === undefined ? (
+              <>
+                <option value="">默认模型</option>
+                {baseGroups.map((group) => {
+                  const options = group.options.map((option) => (
+                    <option key={option.key} value={option.key}>
+                      {labelOf(option, choices.known)}
+                    </option>
+                  ));
+                  return group.label === null ? (
+                    options
+                  ) : (
+                    <optgroup key={group.label} label={group.label}>
+                      {options}
+                    </optgroup>
+                  );
+                })}
+              </>
+            ) : (
+              <option value={value}>{lockedName}</option>
+            )}
+          </select>
+          <span className="select-wrap__chevron" aria-hidden="true">
+            <Icon name="chevron" size={14} />
+          </span>
+        </div>
+        {showDepth && (
+          <div className="select-wrap model-selects__depth">
+            <select
+              id="session-model-depth"
+              aria-label="思考深度"
+              className="select"
+              value={value}
+              onChange={(event) => {
+                onChange(event.target.value);
+              }}
+            >
+              {activeBase.variants.map((variant) => (
+                <option key={variant.id} value={variant.id}>
+                  {depthLabel(variant, activeBase.count, choices.known)}
+                </option>
+              ))}
+            </select>
+            <span className="select-wrap__chevron" aria-hidden="true">
+              <Icon name="chevron" size={14} />
+            </span>
+          </div>
+        )}
       </div>
       {hintsFor(props).map((hint) => (
         <span key={hint} className="field__hint">

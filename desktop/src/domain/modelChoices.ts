@@ -7,8 +7,8 @@
  * - domain/types::Account, AUTO, Family (POS: 领域类型)
  * [OUTPUT]
  * - startCandidates / canStartOn: 候选账号与能否在某账号上开始
- * - modelChoices / isOffered: 分组的模型选项与某模型是否在选项中
- * - ModelOption / ModelGroup / ModelChoices: 选项类型
+ * - modelChoices / isOffered / baseModelGroups / pickVariant / splitModelName: 分组与两级模型选项
+ * - ModelOption / ModelGroup / ModelChoices / BaseModelOption / BaseModelGroup / ModelVariant: 选项类型
  * [POS] 新会话候选与模型选项。按所选账号（或自动轮换的参与者）算出新会话的候选账号与模型选项，
  *       并统计每个模型有几个账号提供。
  */
@@ -36,6 +36,110 @@ export interface ModelChoices {
   groups: ModelGroup[];
   /** How many of the accounts considered have a model list at all. */
   known: number;
+}
+
+export interface ModelVariant {
+  id: string;
+  depth: string | null;
+  tag?: string;
+  count: number;
+}
+
+export interface BaseModelOption {
+  key: string;
+  name: string;
+  tag?: string;
+  count: number;
+  variants: ModelVariant[];
+}
+
+export interface BaseModelGroup {
+  label: string | null;
+  options: BaseModelOption[];
+}
+
+const THINKING_DEPTH_RE = /^(.*?)\s*\((Minimal|Low|Medium|High|XHigh)\)$/i;
+const DEPTH_ORDER: Record<string, number> = {
+  Minimal: 0,
+  Low: 1,
+  Medium: 2,
+  High: 3,
+  XHigh: 4,
+};
+
+/** Normalize casing of a thinking depth token (e.g. `xhigh` -> `XHigh`). */
+function normalizeDepth(raw: string): string {
+  const lower = raw.toLowerCase();
+  if (lower === 'xhigh') return 'XHigh';
+  return lower.charAt(0).toUpperCase() + lower.slice(1);
+}
+
+/** Split a model display name into its base name and optional thinking depth. */
+export function splitModelName(name: string): { baseName: string; depth: string | null } {
+  const match = THINKING_DEPTH_RE.exec(name.trim());
+  const baseName = match?.[1];
+  const rawDepth = match?.[2];
+  if (!baseName || !rawDepth) return { baseName: name, depth: null };
+  return { baseName, depth: normalizeDepth(rawDepth) };
+}
+
+/** Pick the default variant when switching to a base model, preserving `preferredDepth` if offered. */
+export function pickVariant(
+  variants: readonly ModelVariant[],
+  preferredDepth: string | null = null,
+): ModelVariant | undefined {
+  if (preferredDepth !== null) {
+    const matched = variants.find((v) => v.depth === preferredDepth);
+    if (matched) return matched;
+  }
+  return (
+    variants.find((v) => v.depth === 'Medium') ??
+    variants.find((v) => v.depth === 'High') ??
+    variants[0]
+  );
+}
+
+/** Collapse flat model variants into base models with sorted thinking depths per family group. */
+export function baseModelGroups(choices: ModelChoices): BaseModelGroup[] {
+  return choices.groups.map((group) => {
+    const byBase = new Map<string, BaseModelOption>();
+    for (const option of group.options) {
+      const { baseName, depth } = splitModelName(option.name);
+      const variant: ModelVariant = {
+        id: option.id,
+        depth,
+        ...(option.tag ? { tag: option.tag } : {}),
+        count: option.count,
+      };
+      const existing = byBase.get(baseName);
+      if (existing) {
+        existing.variants.push(variant);
+        existing.count = Math.max(existing.count, option.count);
+        if (!existing.tag && option.tag) existing.tag = option.tag;
+      } else {
+        byBase.set(baseName, {
+          key: baseName,
+          name: baseName,
+          ...(option.tag ? { tag: option.tag } : {}),
+          count: option.count,
+          variants: [variant],
+        });
+      }
+    }
+    const options = Array.from(byBase.values()).map((base) => {
+      const only = base.variants[0];
+      if (base.variants.length === 1 && only && only.depth !== null) {
+        // Keep the full display name when a model has only one variant (e.g. GPT-OSS 120B (Medium)).
+        const original = group.options.find((opt) => opt.id === only.id);
+        return { ...base, name: original ? original.name : base.name };
+      }
+      const sorted = [...base.variants].sort(
+        (a, b) => (DEPTH_ORDER[a.depth ?? ''] ?? 99) - (DEPTH_ORDER[b.depth ?? ''] ?? 99),
+      );
+      return { ...base, variants: sorted };
+    });
+    return { label: group.label, options };
+  });
 }
 
 const FAMILY_ORDER: readonly (Family | null)[] = ['gemini', 'claude', null];
