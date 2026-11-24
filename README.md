@@ -2,7 +2,7 @@
 
 A macOS multi-account desktop manager and quota monitor for the official Antigravity CLI (`agy`).
 
-> **100% Native Official `agy` CLI — Zero Extra Prompts, Zero Token Overhead, Zero Ban Risk**  
+> **100% Native Official `agy` CLI — Zero Extra Prompts, Zero Token Overhead, No API Spoofing**  
 > Every session runs the official `agy` binary directly inside a real PTY terminal, **reusing your existing `agy` CLI and client configuration** (settings, MCP servers, skills, rules, and conversation history). **No injected system prompts, no extra wrapper toolkits, and zero extra token overhead** (unlike wrappers such as `t3code` or ACP clients that may inject additional prompts and tool schemas). **No reverse-engineered APIs, no protocol spoofing, and not even ACP** — running a session here is 100% identical to using Antigravity CLI directly in your own terminal. Account switching only swaps your already-authenticated login backup in the macOS Keychain slot between runs, while quota and tier metadata are observed passively via a read-only local loopback relay.
 
 ## Preview
@@ -39,8 +39,8 @@ This downloads the prebuilt desktop app for your Mac (**Apple Silicon `arm64` & 
 | Dimension | `agy-tools` (Native PTY + Supervisor) | ACP-Based Clients (e.g. `t3code`) |
 | --- | --- | --- |
 | **Fidelity & Features** | Runs the official `agy` binary directly in a real PTY — 100% native tool approvals, MCP output, slash commands, shortcuts, and TUI rendering with zero protocol loss. | Must translate agent events into generic JSON-RPC messages and redraw UI; newly added CLI behaviors often lag or lose detail. |
-| **Multi-Account Rotation** | Built-in parent supervisor + Keychain slot swapping + Stop hook detection: automatically switches to a healthy account with remaining quota and resumes the exact `--conversation=<id>`. | Designed for single-process sessions; does not manage Keychain account slots, cross-account quota, or seamless mid-conversation account handoff. |
-| **Cross-Account Awareness** | Passively observes per-account tiers (`Ultra`/`Pro`/`Free`), region eligibility, egress IP, and model catalogs (e.g. Gemini 4 access) before you start or rotate. | Blind to other accounts' quotas, membership tiers, or model availability outside the active session. |
+| **Multi-Account Rotation** | Built-in parent supervisor + Keychain slot swapping + Stop hook detection: automatically switches to a healthy account with remaining quota mid-conversation and resumes the exact `--conversation=<id>`. | Supports configuring multiple `antigravity-acp` `providerInstances` and switching between them manually, without automatic mid-conversation quota-exhaustion handoff. |
+| **Cross-Account Awareness** | Aggregates per-account tiers (`Ultra`/`Pro`/`Free`), region eligibility, egress IP, and model catalogs (e.g. Gemini 4 access) across all saved accounts before you start or rotate. | Probes quota per configured `providerInstance`, without unified cross-account tier, region, or Gemini 4 catalog comparison. |
 | **Zero Overhead & Upgrade-Safe** | Zero extra system prompts or wrapper token overhead; immune to upstream `agy` UI/model/tool updates as long as CLI flags and Stop hooks remain intact. | May inject adapter prompts/tool schemas and requires protocol schema updates as upstream CLIs evolve. |
 
 ## Architecture & Docs
