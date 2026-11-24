@@ -156,22 +156,35 @@ describe('AccountsPanel', () => {
     expect(screen.queryByText('5 小时')).not.toBeInTheDocument();
   });
 
-  it('keeps showing old numbers and says they are old after a failed update', async () => {
+  it('keeps showing old numbers and names the failure kind after a failed update', async () => {
     const quota: Quota = { ...quotaOf({ gw: 40, g5: 30, cw: 20, c5: 10 }), failure: 'timeout' };
     await showPanel({ slot_email: null, accounts: [withQuota('erin@gmail.com', quota)] });
 
     const erin = within(row('erin'));
-    expect(erin.getByText('数据较旧')).toBeInTheDocument();
+    expect(erin.getByText('网络异常')).toBeInTheDocument();
     expect(erin.getByRole('progressbar', { name: 'erin 的 Gemini 5 小时额度' })).toHaveAttribute(
       'aria-valuenow',
       '30',
     );
   });
 
+  it('suggests signing in again after repeated auth_failed probes', async () => {
+    const quota: Quota = {
+      ...quotaOf({ gw: 40, g5: 30, cw: 20, c5: 10 }),
+      failure: 'auth_failed',
+      failures: 3,
+    };
+    await showPanel({ slot_email: null, accounts: [withQuota('erin@gmail.com', quota)] });
+
+    expect(within(row('erin')).getByText('建议重登')).toBeInTheDocument();
+  });
+
   it('says nothing about age when the numbers are current', async () => {
     await showPanel();
 
     expect(screen.queryByText('数据较旧')).not.toBeInTheDocument();
+    expect(screen.queryByText('网络异常')).not.toBeInTheDocument();
+    expect(screen.queryByText('建议重登')).not.toBeInTheDocument();
   });
 
   it('says when the quota was last updated', async () => {

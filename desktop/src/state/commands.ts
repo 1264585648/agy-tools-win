@@ -9,7 +9,7 @@
  * - state/sessions::isAlive, StartOptions, useSessions (POS: 会话状态)
  * - state/ui::errorMessage, SessionPreset, useUi (POS: 界面状态)
  * [OUTPUT]
- * - openNewSession / openAccounts / requestCloseSession / requestQuit: 打开对话框
+ * - openNewSession / openAccounts / openAbout / requestCloseSession / requestQuit: 打开对话框
  * - startSession / resumeSession: 启动、续接会话
  * - handleMenu: 响应菜单
  * [POS] 用户命令。菜单、快捷键与界面按钮触发的动作：新建、续接与关闭会话，打开对话框，退出确认。
@@ -31,6 +31,10 @@ export function openNewSession(preset?: SessionPreset): void {
 
 export function openAccounts(): void {
   useUi.getState().open({ kind: 'accounts' });
+}
+
+export function openAbout(): void {
+  useUi.getState().open({ kind: 'about' });
 }
 
 /** A running session asks first; an ended one just goes. */

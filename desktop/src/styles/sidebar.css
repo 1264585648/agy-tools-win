@@ -359,6 +359,11 @@
   font-weight: 500;
   white-space: nowrap;
 }
+.account-row__note.is-urgent {
+  background: color-mix(in srgb, var(--low) 14%, transparent);
+  color: var(--low);
+  font-weight: 600;
+}
 .account-row__compact-pct {
   flex: none;
   color: var(--tone);
@@ -410,4 +415,43 @@
 }
 .window-cell .quota-bar {
   height: 4px;
+}
+
+.sidebar__foot {
+  flex: none;
+  padding: 5px 10px 7px;
+  border-top: 1px solid var(--border);
+}
+.sidebar__about {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius-sm, 6px);
+  background: transparent;
+  color: var(--text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background var(--fast) var(--ease),
+    color var(--fast) var(--ease);
+}
+.sidebar__about:hover {
+  background: var(--bg-hover);
+  color: var(--text-2);
+}
+.sidebar__about-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  opacity: 0.45;
+  transition: opacity var(--fast) var(--ease);
+}
+.sidebar__about:hover .sidebar__about-hint,
+.sidebar__about:focus-visible .sidebar__about-hint {
+  opacity: 0.95;
 }

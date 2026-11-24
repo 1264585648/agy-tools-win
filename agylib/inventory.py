@@ -57,6 +57,8 @@ def _quota(cache: UsageCache, email: str, now: float) -> JsonObject:
         # The newest probe failed; the numbers above are the last good ones.
         data["stale_for"] = view.stale_for
         data["failure"] = view.failure.status
+        if view.failures:
+            data["failures"] = view.failures
     return data
 
 

@@ -25,6 +25,7 @@ const PATHS = {
   arrowDown: 'M8 3v10M4 9.5L8 13.5l4-4',
   sun: 'M8 5.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6zM8 1.5v1.3M8 13.2v1.3M1.5 8h1.3M13.2 8h1.3M3.4 3.4l.9.9M11.7 11.7l.9.9M12.6 3.4l-.9.9M4.3 11.7l-.9.9',
   moon: 'M12.8 9.8A5.2 5.2 0 0 1 6.2 3.2 5.2 5.2 0 1 0 12.8 9.8z',
+  info: 'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM8 7.5v3.5M8 5.2v.01',
 } as const;
 
 export type IconName = keyof typeof PATHS;

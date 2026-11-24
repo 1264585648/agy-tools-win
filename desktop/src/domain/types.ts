@@ -43,6 +43,7 @@ export interface Quota {
   /** Seconds the numbers above are older than the newest (failed) attempt. */
   stale_for?: number;
   failure?: QuotaState;
+  failures?: number;
 }
 
 export interface TierInfo {

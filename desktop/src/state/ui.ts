@@ -24,6 +24,7 @@ export type Dialog =
   | { kind: 'new-session'; preset?: SessionPreset }
   | { kind: 'accounts' }
   | { kind: 'add-account' }
+  | { kind: 'about' }
   | { kind: 'close-session'; id: string }
   | { kind: 'quit' };
 

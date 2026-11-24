@@ -212,6 +212,25 @@ describe('AccountsDialog', () => {
     expect(screen.getByText(/还没有账号/)).toBeInTheDocument();
   });
 
+  it('highlights repeated auth_failed stale data and offers re-login right on the card', async () => {
+    const snapshot = sampleSnapshot();
+    const [base] = snapshot.accounts;
+    if (!base) throw new Error('missing sample account');
+    snapshot.accounts[0] = {
+      ...base,
+      quota: {
+        ...base.quota,
+        failure: 'auth_failed',
+        failures: 3,
+      },
+    };
+    await openDialog(snapshot);
+
+    const alice = within(card('alice@gmail.com'));
+    expect(alice.getByText(/刷新反复失败，请检查网络或重新登录/)).toBeInTheDocument();
+    expect(alice.getByRole('button', { name: '重新登录' })).toBeInTheDocument();
+  });
+
   it('closes with the done button', async () => {
     useUi.getState().open({ kind: 'accounts' });
     const { user } = await openDialog();

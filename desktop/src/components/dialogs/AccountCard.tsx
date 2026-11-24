@@ -10,7 +10,7 @@
  * - domain/format::localPart, resetLabel (POS: 文案格式化)
  * - domain/gemini4::hasGemini4, isGemini4, modelsOf (POS: Gemini 4 支持判定)
  * - domain/quota::bucketPct, FAMILIES, FAMILY_LABEL, familyKeys, HEALTH_TEXT, healthOf, selectable,
- *   toneOf, WINDOW_LABELS (POS: 额度读取与自动选号)
+ *   staleReason, toneOf, WINDOW_LABELS (POS: 额度读取与自动选号)
  * - domain/region::REGION_MARK, regionOf, RESTRICTED_NOTE (POS: 账号地区)
  * - domain/types::Account, Family (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
@@ -33,6 +33,7 @@ import {
   familyKeys,
   healthOf,
   selectable,
+  staleReason,
   toneOf,
 } from '../../domain/quota';
 import { REGION_MARK, RESTRICTED_NOTE, regionOf } from '../../domain/region';
@@ -109,9 +110,7 @@ export function AccountCard({ account, now }: { account: Account; now: number })
   const health = healthOf(account);
   const region = regionOf(account);
   const showQuota = health === 'ok';
-  const stale = account.quota.failure !== undefined && showQuota;
-  const networkFailure =
-    account.quota.failure === 'timeout' || account.quota.failure === 'error';
+  const stale = staleReason(account.quota);
 
   return (
     <li className="account-card">
@@ -164,10 +163,9 @@ export function AccountCard({ account, now }: { account: Account; now: number })
         </p>
       )}
       {stale && (
-        <p className="account-card__stale">
-          {networkFailure
-            ? '网络或代理异常，当前显示的是上次缓存的数据。'
-            : '最近一次更新没有成功，显示的是之前的数据。'}
+        <p className={`account-card__stale${stale.suggestRelogin ? ' is-urgent' : ''}`}>
+          <Icon name="alert" size={13} />
+          <span>{stale.detail}</span>
         </p>
       )}
 
@@ -206,9 +204,10 @@ export function AccountCard({ account, now }: { account: Account; now: number })
             >
               查看所属国家
             </Button>
-            {(health === 'login' || health === 'unreachable') && (
+            {(health === 'login' || health === 'unreachable' || stale?.suggestRelogin) && (
               <Button
                 small
+                variant={health === 'login' || stale?.suggestRelogin ? 'primary' : undefined}
                 onClick={() => {
                   openDialog({ kind: 'add-account' });
                 }}

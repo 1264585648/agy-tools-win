@@ -1,5 +1,6 @@
 /**
  * [INPUT]
+ * - components/dialogs/AboutDialog::AboutDialog (POS: 关于应用对话框)
  * - components/dialogs/AccountsDialog::AccountsDialog (POS: 账号管理对话框)
  * - components/dialogs/AddAccountDialog::AddAccountDialog (POS: 添加账号对话框)
  * - components/dialogs/ConfirmDialogs::CloseSessionDialog, QuitDialog (POS: 确认对话框)
@@ -12,6 +13,7 @@
 
 import { useUi } from '../state/ui';
 import type { Dialog } from '../state/ui';
+import { AboutDialog } from './dialogs/AboutDialog';
 import { AccountsDialog } from './dialogs/AccountsDialog';
 import { AddAccountDialog } from './dialogs/AddAccountDialog';
 import { CloseSessionDialog, QuitDialog } from './dialogs/ConfirmDialogs';
@@ -25,6 +27,8 @@ function Entry({ dialog, inert }: { dialog: Dialog; inert: boolean }) {
       return <AccountsDialog inert={inert} />;
     case 'add-account':
       return <AddAccountDialog inert={inert} />;
+    case 'about':
+      return <AboutDialog inert={inert} />;
     case 'close-session':
       return <CloseSessionDialog id={dialog.id} inert={inert} />;
     case 'quit':

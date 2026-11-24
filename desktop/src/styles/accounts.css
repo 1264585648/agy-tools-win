@@ -79,6 +79,10 @@
   color: var(--text-3);
   font-size: 12px;
 }
+.account-card__stale.is-urgent {
+  color: var(--warn);
+  font-weight: 550;
+}
 .account-card__actions {
   display: flex;
   align-items: center;

@@ -4,15 +4,17 @@
  * - components/SessionList::SessionList (POS: 会话列表)
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Icon::Icon (POS: 图标)
- * - state/commands::openNewSession (POS: 用户命令)
+ * - domain/updateCheck::CURRENT_VERSION (POS: 当前应用版本)
+ * - state/commands::openAbout, openNewSession (POS: 用户命令)
  * - state/prefs::SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN (POS: 本地偏好)
  * [OUTPUT]
  * - Sidebar: 侧栏
- * [POS] 侧栏。左侧栏：新建会话按钮、会话列表、账号概览与拖拽调节宽度分隔条。
+ * [POS] 侧栏。左侧栏：新建会话按钮、会话列表、账号概览、底部版本与关于入口，以及拖拽调节宽度分隔条。
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { openNewSession } from '../state/commands';
+import { CURRENT_VERSION } from '../domain/updateCheck';
+import { openAbout, openNewSession } from '../state/commands';
 import { SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN } from '../state/prefs';
 import { AccountsPanel } from './AccountsPanel';
 import { SessionList } from './SessionList';
@@ -68,6 +70,25 @@ export function Sidebar({ width = SIDEBAR_WIDTH_DEFAULT, onResize, onResizeEnd }
       </div>
       <SessionList />
       <AccountsPanel />
+      <div className="sidebar__foot">
+        <button
+          type="button"
+          className="sidebar__about"
+          aria-label="关于 Agy 管家"
+          onClick={() => {
+            openAbout();
+          }}
+        >
+          <Icon name="info" size={12} />
+          <span>v{CURRENT_VERSION}</span>
+          <span aria-hidden="true">·</span>
+          <span>Lyleway</span>
+          <span className="sidebar__about-hint" aria-hidden="true">
+            关于
+            <Icon name="chevron" size={10} />
+          </span>
+        </button>
+      </div>
       <div
         className={`sidebar__resizer${dragging ? ' is-dragging' : ''}`}
         role="separator"

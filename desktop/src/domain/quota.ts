@@ -8,7 +8,7 @@
  * - domain/types::Account, Bucket, Family, Quota, QuotaKey (POS: 领域类型)
  * [OUTPUT]
  * - familyOf / familyKeys / remaining / bucketPct / toneOf: 额度读取
- * - healthOf / selectable / rotationPool / autoPick: 健康度与自动选号
+ * - healthOf / selectable / rotationPool / autoPick / staleReason: 健康度、自动选号与失败说明
  * - FAMILIES / FAMILY_LABEL / FAMILY_SHORT_LABEL / WINDOW_LABELS / LOW_PCT / HEALTHY_PCT: 文案与阈值
  * [POS] 额度读取与自动选号。读取账号还剩多少额度与健康度，并选出自动轮换会话应开始的账号（只考虑能
  *       运行所选模型的账号）。
@@ -138,4 +138,41 @@ export function autoPick(
     }
   }
   return best;
+}
+
+export interface StaleReason {
+  badge: string;
+  detail: string;
+  suggestRelogin: boolean;
+}
+
+/** Explains why cached quota numbers are old and whether re-login is recommended. */
+export function staleReason(quota: Quota): StaleReason | null {
+  if (quota.state !== 'ok' || quota.failure === undefined) return null;
+  if (quota.failure === 'auth_failed') {
+    if ((quota.failures ?? 0) >= 2) {
+      return {
+        badge: '建议重登',
+        detail: '刷新反复失败，请检查网络或重新登录（当前显示为之前的数据）。',
+        suggestRelogin: true,
+      };
+    }
+    return {
+      badge: '刷新受阻',
+      detail: '最近一次登录刷新失败，稍后自动重试（当前显示为之前的数据）。',
+      suggestRelogin: false,
+    };
+  }
+  if (quota.failure === 'timeout' || quota.failure === 'error') {
+    return {
+      badge: '网络异常',
+      detail: '网络或代理异常，当前显示的是上次缓存的数据。',
+      suggestRelogin: false,
+    };
+  }
+  return {
+    badge: '数据较旧',
+    detail: '最近一次更新没有成功，显示的是之前的数据。',
+    suggestRelogin: false,
+  };
 }

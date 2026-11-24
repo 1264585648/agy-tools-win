@@ -8,7 +8,7 @@
  * - domain/format::compactResetLabel, localPart, resetLabel (POS: 文案格式化)
  * - domain/gemini4::hasGemini4, modelsOf (POS: Gemini 4 支持判定)
  * - domain/quota::AccountHealth, bucketPct, FAMILIES, FAMILY_LABEL, FAMILY_SHORT_LABEL,
- *   familyKeys, HEALTH_TEXT, healthOf, toneOf, WINDOW_LABELS (POS: 额度读取与自动选号)
+ *   familyKeys, HEALTH_TEXT, healthOf, staleReason, toneOf, WINDOW_LABELS (POS: 额度读取与自动选号)
  * - domain/types::Account, Family (POS: 领域类型)
  * - state/commands::openAccounts (POS: 用户命令)
  * [OUTPUT]
@@ -29,8 +29,10 @@ import {
   familyKeys,
   healthOf,
   remaining,
+  staleReason,
   toneOf,
   type AccountHealth,
+  type StaleReason,
 } from '../domain/quota';
 import type { Account, Family } from '../domain/types';
 import { openAccounts } from '../state/commands';
@@ -39,9 +41,6 @@ import { Gemini4Badge } from './ui/Gemini4Badge';
 import { Icon } from './ui/Icon';
 import { QuotaBar } from './ui/QuotaBar';
 import { TierBadge } from './ui/TierBadge';
-
-const STALE_NOTE = '数据较旧';
-const STALE_HINT = '最近一次更新没有成功，显示的是之前的数据。';
 
 interface WindowCellProps {
   account: Account;
@@ -71,9 +70,13 @@ function WindowCell({ account, family, index, now }: WindowCellProps) {
 }
 
 /** Why the account shows no (or old) numbers; null when its numbers are current. */
-function noteOf(account: Account, health: AccountHealth): string | null {
-  if (health !== 'ok') return HEALTH_TEXT[health];
-  return account.quota.failure === undefined ? null : STALE_NOTE;
+function noteOf(
+  health: AccountHealth,
+  stale: StaleReason | null,
+): { text: string; hint?: string; urgent?: boolean } | null {
+  if (health !== 'ok') return { text: HEALTH_TEXT[health] };
+  if (stale === null) return null;
+  return { text: stale.badge, hint: stale.detail, urgent: stale.suggestRelogin };
 }
 
 /** The email and the models each family offers, for the hover tooltip. */
@@ -99,7 +102,8 @@ export function AccountRow({
   busy?: boolean;
 }) {
   const health = healthOf(account);
-  const note = noteOf(account, health);
+  const stale = staleReason(account.quota);
+  const note = noteOf(health, stale);
   const lowest = remaining(account.quota, null, now);
   const rowClass = [
     'account-row',
@@ -130,8 +134,11 @@ export function AccountRow({
             </span>
           )}
           {note !== null ? (
-            <span className="account-row__note" title={health === 'ok' ? STALE_HINT : undefined}>
-              {note}
+            <span
+              className={`account-row__note${note.urgent ? ' is-urgent' : ''}`}
+              title={note.hint}
+            >
+              {note.text}
             </span>
           ) : (
             compact &&

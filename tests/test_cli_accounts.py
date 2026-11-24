@@ -56,7 +56,10 @@ class AccountsCommandTest(CoreCommandTest):
         assert isinstance(fresh, dict) and isinstance(stale, dict)
         self.assertEqual(fresh["state"], "ok")
         self.assertEqual(fresh["buckets"], {"gw": {"pct": 90, "reset": "2026-11-20T00:00:00Z"}})
-        self.assertEqual((stale["state"], stale["failure"]), ("ok", "timeout"))
+        self.assertEqual(
+            (stale["state"], stale["failure"], stale["failures"]),
+            ("ok", "timeout", 1),
+        )
         self.assertEqual(stale["stale_for"], 105.0)
 
     def test_the_raw_text_of_a_failed_probe_stays_out_of_the_app_data(self) -> None:
