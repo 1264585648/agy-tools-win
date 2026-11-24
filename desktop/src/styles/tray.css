@@ -251,6 +251,33 @@ html.is-tray body {
   color: var(--warn);
   background: color-mix(in srgb, var(--warn) 11%, transparent);
 }
+.tray-stale {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-2);
+  background: var(--bg-hover);
+}
+.tray-stale.is-urgent {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+}
+.tray-relogin {
+  margin-left: auto;
+  padding: 2px 7px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  flex: none;
+}
+.tray-relogin:hover {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
 
 .tray-update {
   display: flex;

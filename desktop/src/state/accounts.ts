@@ -15,8 +15,10 @@
 import { create } from 'zustand';
 import { getBridge } from '../bridge';
 import type { RefreshEvent } from '../bridge';
+import { localPart } from '../domain/format';
 import { assignColors } from '../domain/palette';
 import type { ColorAssignments } from '../domain/palette';
+import { healthOf, staleReason } from '../domain/quota';
 import { countryPageUrl } from '../domain/region';
 import { traySummary } from '../domain/tray';
 import type { Account, AccountsSnapshot } from '../domain/types';
@@ -52,7 +54,34 @@ export function accountOf(snapshot: AccountsSnapshot | null, email: string): Acc
   return snapshot?.accounts.find((account) => account.email === email);
 }
 
+function reportRefreshOutcome(accounts: readonly Account[], exitCode: number | null): void {
+  const ui = useUi.getState();
+  const relogin = accounts.filter(
+    (account) => healthOf(account) === 'login' || staleReason(account.quota)?.suggestRelogin === true,
+  );
+  if (relogin.length > 0) {
+    const names = relogin.map((account) => localPart(account.email)).join('、');
+    ui.notify(`账号登录已失效（${names}），请到账号管理重新登录`, 'error');
+    return;
+  }
+  const failed = accounts.filter(
+    (account) => healthOf(account) === 'unreachable' || staleReason(account.quota) !== null,
+  );
+  if (failed.length > 0) {
+    const names = failed.map((account) => localPart(account.email)).join('、');
+    ui.notify(`部分账号额度刷新失败（${names}），请检查网络或代理`, 'error');
+    return;
+  }
+  if (exitCode !== null && exitCode !== 0) {
+    ui.notify('刷新额度没有成功，请检查网络后重试', 'error');
+    return;
+  }
+  ui.notify('已刷新全部账号额度', 'success');
+}
+
 export const useAccounts = create<AccountsState>()((set, get) => {
+  let manualRefresh = false;
+
   const syncTrayWith = (snapshot: AccountsSnapshot | null) => {
     if (!snapshot) return;
     const updateVersion = useUi.getState().availableUpdate?.version;
@@ -92,10 +121,12 @@ export const useAccounts = create<AccountsState>()((set, get) => {
 
     refreshQuota: async (force = false) => {
       if (get().refresh) return;
+      manualRefresh = force;
       set({ refresh: { position: 0, total: 0 } });
       try {
         await getBridge().startRefresh(force);
       } catch (error) {
+        manualRefresh = false;
         set({ refresh: null });
         useUi.getState().notify(errorMessage(error), 'error');
       }
@@ -110,10 +141,19 @@ export const useAccounts = create<AccountsState>()((set, get) => {
         case 'yielded':
           setTimeout(() => void get().refreshQuota(false), RETRY_AFTER_YIELD_MS);
           break;
-        case 'exit':
+        case 'exit': {
+          const wasManual = manualRefresh;
+          manualRefresh = false;
           set({ refresh: null, refreshedAt: Date.now() });
-          void get().reload();
+          void get()
+            .reload()
+            .then(() => {
+              if (!wasManual) return;
+              const accounts = get().snapshot?.accounts ?? [];
+              reportRefreshOutcome(accounts, event.code);
+            });
           break;
+        }
         case 'done':
           break;
       }

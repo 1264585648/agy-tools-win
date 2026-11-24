@@ -33,6 +33,7 @@ import {
   familyKeys,
   healthOf,
   remaining,
+  staleReason,
   toneOf,
 } from '../domain/quota';
 import type { Account, Family } from '../domain/types';
@@ -89,9 +90,11 @@ function PopoverAccountCard({
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const health = healthOf(account);
+  const stale = staleReason(account.quota);
   const showQuota = health === 'ok' || (health === 'unreachable' && account.quota.buckets !== undefined);
   const geminiLeft = showQuota ? remaining(account.quota, 'gemini', now) : null;
   const claudeLeft = showQuota ? remaining(account.quota, 'claude', now) : null;
+  const needsRelogin = health === 'login' || stale?.suggestRelogin === true;
 
   return (
     <div className={`tray-card ${isSlot ? 'tray-card--active' : ''}`}>
@@ -126,6 +129,14 @@ function PopoverAccountCard({
           <div className="tray-card__badges">
             <TierBadge tier={account.tier} />
             <Gemini4Badge support={hasGemini4(account)} />
+            {stale && (
+              <span
+                className={`tray-stale ${stale.suggestRelogin ? 'is-urgent' : ''}`}
+                title={stale.detail}
+              >
+                {stale.badge}
+              </span>
+            )}
             {collapsed && (
               <span className="tray-summary">
                 {showQuota
@@ -139,15 +150,45 @@ function PopoverAccountCard({
 
       {!collapsed &&
         (showQuota ? (
-          <div className="tray-card__quotas">
-            {FAMILIES.map((family) => (
-              <PopoverFamilyRow key={family} account={account} family={family} now={now} />
-            ))}
-          </div>
+          <>
+            <div className="tray-card__quotas">
+              {FAMILIES.map((family) => (
+                <PopoverFamilyRow key={family} account={account} family={family} now={now} />
+              ))}
+            </div>
+            {stale && (
+              <div className={`tray-card__note ${stale.suggestRelogin ? 'tray-card__note--warn' : ''}`}>
+                <Icon name="alert" size={13} />
+                <span>{stale.detail}</span>
+                {needsRelogin && (
+                  <button
+                    type="button"
+                    className="tray-relogin"
+                    onClick={() => {
+                      void (getBridge().showMain?.() ?? Promise.resolve());
+                    }}
+                  >
+                    去重登
+                  </button>
+                )}
+              </div>
+            )}
+          </>
         ) : (
           <div className={`tray-card__note ${health === 'pending' ? '' : 'tray-card__note--warn'}`}>
             <Icon name={health === 'pending' ? 'refresh' : 'alert'} size={13} />
             <span>{HEALTH_TEXT[health]}</span>
+            {needsRelogin && (
+              <button
+                type="button"
+                className="tray-relogin"
+                onClick={() => {
+                  void (getBridge().showMain?.() ?? Promise.resolve());
+                }}
+              >
+                去重登
+              </button>
+            )}
           </div>
         ))}
     </div>

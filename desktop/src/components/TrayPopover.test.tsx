@@ -26,6 +26,7 @@ describe('TrayPopover', () => {
     expect(screen.getByText('78%')).toBeInTheDocument();
     expect(screen.getByText('92%')).toBeInTheDocument();
     expect(screen.getByText('需要重新登录')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '去重登' })).toBeInTheDocument();
     expect(screen.queryByText(/\d{5,} 天前/)).not.toBeInTheDocument();
   });
 

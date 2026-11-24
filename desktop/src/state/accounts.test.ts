@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { account } from '../bridge/mock-data';
 import { installBridge, resetApp } from '../test/harness';
 import { accountOf, useAccounts } from './accounts';
 import { useUi } from './ui';
@@ -141,5 +142,28 @@ describe('refreshQuota', () => {
 
     expect(useAccounts.getState().refresh).toBeNull();
     expect(toasts()).toEqual(['找不到核心程序']);
+  });
+
+  it('notifies the user to re-login when manual refresh sees expired credentials', async () => {
+    installBridge();
+    await useAccounts.getState().refreshQuota(true);
+    useAccounts.getState().handleRefresh({ event: 'exit', code: 0 });
+    await vi.waitFor(() => {
+      expect(toasts()).toEqual(['账号登录已失效（dave），请到账号管理重新登录']);
+    });
+  });
+
+  it('notifies success when manual refresh finishes with all accounts healthy', async () => {
+    installBridge({
+      snapshot: {
+        slot_email: 'alice@gmail.com',
+        accounts: [account('alice@gmail.com')],
+      },
+    });
+    await useAccounts.getState().refreshQuota(true);
+    useAccounts.getState().handleRefresh({ event: 'exit', code: 0 });
+    await vi.waitFor(() => {
+      expect(toasts()).toEqual(['已刷新全部账号额度']);
+    });
   });
 });
