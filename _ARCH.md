@@ -12,7 +12,6 @@ agy 管家：Antigravity CLI（agy）的多账号工具，由 Python 核心 agyl
 | 文件 | 地位 | 职责 | I/O/P |
 | --- | --- | --- | --- |
 | `.gitignore` | 配置 | 忽略的生成物、缓存与个人规则文件。 | — |
-| `.github/` | 配置 | GitHub Actions CI 工作流配置（Python 与桌面端检查）。 | — |
 | `ARCHITECTURE.md` | 文档 | 整体架构：三层构成、模块导航、关键数据流、数据与文件、核心依赖与架构约束。 | — |
 | `LICENSE` | 文档 | MIT 开源协议。 | — |
 | `README.md` | 文档 | 仓库说明：核心特性、环境要求、快速安装与常用命令。 | — |
