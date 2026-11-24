@@ -51,6 +51,7 @@ interface Commands {
   close_session: { args: { id: string }; result: undefined };
   running_sessions: { args: undefined; result: number };
   quit_app: { args: undefined; result: undefined };
+  show_main: { args: undefined; result: undefined };
   update_tray: { args: { summary: TraySummary }; result: undefined };
 }
 
@@ -84,6 +85,7 @@ interface Events {
   'session-exit': { id: string; code: number | null };
   menu: MenuAction;
   'close-requested': null;
+  'tray-sync': null;
 }
 
 function subscribe<K extends keyof Events>(
@@ -141,9 +143,13 @@ export const tauriBridge: Bridge = {
   },
   runningSessions: () => call('running_sessions'),
   quit: () => call('quit_app'),
+  showMain: () => call('show_main'),
   updateTray: (summary) => call('update_tray', { summary }),
 
   onRefresh: (handler) => subscribe('refresh', handler),
+  onTraySync: (handler) => subscribe('tray-sync', () => {
+    handler();
+  }),
   onAddAccount: (handler) => subscribe('add-account', handler),
   onSessionStatus: (handler) =>
     subscribe('session-status', ({ id, status }) => {

@@ -1,30 +1,36 @@
-//! The macOS menu bar tray icon and dynamic account summary menu.
+//! The macOS menu bar tray icon and rich popover window.
 
 // [INPUT]
 // - serde::Deserialize
 // [OUTPUT]
 // - TraySummary: 前端传入的托盘摘要结构
-// - build: 初始化系统托盘图标与默认菜单
-// - update: 用最新账号摘要刷新托盘菜单
-// [POS] 状态栏托盘。在 macOS 菜单栏展示图标，点击即可查看当前槽位与各账号额度摘要，并可快捷刷新或唤起主窗口。
+// - build: 初始化系统托盘图标、右键菜单与悬浮窗
+// - update: 通知悬浮窗同步最新账号状态
+// - handle_window_event: 处理悬浮窗失焦自动隐藏与关闭拦截
+// - show_main_window / open_tray: 唤起主窗口或切换托盘悬浮窗
+// [POS] 状态栏托盘。左键点击图标弹出精美的账号额度悬浮卡片，右键提供快捷菜单。
 
 use serde::Deserialize;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuBuilder, MenuItem};
-use tauri::tray::{TrayIcon, TrayIconBuilder};
-use tauri::{AppHandle, Emitter, Manager, Runtime};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use tauri::{
+    AppHandle, Emitter, Manager, PhysicalPosition, Position, Runtime, WebviewUrl,
+    WebviewWindowBuilder, Window, WindowEvent,
+};
 
 const TRAY_ID: &str = "main";
+pub const TRAY_WINDOW_LABEL: &str = "tray";
+const POPOVER_WIDTH: f64 = 368.0;
+const POPOVER_HEIGHT: f64 = 480.0;
 const TRAY_ICON_BYTES: &[u8] = include_bytes!("../icons/tray.png");
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct TraySummary {
     pub slot_label: String,
-    pub lines: Vec<String>,
-    pub update_label: Option<String>,
 }
 
-fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
+pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
@@ -32,46 +38,74 @@ fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-fn build_menu<R: Runtime>(app: &AppHandle<R>, summary: Option<&TraySummary>) -> tauri::Result<Menu<R>> {
-    let mut builder = MenuBuilder::new(app);
-    if let Some(summary) = summary {
-        let slot = MenuItem::with_id(app, "tray-slot", &summary.slot_label, false, None::<&str>)?;
-        builder = builder.item(&slot).separator();
-        if summary.lines.is_empty() {
-            let empty = MenuItem::with_id(app, "tray-empty", "暂无已添加账号", false, None::<&str>)?;
-            builder = builder.item(&empty);
-        } else {
-            for (index, line) in summary.lines.iter().enumerate() {
-                let item = MenuItem::with_id(
-                    app,
-                    format!("tray-account-{index}"),
-                    line,
-                    false,
-                    None::<&str>,
-                )?;
-                builder = builder.item(&item);
-            }
-        }
-    } else {
-        let loading = MenuItem::with_id(app, "tray-loading", "正在读取账号信息…", false, None::<&str>)?;
-        builder = builder.item(&loading);
+fn ensure_tray_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::WebviewWindow<R>> {
+    if let Some(window) = app.get_webview_window(TRAY_WINDOW_LABEL) {
+        return Ok(window);
     }
+    WebviewWindowBuilder::new(
+        app,
+        TRAY_WINDOW_LABEL,
+        WebviewUrl::App("index.html?view=tray".into()),
+    )
+    .title("Agy 管家状态")
+    .inner_size(POPOVER_WIDTH, POPOVER_HEIGHT)
+    .resizable(false)
+    .decorations(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .visible(false)
+    .build()
+}
 
+fn position_under_tray<R: Runtime>(
+    window: &tauri::WebviewWindow<R>,
+    rect: &tauri::Rect,
+) {
+    let scale = window.scale_factor().unwrap_or(2.0);
+    let icon_pos = rect.position.to_physical::<f64>(scale);
+    let icon_size = rect.size.to_physical::<f64>(scale);
+    let win_w = POPOVER_WIDTH * scale;
+    let margin = (6.0 * scale).round() as i32;
+
+    let mut x = (icon_pos.x + icon_size.width / 2.0 - win_w / 2.0).round() as i32;
+    let y = (icon_pos.y + icon_size.height).round() as i32 + margin;
+
+    if let Ok(Some(monitor)) = window.current_monitor() {
+        let m_pos = monitor.position();
+        let m_size = monitor.size();
+        let max_x = m_pos.x + m_size.width as i32 - win_w.round() as i32 - margin;
+        let min_x = m_pos.x + margin;
+        if max_x >= min_x {
+            x = x.clamp(min_x, max_x);
+        }
+    }
+    let _ = window.set_position(Position::Physical(PhysicalPosition::new(x, y)));
+}
+
+fn toggle_popover<R: Runtime>(app: &AppHandle<R>, rect: &tauri::Rect) {
+    let Ok(window) = ensure_tray_window(app) else {
+        return;
+    };
+    if window.is_visible().unwrap_or(false) {
+        let _ = window.hide();
+        return;
+    }
+    position_under_tray(&window, rect);
+    let _ = window.show();
+    let _ = window.set_focus();
+    let _ = app.emit_to(TRAY_WINDOW_LABEL, "tray-sync", ());
+}
+
+fn build_context_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
+    let show = MenuItem::with_id(app, "tray-show", "打开主窗口", true, None::<&str>)?;
     let refresh = MenuItem::with_id(app, "tray-refresh", "刷新额度", true, None::<&str>)?;
     let accounts = MenuItem::with_id(app, "tray-accounts", "账号管理…", true, None::<&str>)?;
-    let show = MenuItem::with_id(app, "tray-show", "打开主窗口", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "tray-quit", "退出 Agy 管家", true, None::<&str>)?;
 
-    builder = builder.separator();
-    if let Some(label) = summary.and_then(|s| s.update_label.as_deref()) {
-        let update_item = MenuItem::with_id(app, "tray-update", label, true, None::<&str>)?;
-        builder = builder.item(&update_item);
-    }
-
-    builder
+    MenuBuilder::new(app)
+        .item(&show)
         .item(&refresh)
         .item(&accounts)
-        .item(&show)
         .separator()
         .item(&quit)
         .build()
@@ -79,26 +113,36 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>, summary: Option<&TraySummary>) -> 
 
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<TrayIcon<R>> {
     let icon = Image::from_bytes(TRAY_ICON_BYTES)?;
-    let menu = build_menu(app, None)?;
+    let menu = build_context_menu(app)?;
+    let _ = ensure_tray_window(app);
+
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(icon)
         .icon_as_template(true)
         .tooltip("Agy 管家")
         .menu(&menu)
-        .show_menu_on_left_click(true)
+        .show_menu_on_left_click(false)
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                rect,
+                ..
+            } = event
+            {
+                toggle_popover(tray.app_handle(), &rect);
+            }
+        })
         .on_menu_event(|app, event| match event.id().as_ref() {
+            "tray-show" => {
+                show_main_window(app);
+            }
             "tray-refresh" => {
                 let _ = app.emit("menu", "refresh-quota");
-            }
-            "tray-update" => {
-                let _ = app.emit("menu", "open-update");
             }
             "tray-accounts" => {
                 show_main_window(app);
                 let _ = app.emit("menu", "accounts");
-            }
-            "tray-show" => {
-                show_main_window(app);
             }
             "tray-quit" => {
                 show_main_window(app);
@@ -110,9 +154,27 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<TrayIcon<R>> {
 }
 
 pub fn update<R: Runtime>(app: &AppHandle<R>, summary: &TraySummary) -> tauri::Result<()> {
-    let Some(tray) = app.tray_by_id(TRAY_ID) else {
-        return Ok(());
-    };
-    let menu = build_menu(app, Some(summary))?;
-    tray.set_menu(Some(menu))
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let _ = tray.set_tooltip(Some(&summary.slot_label));
+    }
+    let _ = app.emit_to(TRAY_WINDOW_LABEL, "tray-sync", ());
+    Ok(())
+}
+
+/// Keeps the tray popover ephemeral: blur or close hides it rather than destroying or quitting.
+pub fn handle_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) -> bool {
+    if window.label() != TRAY_WINDOW_LABEL {
+        return false;
+    }
+    match event {
+        WindowEvent::Focused(false) => {
+            let _ = window.hide();
+        }
+        WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            let _ = window.hide();
+        }
+        _ => {}
+    }
+    true
 }

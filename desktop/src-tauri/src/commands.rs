@@ -152,3 +152,11 @@ pub fn quit_app(app: AppHandle) {
 pub fn update_tray(app: AppHandle, summary: crate::tray::TraySummary) -> Result<(), String> {
     crate::tray::update(&app, &summary).map_err(|err| err.to_string())
 }
+
+#[tauri::command]
+pub fn show_main(app: AppHandle) {
+    if let Some(tray) = app.get_webview_window(crate::tray::TRAY_WINDOW_LABEL) {
+        let _ = tray.hide();
+    }
+    crate::tray::show_main_window(&app);
+}

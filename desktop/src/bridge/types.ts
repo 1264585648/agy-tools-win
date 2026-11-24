@@ -75,9 +75,11 @@ export interface Bridge {
   closeSession: (id: string) => void;
   runningSessions: () => Promise<number>;
   quit: () => Promise<void>;
+  showMain?: () => Promise<void>;
   updateTray: (summary: TraySummary) => Promise<void>;
 
   onRefresh: (handler: (event: RefreshEvent) => void) => Unsubscribe;
+  onTraySync?: (handler: () => void) => Unsubscribe;
   onAddAccount: (handler: (event: AddAccountEvent) => void) => Unsubscribe;
   onSessionStatus: (handler: (id: string, status: SessionStatus) => void) => Unsubscribe;
   onSessionExit: (handler: (id: string, code: number | null) => void) => Unsubscribe;

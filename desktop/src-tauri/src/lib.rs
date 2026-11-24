@@ -44,6 +44,9 @@ pub fn run() {
             let _ = app.emit("menu", event.id().as_ref());
         })
         .on_window_event(|window, event| {
+            if tray::handle_window_event(window, event) {
+                return;
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let app = window.app_handle();
                 if app.state::<Sessions>().running() > 0 {
@@ -79,6 +82,7 @@ pub fn run() {
             commands::running_sessions,
             commands::quit_app,
             commands::update_tray,
+            commands::show_main,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build the app")
