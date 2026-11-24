@@ -23,6 +23,7 @@ import type {
   Bridge,
   MenuAction,
   RefreshEvent,
+  TraySummary,
   Unsubscribe,
 } from './types';
 
@@ -50,6 +51,7 @@ interface Commands {
   close_session: { args: { id: string }; result: undefined };
   running_sessions: { args: undefined; result: number };
   quit_app: { args: undefined; result: undefined };
+  update_tray: { args: { summary: TraySummary }; result: undefined };
 }
 
 type CallArgs<K extends keyof Commands> = Commands[K]['args'] extends undefined
@@ -139,6 +141,7 @@ export const tauriBridge: Bridge = {
   },
   runningSessions: () => call('running_sessions'),
   quit: () => call('quit_app'),
+  updateTray: (summary) => call('update_tray', { summary }),
 
   onRefresh: (handler) => subscribe('refresh', handler),
   onAddAccount: (handler) => subscribe('add-account', handler),

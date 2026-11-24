@@ -147,3 +147,8 @@ pub fn running_sessions(sessions: State<'_, Sessions>) -> usize {
 pub fn quit_app(app: AppHandle) {
     app.exit(0);
 }
+
+#[tauri::command]
+pub fn update_tray(app: AppHandle, summary: crate::tray::TraySummary) -> Result<(), String> {
+    crate::tray::update(&app, &summary).map_err(|err| err.to_string())
+}

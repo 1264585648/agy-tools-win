@@ -22,6 +22,7 @@ mod sessions;
 mod shell_env;
 mod status;
 mod stream;
+mod tray;
 
 use sessions::Sessions;
 use stream::Streams;
@@ -51,7 +52,8 @@ pub fn run() {
                 }
             }
         })
-        .setup(|_| {
+        .setup(|app| {
+            tray::build(app.handle())?;
             // Resolving the login-shell environment takes a moment; do it before it is needed.
             std::thread::spawn(|| {
                 status::remove_stale(&status::directory(&shell_env::home()));
@@ -76,6 +78,7 @@ pub fn run() {
             commands::close_session,
             commands::running_sessions,
             commands::quit_app,
+            commands::update_tray,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build the app")

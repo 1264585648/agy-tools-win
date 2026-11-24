@@ -18,6 +18,7 @@ import type { RefreshEvent } from '../bridge';
 import { assignColors } from '../domain/palette';
 import type { ColorAssignments } from '../domain/palette';
 import { countryPageUrl } from '../domain/region';
+import { traySummary } from '../domain/tray';
 import type { Account, AccountsSnapshot } from '../domain/types';
 import { loadColors, saveColors } from './prefs';
 import { errorMessage, useUi } from './ui';
@@ -59,6 +60,9 @@ export const useAccounts = create<AccountsState>()((set, get) => {
     );
     if (JSON.stringify(colors) !== JSON.stringify(previous)) saveColors(colors);
     set({ snapshot, colors });
+    void getBridge()
+      .updateTray(traySummary(snapshot, Date.now()))
+      .catch(() => undefined);
   };
 
   return {

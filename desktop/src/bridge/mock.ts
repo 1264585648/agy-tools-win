@@ -324,6 +324,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
     },
     runningSessions: () => answer(live.size),
     quit: () => answer(undefined),
+    updateTray: () => answer(undefined),
 
     onRefresh: (handler) => refresh.add(handler),
     onAddAccount: (handler) => adding.add(handler),
