@@ -145,10 +145,14 @@ html.is-tray body {
   color: var(--accent);
   flex: none;
 }
-.tray-rot {
-  display: inline-flex;
-  color: var(--text-3);
-  margin-left: auto;
+.tray-rot-pill {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-2);
+  background: var(--bg-hover);
+  border: 1px solid var(--border);
 }
 .tray-collapse {
   display: inline-flex;
@@ -162,6 +166,7 @@ html.is-tray body {
   background: transparent;
   color: var(--text-3);
   cursor: pointer;
+  margin-left: auto;
   transition:
     background var(--fast) var(--ease),
     color var(--fast) var(--ease);
@@ -169,14 +174,6 @@ html.is-tray body {
 .tray-collapse:hover {
   background: var(--bg-hover);
   color: var(--text);
-}
-.tray-rot + .tray-collapse {
-  margin-left: 2px;
-}
-.tray-collapse:first-child,
-.tray-pill--active + .tray-collapse,
-.tray-card__name + .tray-collapse {
-  margin-left: auto;
 }
 
 .tray-card__badges {

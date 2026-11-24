@@ -95,6 +95,8 @@ function PopoverAccountCard({
   const geminiLeft = showQuota ? remaining(account.quota, 'gemini', now) : null;
   const claudeLeft = showQuota ? remaining(account.quota, 'claude', now) : null;
   const needsRelogin = health === 'login' || stale?.suggestRelogin === true;
+  const inRotation =
+    account.in_rotation && health !== 'login' && health !== 'region' && health !== 'unavailable';
 
   return (
     <div className={`tray-card ${isSlot ? 'tray-card--active' : ''}`}>
@@ -106,11 +108,6 @@ function PopoverAccountCard({
               {localPart(account.email)}
             </span>
             {isSlot && <span className="tray-pill tray-pill--active">当前槽位</span>}
-            {account.in_rotation && health !== 'login' && health !== 'region' && health !== 'unavailable' && (
-              <span className="tray-rot" title="参与自动轮换">
-                <Icon name="rotate" size={11} />
-              </span>
-            )}
             <button
               type="button"
               className="tray-collapse"
@@ -129,6 +126,7 @@ function PopoverAccountCard({
           <div className="tray-card__badges">
             <TierBadge tier={account.tier} />
             <Gemini4Badge support={hasGemini4(account)} />
+            {inRotation && <span className="tray-rot-pill">自动轮换</span>}
             {stale && (
               <span
                 className={`tray-stale ${stale.suggestRelogin ? 'is-urgent' : ''}`}
