@@ -3,7 +3,6 @@ set -euo pipefail
 
 REPO="Pursue-LLL/agy-tools"
 APP_NAME="Agy 管家.app"
-ASSET_NAME="Agy-Manager-macOS-arm64.tar.gz"
 INSTALL_DIR="/Applications"
 MODE="release"
 INSTALL_CLI=0
@@ -16,7 +15,7 @@ for arg in "$@"; do
       cat <<'EOF'
 Usage: install.sh [--build] [--cli]
 
-  Default    Download and install Agy 管家.app to /Applications (Apple Silicon)
+  Default    Download and install Agy 管家.app to /Applications (Apple Silicon & Intel Mac)
   --build    Build and install Agy 管家.app from source (requires pnpm & cargo-tauri)
   --cli      Also symlink CLI tools (agy-auto, agyq, agy-who, agy-use) into ~/.local/bin
 EOF
@@ -40,10 +39,16 @@ if ! python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)';
 fi
 
 ARCH="$(uname -m)"
-if [[ "${MODE}" == "release" && "${ARCH}" != "arm64" ]]; then
-  echo "Prebuilt binary is for Apple Silicon (arm64); falling back to source build..."
-  MODE="build"
-fi
+case "${ARCH}" in
+  arm64) ASSET_NAME="Agy-Manager-macOS-arm64.tar.gz" ;;
+  x86_64) ASSET_NAME="Agy-Manager-macOS-x64.tar.gz" ;;
+  *)
+    if [[ "${MODE}" == "release" ]]; then
+      echo "No prebuilt binary for architecture ${ARCH}; falling back to source build..."
+      MODE="build"
+    fi
+    ;;
+esac
 
 TMP_DIR="$(mktemp -d)"
 cleanup() {
