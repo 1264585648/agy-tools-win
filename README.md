@@ -16,14 +16,14 @@ A macOS multi-account desktop manager and quota monitor for the official Antigra
 Requires macOS 12+, Python 3.10+, and the official `agy` CLI installed (`~/.local/bin/agy`).
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Pursue-LLL/agy-tools/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lyleway/agy-tools/main/install.sh | bash
 ```
 
-This downloads the prebuilt desktop app for your Mac (**Apple Silicon `arm64` & Intel `x86_64`**) from [GitHub Releases](https://github.com/Pursue-LLL/agy-tools/releases/latest) and installs **Agy 管家.app** to `/Applications` (no Rust or Node.js required).
+This downloads the prebuilt desktop app for your Mac (**Apple Silicon `arm64` & Intel `x86_64`**) from [GitHub Releases](https://github.com/lyleway/agy-tools/releases/latest) and installs **Agy 管家.app** to `/Applications` (no Rust or Node.js required).
 
 > **Build from source**:
 > ```bash
-> curl -fsSL https://raw.githubusercontent.com/Pursue-LLL/agy-tools/main/install.sh | bash -s -- --build
+> curl -fsSL https://raw.githubusercontent.com/lyleway/agy-tools/main/install.sh | bash -s -- --build
 > ```
 
 ## Features

@@ -16,9 +16,9 @@ export interface ReleaseUpdate {
 }
 
 export const CURRENT_VERSION = pkg.version;
-export const RELEASES_API_URL = 'https://api.github.com/repos/Pursue-LLL/agy-tools/releases/latest';
+export const RELEASES_API_URL = 'https://api.github.com/repos/lyleway/agy-tools/releases/latest';
 export const UPGRADE_COMMAND =
-  'curl -fsSL https://raw.githubusercontent.com/Pursue-LLL/agy-tools/main/install.sh | bash';
+  'curl -fsSL https://raw.githubusercontent.com/lyleway/agy-tools/main/install.sh | bash';
 
 function parseSemver(raw: string): [number, number, number] | null {
   const cleaned = raw.trim().replace(/^v/i, '').split('-')[0] ?? '';

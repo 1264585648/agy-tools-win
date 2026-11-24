@@ -19,13 +19,13 @@ describe('checkLatestRelease', () => {
       json: () =>
         Promise.resolve({
           tag_name: 'v1.2.0',
-          html_url: 'https://github.com/Pursue-LLL/agy-tools/releases/tag/v1.2.0',
+          html_url: 'https://github.com/lyleway/agy-tools/releases/tag/v1.2.0',
         }),
     }) as unknown as typeof fetch;
 
     await expect(checkLatestRelease(fetcher, '1.0.0')).resolves.toEqual({
       version: '1.2.0',
-      url: 'https://github.com/Pursue-LLL/agy-tools/releases/tag/v1.2.0',
+      url: 'https://github.com/lyleway/agy-tools/releases/tag/v1.2.0',
     });
   });
 

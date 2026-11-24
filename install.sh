@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO="Pursue-LLL/agy-tools"
+REPO="lyleway/agy-tools"
 APP_NAME="Agy 管家.app"
 INSTALL_DIR="/Applications"
 MODE="release"

@@ -2,12 +2,33 @@
 
 // [INPUT] 无项目内依赖
 // [OUTPUT]
-// - build: 构建菜单栏
+// - build: 构建菜单栏（含原生「关于 Agy 管家」元数据）
 // [POS] 原生菜单栏。构建应用、会话、编辑、视图、窗口菜单；窗口关心的菜单项由 lib.rs 以 menu
 //       事件转发。
 
-use tauri::menu::{Menu, MenuItem, Submenu, SubmenuBuilder};
+use tauri::image::Image;
+use tauri::menu::{AboutMetadata, AboutMetadataBuilder, Menu, MenuItem, Submenu, SubmenuBuilder};
 use tauri::{AppHandle, Runtime};
+
+const APP_NAME: &str = "Agy 管家";
+const AUTHOR: &str = "Lyleway";
+const REPOSITORY_URL: &str = "https://github.com/lyleway/agy-tools";
+
+fn about_metadata_with_icon(icon: Option<Image<'_>>) -> AboutMetadata<'_> {
+    let credits = format!(
+        "开源的 Antigravity CLI (agy) 多账号桌面管家\n\n\
+         作者：{AUTHOR}\n\
+         协议：MIT License\n\
+         源码：{REPOSITORY_URL}"
+    );
+    AboutMetadataBuilder::new()
+        .name(Some(APP_NAME))
+        .version(Some(env!("CARGO_PKG_VERSION")))
+        .copyright(Some(format!("Copyright © 2026 {AUTHOR}")))
+        .credits(Some(credits))
+        .icon(icon)
+        .build()
+}
 
 fn item<R: Runtime>(
     app: &AppHandle<R>,
@@ -19,8 +40,9 @@ fn item<R: Runtime>(
 }
 
 fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
-    SubmenuBuilder::new(app, "Agy 管家")
-        .about_with_text("关于 Agy 管家", None)
+    let about = about_metadata_with_icon(app.default_window_icon().cloned());
+    SubmenuBuilder::new(app, APP_NAME)
+        .about_with_text("关于 Agy 管家", Some(about))
         .separator()
         .item(&item(app, "accounts", "账号管理…", "CmdOrCtrl+,")?)
         .separator()
@@ -90,4 +112,21 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &window_menu(app)?,
         ],
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn about_metadata_includes_identity_version_and_license() {
+        let meta = about_metadata_with_icon(None);
+        assert_eq!(meta.name.as_deref(), Some("Agy 管家"));
+        assert_eq!(meta.version.as_deref(), Some(env!("CARGO_PKG_VERSION")));
+        assert_eq!(meta.copyright.as_deref(), Some("Copyright © 2026 Lyleway"));
+        let credits = meta.credits.as_deref().unwrap_or_default();
+        assert!(credits.contains("Lyleway"));
+        assert!(credits.contains("MIT License"));
+        assert!(credits.contains("https://github.com/lyleway/agy-tools"));
+    }
 }
