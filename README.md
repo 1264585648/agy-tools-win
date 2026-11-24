@@ -63,7 +63,7 @@ Pass `--cli` to the installer (`bash -s -- --cli`) to symlink the optional CLI w
 
 ## Disclaimer
 
-This project simply wraps and organizes the official `agy` CLI.
+This project simply wraps and unifies the management of the official `agy` CLI, in full compliance with official usage guidelines.
 
 ## License
 
