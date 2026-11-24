@@ -112,7 +112,10 @@ describe('AccountsDialog', () => {
     snapshot.accounts.push(account('erin@gmail.com', { quota: { state: 'unsupported_region' } }));
     await openDialog(snapshot);
 
-    expect(within(card('alice@gmail.com')).getByText(/地区可用/)).toBeInTheDocument();
+    expect(within(card('alice@gmail.com')).getByText(/地区可用/)).toHaveAttribute(
+      'title',
+      '当前出口 IP 所在地区（US），非账号所属国家',
+    );
     const erin = within(card('erin@gmail.com'));
     expect(erin.getByText('地区受限')).toBeInTheDocument();
     expect(erin.getByText('Google 判定该账号所在地区暂不支持 Antigravity。')).toBeInTheDocument();

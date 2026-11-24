@@ -120,12 +120,26 @@ export function AccountCard({ account, now }: { account: Account; now: number })
             {account.auth_method === 'consumer' ? '个人账号' : 'Google 账号'}
             <TierBadge tier={account.tier} />
             {region !== 'unknown' ? (
-              <span className={`account-card__region tone-${REGION_MARK[region].tone}`}>
+              <span
+                className={`account-card__region tone-${REGION_MARK[region].tone}`}
+                title={
+                  account.region_code
+                    ? `当前出口 IP 所在地区（${account.region_code}），非账号所属国家`
+                    : undefined
+                }
+              >
                 {REGION_MARK[region].label}
                 {account.region_code ? ` · ${account.region_code}` : ''}
               </span>
             ) : (
-              account.region_code && <span className="account-card__region">{account.region_code}</span>
+              account.region_code && (
+                <span
+                  className="account-card__region"
+                  title={`当前出口 IP 所在地区（${account.region_code}），非账号所属国家`}
+                >
+                  {account.region_code}
+                </span>
+              )
             )}
             <Gemini4Badge support={hasGemini4(account)} />
           </span>
