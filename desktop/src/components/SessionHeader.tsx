@@ -9,11 +9,11 @@
  * - domain/session::currentAccount, isRotating (POS: 会话状态语义)
  * - domain/types::Session (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
- * - state/commands::requestCloseSession, resumeSession (POS: 用户命令)
+ * - state/commands::requestCloseSession (POS: 用户命令)
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
  * - SessionHeader: 会话标题栏
- * [POS] 会话标题栏。当前会话的标题栏：标题、目录、所用账号与模型，以及重连与关闭按钮。
+ * [POS] 会话标题栏。当前会话的标题栏：标题、目录、所用账号与模型，以及关闭按钮。
  */
 
 import { modelName } from '../domain/catalog';
@@ -22,7 +22,7 @@ import { currentAccount, isRotating } from '../domain/session';
 import type { Session } from '../domain/types';
 import { colorOf } from '../domain/palette';
 import { useAccounts } from '../state/accounts';
-import { requestCloseSession, resumeSession } from '../state/commands';
+import { requestCloseSession } from '../state/commands';
 import { useUi } from '../state/ui';
 import type { TerminalAppearance } from '../terminal/theme';
 import { SessionStateBadge } from './SessionStateBadge';
@@ -106,9 +106,6 @@ export function SessionHeader({
   const notify = useUi((state) => state.notify);
   const modelLabel = useAccounts((state) => modelName(state.snapshot?.accounts ?? [], session.model));
   const themeMeta = APPEARANCE_LABEL[appearance];
-  const conversationId = session.status?.conversation_id ?? '';
-  const busy = session.status?.activity === 'busy' && session.exitCode === undefined;
-  const canReconnect = conversationId !== '' && !busy;
   const copyPath = () => {
     void navigator.clipboard
       .writeText(session.cwd)
@@ -140,20 +137,6 @@ export function SessionHeader({
       <div className="session-header__chips">
         <AccountChip session={session} />
         <span className="chip">{session.model === '' ? '默认模型' : (modelLabel ?? session.model)}</span>
-        {canReconnect && (
-          <button
-            type="button"
-            className="chip chip--button"
-            title="重开终端并续接当前对话（保留上下文）"
-            aria-label="重连当前会话"
-            onClick={() => {
-              void resumeSession(session, session.account).catch(() => undefined);
-            }}
-          >
-            <Icon name="refresh" size={12} />
-            重连
-          </button>
-        )}
         {onCycleAppearance && (
           <button
             type="button"

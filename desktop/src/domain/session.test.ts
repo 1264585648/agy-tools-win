@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { currentAccount, displayStateOf, modeLabel, phaseOf, sessionTitle, statePresentation } from './session';
+import {
+  currentAccount,
+  detectConnectionProblem,
+  displayStateOf,
+  modeLabel,
+  phaseOf,
+  sessionTitle,
+  statePresentation,
+} from './session';
 import type { Session, SessionStatus } from './types';
 
 function session(overrides: Partial<Session> = {}): Session {
@@ -73,5 +81,15 @@ describe('modeLabel', () => {
   it('names the two ways of running', () => {
     expect(modeLabel(session())).toBe('自动轮换');
     expect(modeLabel(session({ account: 'a@x.com' }))).toBe('固定账号');
+  });
+});
+
+describe('detectConnectionProblem', () => {
+  it('detects 401 auth errors and Eligibility Check network errors even with ANSI codes', () => {
+    expect(detectConnectionProblem('\x1b[31mUNAUTHENTICATED (code 401)\x1b[0m: Request had invalid')).toBe('auth');
+    expect(
+      detectConnectionProblem('⚠ Eligibility Check\n  ⎿  Eligibility check failed: Post "https://...": EOF'),
+    ).toBe('network');
+    expect(detectConnectionProblem('Normal assistant output')).toBeNull();
   });
 });

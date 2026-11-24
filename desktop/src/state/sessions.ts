@@ -20,7 +20,14 @@
 import { create } from 'zustand';
 import { getBridge } from '../bridge';
 import { folderName, localPart } from '../domain/format';
-import { currentAccount, displayStateOf, isRotating, phaseOf, sessionTitle } from '../domain/session';
+import {
+  currentAccount,
+  detectConnectionProblem,
+  displayStateOf,
+  isRotating,
+  phaseOf,
+  sessionTitle,
+} from '../domain/session';
 import { AUTO } from '../domain/types';
 import type { Session, SessionStatus } from '../domain/types';
 import { estimateGrid } from '../terminal/geometry';
@@ -51,6 +58,7 @@ interface SessionsState {
   cycle: (step: 1 | -1) => void;
   /** Ends the session if it is still running and removes it. */
   close: (id: string) => void;
+  setConnectionProblem: (id: string, problem: 'auth' | 'network' | undefined) => void;
   applyStatus: (id: string, status: SessionStatus) => void;
   applyExit: (id: string, code: number | null) => void;
   restoreSaved: () => void;
@@ -122,10 +130,19 @@ export const useSessions = create<SessionsState>()((set, get) => {
         },
         { fontSize, theme },
       );
+      const decoder = new TextDecoder();
+      let tail = '';
       let id: string;
       try {
         id = await bridge.createSession({ ...options, resume: options.resume ?? '', ...grid }, (bytes) => {
           terminal.write(bytes);
+          const chunk = decoder.decode(bytes, { stream: true });
+          tail = (tail + chunk).slice(-512);
+          const problem = detectConnectionProblem(tail);
+          if (problem && session.id !== '') {
+            tail = '';
+            get().setConnectionProblem(session.id, problem);
+          }
         });
       } catch (error) {
         terminal.dispose();
@@ -231,6 +248,10 @@ export const useSessions = create<SessionsState>()((set, get) => {
         exitCode: code,
         unread: session.unread || background,
       }));
+    },
+
+    setConnectionProblem: (id, connectionProblem) => {
+      patch(id, (session) => ({ ...session, connectionProblem }));
     },
 
     restoreSaved: () => {

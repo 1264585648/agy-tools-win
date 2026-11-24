@@ -32,6 +32,7 @@ interface BannerContent {
 function useContent(session: Session): BannerContent | null {
   const openDialog = useUi((state) => state.open);
   const close = useSessions((state) => state.close);
+  const setConnectionProblem = useSessions((state) => state.setConnectionProblem);
   const status = session.status;
   const conversation = status?.conversation_id ?? '';
   const again = () => {
@@ -83,7 +84,23 @@ function useContent(session: Session): BannerContent | null {
         ],
       };
     default:
-      return null;
+      if (!session.connectionProblem) return null;
+      return {
+        tone: 'warn',
+        text:
+          session.connectionProblem === 'auth'
+            ? '当前终端登录凭证似乎已失效（401），可重连恢复当前对话'
+            : '当前终端网络连接异常（Eligibility Check 失败），可重连恢复当前对话',
+        actions: [
+          { label: '重连恢复', run: again },
+          {
+            label: '忽略',
+            run: () => {
+              setConnectionProblem(session.id, undefined);
+            },
+          },
+        ],
+      };
   }
 }
 

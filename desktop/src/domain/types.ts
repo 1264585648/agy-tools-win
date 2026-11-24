@@ -108,6 +108,8 @@ export interface Session {
   exitCode?: number | null;
   /** Set when a background session finishes a turn, stops, or needs attention. */
   unread?: boolean;
+  /** Set when PTY output reports an auth (401) or eligibility network failure while still alive. */
+  connectionProblem?: 'auth' | 'network';
 }
 
 export interface RecentConversation {
