@@ -3,7 +3,7 @@
 A macOS multi-account desktop manager and quota monitor for the official Antigravity CLI (`agy`).
 
 > **100% Native Official `agy` CLI — Zero Extra Prompts, Zero Token Overhead, No API Spoofing**  
-> Every session runs the official `agy` binary directly inside a real PTY terminal, **reusing your existing `agy` CLI and client configuration** (settings, MCP servers, skills, rules, and conversation history). **No injected system prompts, no extra wrapper toolkits, and zero extra token overhead** (unlike wrappers such as `t3code` or ACP clients that may inject additional prompts and tool schemas). **No reverse-engineered APIs, no protocol spoofing, and not even ACP** — running a session here is 100% identical to using Antigravity CLI directly in your own terminal. Account switching only swaps your already-authenticated login backup in the macOS Keychain slot between runs, while quota and tier metadata are observed passively via a read-only local loopback relay.
+> Every session runs the official `agy` binary directly inside a real PTY terminal, **reusing your existing `agy` CLI and client configuration** (settings, MCP servers, skills, rules, and conversation history). **No injected system prompts, no extra wrapper toolkits, and zero extra token overhead** (unlike generic ACP clients or wrappers that may inject additional prompts and tool schemas). **No reverse-engineered APIs, no protocol spoofing, and not even ACP** — running a session here is 100% identical to using Antigravity CLI directly in your own terminal. Account switching only swaps your already-authenticated login backup in the macOS Keychain slot between runs, while quota and tier metadata are observed passively via a read-only local loopback relay.
 
 ## Preview
 
@@ -34,9 +34,9 @@ This downloads the prebuilt desktop app for your Mac (**Apple Silicon `arm64` & 
 - **macOS Menu Bar Tray**: Click the status bar icon anytime to view the active slot, per-account tiers/quotas, refresh quotas, or bring back the main window.
 - **Clean Native Workspace**: Built with Tauri v2, React 19, and xterm.js. Multi-session tabs with `⌘1…⌘9` shortcuts, terminal search, dark/light theme toggle, and a collapsible single-line account summary bar.
 
-## Why Native PTY + Supervisor (vs. ACP Wrappers like `t3code`)
+## Why Native PTY + Supervisor (vs. ACP Clients)
 
-| Dimension | `agy-tools` (Native PTY + Supervisor) | ACP-Based Clients (e.g. `t3code`) |
+| Dimension | `agy-tools` (Native PTY + Supervisor) | ACP-Based Clients |
 | --- | --- | --- |
 | **Fidelity & Features** | Runs the official `agy` binary directly in a real PTY — 100% native tool approvals, MCP output, slash commands, shortcuts, and TUI rendering with zero protocol loss. | Must translate agent events into generic JSON-RPC messages and redraw UI; newly added CLI behaviors often lag or lose detail. |
 | **Multi-Account Rotation** | Built-in parent supervisor + Keychain slot swapping + Stop hook detection: automatically switches to a healthy account with remaining quota mid-conversation and resumes the exact `--conversation=<id>`. | Supports configuring multiple `antigravity-acp` `providerInstances` and switching between them manually, without automatic mid-conversation quota-exhaustion handoff. |
