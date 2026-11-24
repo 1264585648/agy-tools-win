@@ -53,7 +53,7 @@ For internal architecture, module layout, and data flows, see [ARCHITECTURE.md](
 
 ## Disclaimer
 
-This project is an independent open-source local utility that orchestrates the official `agy` CLI and macOS Keychain on your machine. It is not affiliated with, endorsed by, or sponsored by Google or Antigravity. Please comply with the terms of service of the respective platforms and keep your local Keychain credentials secure.
+This project simply wraps and organizes the official `agy` CLI.
 
 ## License
 
