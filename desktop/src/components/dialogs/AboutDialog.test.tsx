@@ -20,7 +20,7 @@ describe('AboutDialog', () => {
 
     const entry = await screen.findByRole('button', { name: '关于 Agy 管家' });
     expect(entry).toHaveTextContent(`v${CURRENT_VERSION}`);
-    expect(entry).toHaveTextContent('Lyleway');
+    expect(entry).toHaveTextContent('by Lyleway');
 
     await user.click(entry);
     const dialog = await screen.findByRole('dialog', { name: '关于 Agy 管家' });

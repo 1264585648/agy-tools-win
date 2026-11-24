@@ -82,7 +82,7 @@ export function Sidebar({ width = SIDEBAR_WIDTH_DEFAULT, onResize, onResizeEnd }
           <Icon name="info" size={12} />
           <span>v{CURRENT_VERSION}</span>
           <span aria-hidden="true">·</span>
-          <span>Lyleway</span>
+          <span>by Lyleway</span>
           <span className="sidebar__about-hint" aria-hidden="true">
             关于
             <Icon name="chevron" size={10} />
