@@ -2,6 +2,7 @@
  * [INPUT]
  * - bridge::getBridge, RefreshEvent (POS: 后端桥入口)
  * - domain/palette::assignColors, ColorAssignments (POS: 账号配色)
+ * - domain/quota::hasDueAccount, healthOf, needsAutoRefresh, staleReason (POS: 额度读取与自动选号)
  * - domain/region::countryPageUrl (POS: 账号地区)
  * - domain/types::Account, AccountsSnapshot (POS: 领域类型)
  * - state/prefs::loadColors, saveColors (POS: 本地偏好)
@@ -9,6 +10,7 @@
  * [OUTPUT]
  * - useAccounts: 账号状态仓库
  * - accountOf: 按邮箱取账号
+ * - isWindowActive: 当前窗口是否处于前台可见且聚焦状态
  * [POS] 账号状态。账号快照、账号颜色与额度刷新进度；刷新、轮换开关、移除账号都经桥完成。
  */
 
@@ -18,7 +20,7 @@ import type { RefreshEvent } from '../bridge';
 import { localPart } from '../domain/format';
 import { assignColors } from '../domain/palette';
 import type { ColorAssignments } from '../domain/palette';
-import { healthOf, staleReason } from '../domain/quota';
+import { hasDueAccount, healthOf, needsAutoRefresh, staleReason } from '../domain/quota';
 import { countryPageUrl } from '../domain/region';
 import { traySummary } from '../domain/tray';
 import type { Account, AccountsSnapshot } from '../domain/types';
@@ -54,6 +56,13 @@ export function accountOf(snapshot: AccountsSnapshot | null, email: string): Acc
   return snapshot?.accounts.find((account) => account.email === email);
 }
 
+/** Auto refreshes run only while the current window is visible and focused. */
+export function isWindowActive(): boolean {
+  if (typeof document === 'undefined') return true;
+  if (document.hidden) return false;
+  return typeof document.hasFocus !== 'function' || document.hasFocus();
+}
+
 function reportRefreshOutcome(accounts: readonly Account[], exitCode: number | null): void {
   const ui = useUi.getState();
   const relogin = accounts.filter(
@@ -81,6 +90,15 @@ function reportRefreshOutcome(accounts: readonly Account[], exitCode: number | n
 
 export const useAccounts = create<AccountsState>()((set, get) => {
   let manualRefresh = false;
+  let yieldedRefresh = false;
+  let yieldRetryTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const clearYieldRetry = () => {
+    if (yieldRetryTimer !== null) {
+      clearTimeout(yieldRetryTimer);
+      yieldRetryTimer = null;
+    }
+  };
 
   const syncTrayWith = (snapshot: AccountsSnapshot | null) => {
     if (!snapshot) return;
@@ -101,6 +119,31 @@ export const useAccounts = create<AccountsState>()((set, get) => {
     syncTrayWith(snapshot);
   };
 
+  const runRefresh = async (force: boolean, bypassCooldown: boolean) => {
+    const { refresh, snapshot, refreshedAt } = get();
+    if (refresh) return;
+    if (!force) {
+      if (!isWindowActive()) return;
+      const nowMs = Date.now();
+      const ready = bypassCooldown
+        ? snapshot === null || (snapshot.accounts.length > 0 && hasDueAccount(snapshot, nowMs))
+        : needsAutoRefresh(snapshot, refreshedAt, nowMs);
+      if (!ready) return;
+    }
+    clearYieldRetry();
+    manualRefresh = force;
+    yieldedRefresh = false;
+    set({ refresh: { position: 0, total: 0 } });
+    try {
+      await getBridge().startRefresh(force);
+    } catch (error) {
+      manualRefresh = false;
+      yieldedRefresh = false;
+      set({ refresh: null });
+      useUi.getState().notify(errorMessage(error), 'error');
+    }
+  };
+
   return {
     snapshot: null,
     colors: loadColors(),
@@ -119,18 +162,7 @@ export const useAccounts = create<AccountsState>()((set, get) => {
       }
     },
 
-    refreshQuota: async (force = false) => {
-      if (get().refresh) return;
-      manualRefresh = force;
-      set({ refresh: { position: 0, total: 0 } });
-      try {
-        await getBridge().startRefresh(force);
-      } catch (error) {
-        manualRefresh = false;
-        set({ refresh: null });
-        useUi.getState().notify(errorMessage(error), 'error');
-      }
-    },
+    refreshQuota: (force = false) => runRefresh(force, false),
 
     handleRefresh: (event) => {
       switch (event.event) {
@@ -139,12 +171,19 @@ export const useAccounts = create<AccountsState>()((set, get) => {
           void get().reload();
           break;
         case 'yielded':
-          setTimeout(() => void get().refreshQuota(false), RETRY_AFTER_YIELD_MS);
+          yieldedRefresh = true;
+          clearYieldRetry();
+          yieldRetryTimer = setTimeout(() => {
+            yieldRetryTimer = null;
+            if (isWindowActive()) void runRefresh(false, true);
+          }, RETRY_AFTER_YIELD_MS);
           break;
         case 'exit': {
           const wasManual = manualRefresh;
+          const wasYielded = yieldedRefresh;
           manualRefresh = false;
-          set({ refresh: null, refreshedAt: Date.now() });
+          yieldedRefresh = false;
+          set(wasYielded ? { refresh: null } : { refresh: null, refreshedAt: Date.now() });
           void get()
             .reload()
             .then(() => {

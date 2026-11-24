@@ -134,6 +134,47 @@ describe('refreshQuota', () => {
     expect(start).toHaveBeenCalledTimes(2);
   });
 
+  it('skips automatic refresh when window is inactive or cache is still fresh', async () => {
+    const freshChecked = Date.now() / 1000 - 10 * 60;
+    const bridge = installBridge({
+      snapshot: {
+        slot_email: 'alice@gmail.com',
+        accounts: [account('alice@gmail.com', { quota: { state: 'ok', checked_at: freshChecked } })],
+      },
+    });
+    const start = vi.spyOn(bridge, 'startRefresh');
+    await useAccounts.getState().load();
+
+    await useAccounts.getState().refreshQuota(false);
+    expect(start).not.toHaveBeenCalled();
+
+    await useAccounts.getState().refreshQuota(true);
+    expect(start).toHaveBeenCalledTimes(1);
+    useAccounts.getState().handleRefresh({ event: 'exit', code: 0 });
+
+    useAccounts.setState({ snapshot: null, refreshedAt: 0 });
+    const hasFocusSpy = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    await useAccounts.getState().refreshQuota(false);
+    expect(start).toHaveBeenCalledTimes(1);
+    hasFocusSpy.mockRestore();
+  });
+
+  it('cancels yielded retry when window goes inactive before retry timer fires', async () => {
+    const bridge = installBridge();
+    const start = vi.spyOn(bridge, 'startRefresh');
+    const hasFocusSpy = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+
+    await useAccounts.getState().refreshQuota(false);
+    useAccounts.getState().handleRefresh({ event: 'yielded' });
+    useAccounts.getState().handleRefresh({ event: 'exit', code: 0 });
+    expect(useAccounts.getState().refreshedAt).toBe(0);
+
+    hasFocusSpy.mockReturnValue(false);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(start).toHaveBeenCalledTimes(1);
+    hasFocusSpy.mockRestore();
+  });
+
   it('lets go and says why when the refresh cannot start', async () => {
     const bridge = installBridge();
     vi.spyOn(bridge, 'startRefresh').mockRejectedValueOnce(new Error('找不到核心程序'));

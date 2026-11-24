@@ -1,17 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AUTO_REFRESH_COOLDOWN_MS,
   autoPick,
   bucketPct,
   familyKeys,
   familyOf,
+  hasDueAccount,
   healthOf,
+  needsAutoRefresh,
   remaining,
   rotationPool,
   selectable,
   toneOf,
   WINDOW_LABELS,
 } from './quota';
-import type { Account, Quota, QuotaKey } from './types';
+import type { Account, AccountsSnapshot, Quota, QuotaKey } from './types';
 
 const NOW = Date.parse('2026-11-18T00:00:00Z');
 const LATER = '2026-11-18T05:00:00Z';
@@ -155,5 +158,65 @@ describe('autoPick', () => {
 
     expect(rotationPool([region, ineligible, authFailed, noLogin])).toEqual([]);
     expect(autoPick([region, ineligible, authFailed, noLogin], 'gemini', NOW)).toBeNull();
+  });
+});
+
+describe('needsAutoRefresh', () => {
+  const snapshotOf = (...accounts: Account[]): AccountsSnapshot => ({
+    slot_email: accounts[0]?.email ?? null,
+    accounts,
+  });
+
+  it('skips when snapshot has no accounts or cooldown has not elapsed', () => {
+    const staleSec = (NOW - 40 * 60_000) / 1000;
+    const stale = account('a', { quota: { state: 'ok', checked_at: staleSec } });
+    const recentCheckedSec = (NOW - 2 * 60_000) / 1000;
+    const recent = account('b', { quota: { state: 'ok', checked_at: recentCheckedSec } });
+
+    expect(needsAutoRefresh(snapshotOf(), 0, NOW)).toBe(false);
+    expect(needsAutoRefresh(snapshotOf(stale), NOW - 4 * 60_000, NOW)).toBe(false);
+    expect(needsAutoRefresh(snapshotOf(stale, recent), 0, NOW)).toBe(false);
+    expect(needsAutoRefresh(snapshotOf(stale), NOW - AUTO_REFRESH_COOLDOWN_MS, NOW)).toBe(true);
+  });
+
+  it('skips when all accounts are still within backend cache or refusal TTL', () => {
+    const okFresh = account('ok', { quota: { state: 'ok', checked_at: (NOW - 29 * 60_000) / 1000 } });
+    const noKeyFresh = account('nokey', {
+      quota: { state: 'no_keychain', checked_at: (NOW - 29 * 60_000) / 1000 },
+    });
+    const refusedFresh = account('refused', {
+      quota: { state: 'ineligible', checked_at: (NOW - 23 * 3600_000) / 1000 },
+    });
+
+    expect(needsAutoRefresh(snapshotOf(okFresh, noKeyFresh, refusedFresh), 0, NOW)).toBe(false);
+  });
+
+  it('triggers when any account is unknown, stale, or past retry backoff', () => {
+    const unknown = account('unknown', { quota: { state: 'unknown' } });
+    const staleFailure = account('stale', {
+      quota: {
+        state: 'ok',
+        checked_at: (NOW - 6 * 60_000) / 1000,
+        failure: 'timeout',
+        failures: 3,
+      },
+    });
+    const backoffPending = account('wait', {
+      quota: {
+        state: 'ok',
+        checked_at: (NOW - 5 * 60_000) / 1000,
+        failure: 'auth_failed',
+        failures: 5,
+      },
+    });
+    const futureClock = account('future', {
+      quota: { state: 'ok', checked_at: (NOW + 60_000) / 1000 },
+    });
+
+    expect(hasDueAccount(snapshotOf(backoffPending), NOW)).toBe(false);
+    expect(needsAutoRefresh(snapshotOf(backoffPending), 0, NOW)).toBe(false);
+    expect(needsAutoRefresh(snapshotOf(unknown), 0, NOW)).toBe(true);
+    expect(needsAutoRefresh(snapshotOf(staleFailure), 0, NOW)).toBe(true);
+    expect(needsAutoRefresh(snapshotOf(futureClock), 0, NOW)).toBe(true);
   });
 });

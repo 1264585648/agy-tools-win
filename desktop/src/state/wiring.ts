@@ -3,7 +3,9 @@
  *
  * [INPUT]
  * - bridge::Bridge, Unsubscribe (POS: 后端桥入口)
- * - state/accounts::useAccounts (POS: 账号状态)
+ * - domain/quota::AUTO_REFRESH_COOLDOWN_MS (POS: 额度读取与自动选号)
+ * - domain/updateCheck::checkLatestRelease (POS: 更新检查)
+ * - state/accounts::isWindowActive, useAccounts (POS: 账号状态)
  * - state/commands::handleMenu, requestQuit (POS: 用户命令)
  * - state/sessions::useSessions (POS: 会话状态)
  * - state/ui::errorMessage, useUi (POS: 界面状态)
@@ -13,15 +15,12 @@
  */
 
 import type { Bridge, Unsubscribe } from '../bridge';
+import { AUTO_REFRESH_COOLDOWN_MS } from '../domain/quota';
 import { checkLatestRelease } from '../domain/updateCheck';
-import { useAccounts } from './accounts';
+import { isWindowActive, useAccounts } from './accounts';
 import { handleMenu, requestQuit } from './commands';
 import { useSessions } from './sessions';
 import { errorMessage, useUi } from './ui';
-
-const QUOTA_CHECK_MS = 5 * 60_000;
-/** Coming back to the window refreshes the quota when the numbers are older than this. */
-const STALE_ON_FOCUS_MS = 3 * 60_000;
 
 export function connect(bridge: Bridge): Unsubscribe {
   const subscriptions = [
@@ -76,19 +75,22 @@ export async function boot(bridge: Bridge): Promise<void> {
   }
 }
 
-/** Keeps quota fresh while the app is open. */
+/** Keeps quota fresh while the app window is visible and focused. */
 export function startQuotaTimer(): Unsubscribe {
   const refreshIfReady = () => {
-    if (useUi.getState().boot.phase === 'ready') void useAccounts.getState().refreshQuota(false);
+    if (useUi.getState().boot.phase !== 'ready' || !isWindowActive()) return;
+    void useAccounts.getState().refreshQuota(false);
   };
-  const timer = setInterval(refreshIfReady, QUOTA_CHECK_MS);
-  const onFocus = () => {
-    if (Date.now() - useAccounts.getState().refreshedAt > STALE_ON_FOCUS_MS) refreshIfReady();
+  const onVisibilityChange = () => {
+    if (!document.hidden) refreshIfReady();
   };
-  window.addEventListener('focus', onFocus);
+  const timer = setInterval(refreshIfReady, AUTO_REFRESH_COOLDOWN_MS);
+  window.addEventListener('focus', refreshIfReady);
+  document.addEventListener('visibilitychange', onVisibilityChange);
   return () => {
     clearInterval(timer);
-    window.removeEventListener('focus', onFocus);
+    window.removeEventListener('focus', refreshIfReady);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
   };
 }
 

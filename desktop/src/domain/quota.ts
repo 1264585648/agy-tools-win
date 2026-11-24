@@ -5,10 +5,11 @@
  * [INPUT]
  * - domain/catalog::capable (POS: 账号模型清单判定)
  * - domain/format::resetPassed (POS: 文案格式化)
- * - domain/types::Account, Bucket, Family, Quota, QuotaKey (POS: 领域类型)
+ * - domain/types::Account, AccountsSnapshot, Bucket, Family, Quota, QuotaKey (POS: 领域类型)
  * [OUTPUT]
  * - familyOf / familyKeys / remaining / bucketPct / toneOf: 额度读取
  * - healthOf / selectable / rotationPool / autoPick / staleReason: 健康度、自动选号与失败说明
+ * - AUTO_REFRESH_COOLDOWN_MS / hasDueAccount / needsAutoRefresh: 自动刷新冷却与缓存到期判定
  * - FAMILIES / FAMILY_LABEL / FAMILY_SHORT_LABEL / WINDOW_LABELS / LOW_PCT / HEALTHY_PCT: 文案与阈值
  * [POS] 额度读取与自动选号。读取账号还剩多少额度与健康度，并选出自动轮换会话应开始的账号（只考虑能
  *       运行所选模型的账号）。
@@ -16,7 +17,7 @@
 
 import { capable } from './catalog';
 import { resetPassed } from './format';
-import type { Account, Bucket, Family, Quota, QuotaKey } from './types';
+import type { Account, AccountsSnapshot, Bucket, Family, Quota, QuotaKey } from './types';
 
 /** A family's quota windows, the 5-hour one first and the weekly one second (see WINDOW_LABELS). */
 const FAMILY_KEYS: Record<Family, readonly [QuotaKey, QuotaKey]> = {
@@ -175,4 +176,65 @@ export function staleReason(quota: Quota): StaleReason | null {
     detail: '最近一次更新没有成功，显示的是之前的数据。',
     suggestRelogin: false,
   };
+}
+
+/** Shared cross-window cooldown before automatic checks trigger another quota refresh. */
+export const AUTO_REFRESH_COOLDOWN_MS = 5 * 60_000;
+const CACHE_TTL_MS = 1800 * 1000;
+const REFUSAL_TTL_MS = 24 * 3600 * 1000;
+const RETRY_BASE_MS = 60_000;
+const RETRY_MAX_MS = 1800_000;
+
+function retryDelayMs(failures: number): number {
+  const exponent = Math.max(0, failures - 1);
+  return Math.min(RETRY_BASE_MS * 2 ** exponent, RETRY_MAX_MS);
+}
+
+function accountNeedsProbe(account: Account, nowMs: number): boolean {
+  const { quota } = account;
+  if (quota.state === 'unknown' || quota.checked_at === undefined) return true;
+  const checkedMs = quota.checked_at * 1000;
+  if (checkedMs > nowMs) return true;
+  const ageMs = nowMs - checkedMs;
+  if (quota.failure !== undefined) return ageMs >= retryDelayMs(quota.failures ?? 1);
+  switch (quota.state) {
+    case 'ineligible':
+    case 'unsupported_region':
+      return ageMs >= REFUSAL_TTL_MS;
+    case 'auth_failed':
+    case 'parse_err':
+    case 'timeout':
+    case 'error':
+      return ageMs >= retryDelayMs(quota.failures ?? 1);
+    case 'ok':
+    case 'no_keychain':
+      return ageMs >= CACHE_TTL_MS;
+  }
+}
+
+export function hasDueAccount(snapshot: AccountsSnapshot, nowMs: number): boolean {
+  return snapshot.accounts.some((account) => accountNeedsProbe(account, nowMs));
+}
+
+/**
+ * Decides whether a background quota check should spawn the core refresh command.
+ * Shares a cross-window cooldown via cached `checked_at` timestamps and skips empty or
+ * still-fresh snapshots so idle checks do not spawn unnecessary Python processes.
+ */
+export function needsAutoRefresh(
+  snapshot: AccountsSnapshot | null,
+  refreshedAtMs: number,
+  nowMs: number,
+): boolean {
+  const lastCheckedMs =
+    snapshot?.accounts.reduce((latest, account) => {
+      const checkedMs = (account.quota.checked_at ?? 0) * 1000;
+      return checkedMs <= nowMs ? Math.max(latest, checkedMs) : latest;
+    }, 0) ?? 0;
+  const lastRefreshedMs = refreshedAtMs <= nowMs ? refreshedAtMs : 0;
+  const lastAttemptMs = Math.max(lastRefreshedMs, lastCheckedMs);
+  if (lastAttemptMs > 0 && nowMs - lastAttemptMs < AUTO_REFRESH_COOLDOWN_MS) return false;
+  if (snapshot === null) return true;
+  if (snapshot.accounts.length === 0) return false;
+  return hasDueAccount(snapshot, nowMs);
 }

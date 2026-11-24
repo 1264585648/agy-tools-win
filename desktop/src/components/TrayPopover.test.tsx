@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { sampleSnapshot } from '../bridge/mock-data';
 import { installBridge, resetApp } from '../test/harness';
 import { TrayPopover } from './TrayPopover';
 
@@ -44,5 +45,35 @@ describe('TrayPopover', () => {
 
     await user.click(screen.getByRole('button', { name: '展开 alice' }));
     expect(screen.queryByText('G 78% · C 100%')).not.toBeInTheDocument();
+  });
+
+  it('auto-refreshes stale accounts on open but respects shared cooldown', async () => {
+    const fresh = sampleSnapshot();
+    const freshBridge = installBridge({ snapshot: fresh });
+    const freshStart = vi.spyOn(freshBridge, 'startRefresh');
+
+    const { unmount } = render(<TrayPopover />);
+    await waitFor(() => {
+      expect(screen.getByText('槽位：alice')).toBeInTheDocument();
+    });
+    expect(freshStart).not.toHaveBeenCalled();
+    unmount();
+
+    resetApp();
+    const staleSec = Date.now() / 1000 - 40 * 60;
+    const stale = {
+      ...fresh,
+      accounts: fresh.accounts.map((item) => ({
+        ...item,
+        quota: { ...item.quota, checked_at: staleSec },
+      })),
+    };
+    const staleBridge = installBridge({ snapshot: stale });
+    const staleStart = vi.spyOn(staleBridge, 'startRefresh');
+
+    render(<TrayPopover />);
+    await waitFor(() => {
+      expect(staleStart).toHaveBeenCalledWith(false);
+    });
   });
 });

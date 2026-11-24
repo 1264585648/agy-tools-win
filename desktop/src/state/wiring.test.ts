@@ -157,4 +157,28 @@ describe('startQuotaTimer', () => {
     expect(start).toHaveBeenCalledTimes(1);
     stop();
   });
+
+  it('stays silent overnight when the window is unfocused or hidden', async () => {
+    const bridge = installBridge();
+    const start = vi.spyOn(bridge, 'startRefresh');
+    const hasFocusSpy = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    useUi.getState().setBoot({ phase: 'ready' });
+    const stop = startQuotaTimer();
+
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    window.dispatchEvent(new Event('focus'));
+    expect(start).not.toHaveBeenCalled();
+
+    hasFocusSpy.mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(start).toHaveBeenCalledTimes(1);
+
+    useAccounts.getState().handleRefresh({ event: 'exit', code: 0 });
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    window.dispatchEvent(new Event('focus'));
+    expect(start).toHaveBeenCalledTimes(1);
+
+    hasFocusSpy.mockRestore();
+    stop();
+  });
 });

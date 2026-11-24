@@ -13,7 +13,7 @@
  *   WINDOW_LABELS (POS: 额度读取与自动选号)
  * - domain/types::Account, Family (POS: 领域类型)
  * - domain/updateCheck::checkLatestRelease (POS: 更新检查)
- * - state/accounts::useAccounts (POS: 账号状态)
+ * - state/accounts::isWindowActive, useAccounts (POS: 账号状态)
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
  * - TrayPopover: 状态栏悬浮卡片视图
@@ -38,7 +38,7 @@ import {
 } from '../domain/quota';
 import type { Account, Family } from '../domain/types';
 import { checkLatestRelease, type ReleaseUpdate } from '../domain/updateCheck';
-import { useAccounts } from '../state/accounts';
+import { isWindowActive, useAccounts } from '../state/accounts';
 import { useUi } from '../state/ui';
 import { Avatar } from './ui/Avatar';
 import { Button } from './ui/Button';
@@ -205,6 +205,19 @@ export function TrayPopover() {
     let stopRefresh: (() => void) | undefined;
     let stopSync: (() => void) | undefined;
     const alive = { current: true };
+    let loaded = false;
+
+    const refreshIfActive = () => {
+      if (alive.current && loaded && isWindowActive()) {
+        void useAccounts.getState().refreshQuota(false);
+      }
+    };
+    const onVisibilityChange = () => {
+      if (!document.hidden) refreshIfActive();
+    };
+
+    window.addEventListener('focus', refreshIfActive);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     void loadBridge().then(async (bridge) => {
       stopRefresh = bridge.onRefresh((event) => {
@@ -215,7 +228,9 @@ export function TrayPopover() {
       });
       await useAccounts.getState().reload();
       if (!alive.current) return;
+      loaded = true;
       setReady(true);
+      refreshIfActive();
       if (!import.meta.env.VITEST) {
         void checkLatestRelease().then((next) => {
           if (alive.current && next) setUpdate(next);
@@ -224,12 +239,14 @@ export function TrayPopover() {
     });
 
     const timer = setInterval(() => {
-      setNow(Date.now());
+      if (!document.hidden) setNow(Date.now());
     }, TICK_MS);
 
     return () => {
       alive.current = false;
       clearInterval(timer);
+      window.removeEventListener('focus', refreshIfActive);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       stopRefresh?.();
       stopSync?.();
     };
