@@ -256,4 +256,31 @@ describe('account changes of an auto-rotating session', () => {
     useSessions.getState().applyExit(first, 0);
     expect(sessions()[0]?.unread).toBe(true);
   });
+
+  it('persists sessions with a conversation id and restores them on relaunch as ended', async () => {
+    installBridge();
+    const id = await useSessions.getState().start(AUTO_OPTIONS);
+    const blank = await useSessions.getState().start(PINNED_OPTIONS);
+    useSessions.getState().applyStatus(id, { ...statusOn('alice@gmail.com'), title: '重构认证' });
+    expect(blank).not.toBe(id);
+
+    // Simulate app relaunch without clearing localStorage.
+    useSessions.setState(useSessions.getInitialState(), true);
+    expect(sessions()).toEqual([]);
+
+    useSessions.getState().restoreSaved();
+    expect(sessions()).toHaveLength(1);
+    expect(sessions()[0]).toMatchObject({
+      id,
+      title: '重构认证',
+      exitCode: null,
+      status: { conversation_id: 'c1', account: 'alice@gmail.com' },
+    });
+    expect(useSessions.getState().activeId).toBe(id);
+
+    useSessions.getState().close(id);
+    useSessions.setState(useSessions.getInitialState(), true);
+    useSessions.getState().restoreSaved();
+    expect(sessions()).toEqual([]);
+  });
 });

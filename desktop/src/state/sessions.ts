@@ -3,7 +3,9 @@
  * - bridge::getBridge (POS: 后端桥入口)
  * - domain/format::folderName, localPart (POS: 文案格式化)
  * - domain/session::currentAccount, isRotating (POS: 会话状态语义)
- * - domain/types::Session, SessionStatus (POS: 领域类型)
+ * - domain/types::AUTO, Session, SessionStatus (POS: 领域类型)
+ * - state/prefs::loadSavedSessions, loadTerminalAppearance, loadTerminalFontSize,
+ *   saveSavedSessions (POS: 本地偏好)
  * - state/ui::useUi (POS: 界面状态)
  * - terminal/geometry::estimateGrid (POS: 终端尺寸估算)
  * - terminal/managed::disposeTerminal, ManagedTerminal, registerTerminal (POS: 托管终端)
@@ -19,11 +21,18 @@ import { create } from 'zustand';
 import { getBridge } from '../bridge';
 import { folderName, localPart } from '../domain/format';
 import { currentAccount, displayStateOf, isRotating, phaseOf, sessionTitle } from '../domain/session';
+import { AUTO } from '../domain/types';
 import type { Session, SessionStatus } from '../domain/types';
 import { estimateGrid } from '../terminal/geometry';
 import { disposeTerminal, ManagedTerminal, registerTerminal } from '../terminal/managed';
 import { resolveTerminalTheme, systemPrefersDark } from '../terminal/theme';
-import { loadTerminalAppearance, loadTerminalFontSize } from './prefs';
+import {
+  loadSavedSessions,
+  loadTerminalAppearance,
+  loadTerminalFontSize,
+  saveSavedSessions,
+} from './prefs';
+import type { SavedSession } from './prefs';
 import { useUi } from './ui';
 
 export interface StartOptions {
@@ -44,6 +53,7 @@ interface SessionsState {
   close: (id: string) => void;
   applyStatus: (id: string, status: SessionStatus) => void;
   applyExit: (id: string, code: number | null) => void;
+  restoreSaved: () => void;
 }
 
 export const isAlive = (session: Session): boolean => session.exitCode === undefined;
@@ -57,6 +67,24 @@ interface Early {
 const early = new Map<string, Early>();
 /** Sessions the user has closed: their last events are dropped. */
 const closed = new Set<string>();
+
+const persistSessions = (sessions: readonly Session[]): void => {
+  const saved: SavedSession[] = [];
+  for (const session of sessions) {
+    const conversationId = session.status?.conversation_id ?? '';
+    if (conversationId === '') continue;
+    saved.push({
+      id: session.id,
+      title: session.title,
+      cwd: session.cwd,
+      account: session.account,
+      model: session.model,
+      conversationId,
+      lastAccount: currentAccount(session),
+    });
+  }
+  saveSavedSessions(saved);
+};
 
 export const useSessions = create<SessionsState>()((set, get) => {
   const patch = (id: string, change: (session: Session) => Session) => {
@@ -156,6 +184,7 @@ export const useSessions = create<SessionsState>()((set, get) => {
         const sessions = state.sessions.filter((item) => item.id !== id);
         const activeId =
           state.activeId === id ? (sessions[Math.min(index, sessions.length - 1)]?.id ?? null) : state.activeId;
+        persistSessions(sessions);
         return { sessions, activeId };
       });
     },
@@ -183,6 +212,7 @@ export const useSessions = create<SessionsState>()((set, get) => {
         title: nextTitle,
         unread: current.unread || needsAttention,
       }));
+      persistSessions(get().sessions);
       const before = currentAccount(session);
       if (isRotating(session) && before !== '' && status.account !== '' && status.account !== before) {
         useUi.getState().notify(`「${nextTitle}」已自动换到 ${localPart(status.account)}`);
@@ -201,6 +231,31 @@ export const useSessions = create<SessionsState>()((set, get) => {
         exitCode: code,
         unread: session.unread || background,
       }));
+    },
+
+    restoreSaved: () => {
+      if (get().sessions.length > 0) return;
+      const saved = loadSavedSessions();
+      if (saved.length === 0) return;
+      const restored: Session[] = saved.map((item) => ({
+        id: item.id,
+        title: item.title,
+        cwd: item.cwd,
+        account: item.account,
+        model: item.model,
+        exitCode: null,
+        status: {
+          mode: item.account === AUTO ? 'auto' : 'pinned',
+          model: item.model,
+          account: item.lastAccount,
+          state: 'running',
+          conversation_id: item.conversationId,
+          title: item.title,
+          message: '',
+          updated_at: 0,
+        },
+      }));
+      set({ sessions: restored, activeId: restored[0]?.id ?? null });
     },
   };
 });

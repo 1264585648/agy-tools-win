@@ -54,7 +54,7 @@ const isColorMap = (value: unknown): value is ColorAssignments =>
   value !== null &&
   Object.values(value).every((entry) => typeof entry === 'number');
 
-export const SIDEBAR_WIDTH_DEFAULT = 280;
+export const SIDEBAR_WIDTH_DEFAULT = 300;
 export const SIDEBAR_WIDTH_MIN = 240;
 export const SIDEBAR_WIDTH_MAX = 440;
 
@@ -120,4 +120,39 @@ export function saveLaunch(choice: { cwd: string; account: string; model: string
 export const loadColors = (): ColorAssignments => read('colors', isColorMap, {});
 export const saveColors = (colors: ColorAssignments): void => {
   write('colors', colors);
+};
+
+export interface SavedSession {
+  id: string;
+  title: string;
+  cwd: string;
+  account: string;
+  model: string;
+  conversationId: string;
+  lastAccount: string;
+}
+
+const MAX_SAVED_SESSIONS = 12;
+
+function isSavedSession(value: unknown): value is SavedSession {
+  if (typeof value !== 'object' || value === null) return false;
+  const item = value as Record<string, unknown>;
+  return (
+    isString(item.id) &&
+    isString(item.title) &&
+    isString(item.cwd) &&
+    isString(item.account) &&
+    isString(item.model) &&
+    isString(item.conversationId) &&
+    item.conversationId !== '' &&
+    isString(item.lastAccount)
+  );
+}
+
+const isSavedSessionList = (value: unknown): value is SavedSession[] =>
+  Array.isArray(value) && value.every(isSavedSession);
+
+export const loadSavedSessions = (): SavedSession[] => read('sessions', isSavedSessionList, []);
+export const saveSavedSessions = (sessions: readonly SavedSession[]): void => {
+  write('sessions', sessions.slice(0, MAX_SAVED_SESSIONS));
 };

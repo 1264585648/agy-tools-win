@@ -60,6 +60,7 @@ export async function boot(bridge: Bridge): Promise<void> {
     if (health.recovered_login) ui.notify('已恢复上次被中断的账号登录', 'info');
     ui.setHome(await bridge.defaultDirectory());
     await useAccounts.getState().load();
+    useSessions.getState().restoreSaved();
     ui.setBoot({ phase: 'ready' });
     void useAccounts.getState().refreshQuota(false);
   } catch (error) {
