@@ -226,15 +226,16 @@ describe('sessions', () => {
     const id = activeId();
 
     const sidebar = within(screen.getByRole('complementary'));
-    expect(sidebar.getByText('待输入')).toBeInTheDocument();
+    expect(sidebar.getByRole('status', { name: '待输入' })).toBeInTheDocument();
+    expect(sidebar.queryByText('待输入')).not.toBeInTheDocument();
 
     await play(bridge, id, '优化侧栏状态展示');
     expect(await sidebar.findByText('优化侧栏状态展示')).toBeInTheDocument();
-    expect(sidebar.getByText('执行中')).toBeInTheDocument();
-    expect(await sidebar.findByText('待输入')).toBeInTheDocument();
+    expect(sidebar.getByRole('status', { name: '执行中' })).toBeInTheDocument();
+    expect(await sidebar.findByRole('status', { name: '待输入' })).toBeInTheDocument();
 
     await play(bridge, id, '/exit');
-    expect(await sidebar.findByText('已停止')).toBeInTheDocument();
+    expect(await sidebar.findByRole('status', { name: '已停止' })).toBeInTheDocument();
   });
 
   it('copies the workspace path when clicking the path in the session header', async () => {

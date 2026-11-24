@@ -25,7 +25,7 @@ describe('AboutDialog', () => {
     await user.click(entry);
     const dialog = await screen.findByRole('dialog', { name: '关于 Agy 管家' });
     expect(within(dialog).getByText(`v${CURRENT_VERSION}`)).toBeInTheDocument();
-    expect(within(dialog).getByText('Lyleway（莱尔维）')).toBeInTheDocument();
+    expect(within(dialog).getByText('Lyleway')).toBeInTheDocument();
     expect(within(dialog).getByText('MIT License')).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole('button', { name: /lyleway\/agy-tools/ }));

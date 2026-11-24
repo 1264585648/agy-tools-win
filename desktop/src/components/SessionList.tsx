@@ -76,7 +76,6 @@ function SessionItem({
           </span>
           <span className="session-item__meta">
             <SessionStateBadge session={session} compact />
-            <span className="session-item__sep" aria-hidden="true">·</span>
             <span className="session-item__sub" title={meta}>{meta}</span>
           </span>
         </span>

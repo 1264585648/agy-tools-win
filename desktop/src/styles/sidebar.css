@@ -249,14 +249,9 @@
 .session-item__meta {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
   line-height: 1.25;
-}
-.session-item__sep {
-  flex: none;
-  color: var(--text-3);
-  font-size: 11px;
 }
 .session-item__sub {
   flex: 1;

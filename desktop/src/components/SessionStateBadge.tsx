@@ -18,13 +18,16 @@ export function SessionStateBadge({ session, compact = false }: { session: Sessi
     <span
       className={`session-state session-state--${presentation.tone}${compact ? ' is-compact' : ''}`}
       data-state={presentation.state}
+      role={compact ? 'status' : undefined}
+      aria-label={compact ? presentation.label : undefined}
+      title={compact ? presentation.label : undefined}
     >
       {presentation.spinning ? (
         <Spinner />
       ) : (
         <span className={`session-state__dot${presentation.pulsing ? ' is-pulsing' : ''}`} aria-hidden="true" />
       )}
-      <span className="session-state__label">{presentation.label}</span>
+      {!compact && <span className="session-state__label">{presentation.label}</span>}
     </span>
   );
 }

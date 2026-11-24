@@ -20,7 +20,7 @@ import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
 
-const AUTHOR_LABEL = 'Lyleway（莱尔维）';
+const AUTHOR_LABEL = 'Lyleway';
 const REPOSITORY_URL = 'https://github.com/lyleway/agy-tools';
 const X_URL = 'https://x.com/lylewayio';
 

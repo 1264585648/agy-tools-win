@@ -234,6 +234,7 @@
   white-space: nowrap;
 }
 .session-state.is-compact {
+  gap: 0;
   height: auto;
   padding: 0;
   background: transparent;
