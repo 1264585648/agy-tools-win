@@ -83,24 +83,47 @@ function useContent(session: Session): BannerContent | null {
           { label: '关闭', run: () => { close(session.id); } },
         ],
       };
-    default:
+    default: {
       if (!session.connectionProblem) return null;
+      const dismiss = () => {
+        setConnectionProblem(session.id, undefined);
+      };
+      if (session.connectionProblem === 'auth') {
+        return {
+          tone: 'warn',
+          text: '当前终端登录凭证似乎已失效（401），可换个账号继续或重新登录',
+          actions: [
+            ...(conversation !== ''
+              ? [
+                  {
+                    label: '换个账号继续',
+                    run: () => {
+                      openDialog({
+                        kind: 'new-session',
+                        preset: {
+                          cwd: session.cwd,
+                          model: session.model,
+                          resume: { conversationId: conversation, replaces: session.id, unlockModel: true },
+                        },
+                      });
+                    },
+                  },
+                ]
+              : []),
+            { label: '账号管理', run: openAccounts },
+            { label: '忽略', run: dismiss },
+          ],
+        };
+      }
       return {
         tone: 'warn',
-        text:
-          session.connectionProblem === 'auth'
-            ? '当前终端登录凭证似乎已失效（401），可重连恢复当前对话'
-            : '当前终端网络连接异常（Eligibility Check 失败），可重连恢复当前对话',
+        text: '当前终端网络连接异常（Eligibility Check 失败），可重连恢复当前对话',
         actions: [
           { label: '重连恢复', run: again },
-          {
-            label: '忽略',
-            run: () => {
-              setConnectionProblem(session.id, undefined);
-            },
-          },
+          { label: '忽略', run: dismiss },
         ],
       };
+    }
   }
 }
 

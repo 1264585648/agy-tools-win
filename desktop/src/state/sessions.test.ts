@@ -283,4 +283,26 @@ describe('account changes of an auto-rotating session', () => {
     useSessions.getState().restoreSaved();
     expect(sessions()).toEqual([]);
   });
+
+  it('ignores replayed errors on startup and flags connectionProblem only after prompt activity', async () => {
+    const bridge = installBridge();
+    let emitBytes: ((bytes: Uint8Array) => void) | undefined;
+    vi.spyOn(bridge, 'createSession').mockImplementation((_req, onOutput) => {
+      emitBytes = onOutput;
+      return Promise.resolve('s-live');
+    });
+
+    const id = await useSessions.getState().start(AUTO_OPTIONS);
+    const enc = new TextEncoder();
+
+    // History replay before user sends a prompt must not trigger the banner.
+    emitBytes?.(enc.encode('UNAUTHENTICATED (code 401): old history\nEligibility check failed: EOF\n'));
+    expect(sessions()[0]?.connectionProblem).toBeUndefined();
+
+    // Once the session turns busy (or user submits), new errors are detected even across chunks.
+    useSessions.getState().applyStatus(id, { ...statusOn('alice@gmail.com'), activity: 'busy' });
+    emitBytes?.(enc.encode('Eligibility '));
+    emitBytes?.(enc.encode('check failed: Post "...": EOF\n'));
+    expect(sessions()[0]?.connectionProblem).toBe('network');
+  });
 });

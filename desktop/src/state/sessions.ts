@@ -113,10 +113,21 @@ export const useSessions = create<SessionsState>()((set, get) => {
       const grid = estimateGrid(useUi.getState().stage, fontSize);
       // The terminal exists before the session does, so no early output is lost.
       const session = { id: '' };
+      const decoder = new TextDecoder();
+      let tail = '';
+      let hasSubmittedPrompt = false;
       const terminal = new ManagedTerminal(
         grid,
         {
           send: (data) => {
+            if (data.includes('\r') || data.includes('\n')) {
+              hasSubmittedPrompt = true;
+              tail = '';
+              if (session.id !== '') {
+                const current = get().sessions.find((item) => item.id === session.id);
+                if (current?.connectionProblem) get().setConnectionProblem(session.id, undefined);
+              }
+            }
             bridge.writeSession(session.id, data);
           },
           resize: (cols, rows) => {
@@ -130,16 +141,18 @@ export const useSessions = create<SessionsState>()((set, get) => {
         },
         { fontSize, theme },
       );
-      const decoder = new TextDecoder();
-      let tail = '';
       let id: string;
       try {
         id = await bridge.createSession({ ...options, resume: options.resume ?? '', ...grid }, (bytes) => {
           terminal.write(bytes);
+          if (session.id === '') return;
+          const current = get().sessions.find((item) => item.id === session.id);
+          const active = hasSubmittedPrompt || current?.status?.activity === 'busy';
+          if (!active) return;
           const chunk = decoder.decode(bytes, { stream: true });
           tail = (tail + chunk).slice(-512);
           const problem = detectConnectionProblem(tail);
-          if (problem && session.id !== '') {
+          if (problem) {
             tail = '';
             get().setConnectionProblem(session.id, problem);
           }

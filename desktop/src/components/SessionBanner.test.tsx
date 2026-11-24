@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session } from '../domain/types';
 import { useAccounts } from '../state/accounts';
 import { useSessions } from '../state/sessions';
+import { useUi } from '../state/ui';
 import { installBridge, resetApp } from '../test/harness';
 import { SessionBanner } from './SessionBanner';
 
@@ -41,16 +42,36 @@ describe('SessionBanner connectionProblem', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('shows reconnect banner on auth/network failure and lets user reconnect or dismiss', async () => {
+  it('offers account switch and accounts dialog on 401 auth failure', async () => {
+    installBridge();
+    const session = runningSession({ connectionProblem: 'auth' });
+    useSessions.setState({ sessions: [session], activeId: session.id });
+    const user = userEvent.setup();
+
+    render(<SessionBanner session={session} />);
+    expect(screen.getByText(/401/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '换个账号继续' }));
+    expect(useUi.getState().dialogs[0]).toEqual({
+      kind: 'new-session',
+      preset: {
+        cwd: '/Users/me/demo',
+        model: 'gemini-4-neon-high',
+        resume: { conversationId: 'conv-42', replaces: 's-1', unlockModel: true },
+      },
+    });
+  });
+
+  it('offers one-click reconnect on network failure and dismisses on ignore', async () => {
     const bridge = installBridge();
     await useAccounts.getState().load();
-    const session = runningSession({ connectionProblem: 'auth' });
+    const session = runningSession({ connectionProblem: 'network' });
     useSessions.setState({ sessions: [session], activeId: session.id });
     const createSpy = vi.spyOn(bridge, 'createSession');
     const user = userEvent.setup();
 
     render(<SessionBanner session={session} />);
-    expect(screen.getByText(/401/)).toBeInTheDocument();
+    expect(screen.getByText(/Eligibility Check/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '重连恢复' }));
     await waitFor(() => {
@@ -59,16 +80,6 @@ describe('SessionBanner connectionProblem', () => {
         expect.any(Function),
       );
     });
-  });
-
-  it('clears the banner when dismissed', async () => {
-    installBridge();
-    const session = runningSession({ connectionProblem: 'network' });
-    useSessions.setState({ sessions: [session], activeId: session.id });
-    const user = userEvent.setup();
-
-    render(<SessionBanner session={session} />);
-    expect(screen.getByText(/Eligibility Check/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '忽略' }));
     expect(useSessions.getState().sessions[0]?.connectionProblem).toBeUndefined();
