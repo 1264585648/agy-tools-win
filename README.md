@@ -47,20 +47,6 @@ This downloads the prebuilt desktop app for your Mac (**Apple Silicon `arm64` & 
 
 For internal architecture, module layout, and data flows, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
-<details>
-<summary>Optional: CLI tools (agy-auto, agyq, agy-who, agy-use)</summary>
-
-Pass `--cli` to the installer (`bash -s -- --cli`) to symlink the optional CLI wrappers into `~/.local/bin`:
-
-| Command | Description |
-| --- | --- |
-| `agy-auto [agy args...]` | Launch `agy` under automatic quota-rotation supervision |
-| `agyq` | Show quota and model overview across accounts (`-f` to force refresh) |
-| `agy-who` | Show the account currently active in the Keychain slot |
-| `agy-use <email>` | Switch the Keychain slot to another saved account |
-
-</details>
-
 ## Disclaimer
 
 This project simply wraps and unifies the management of the official `agy` CLI, in full compliance with official usage guidelines.

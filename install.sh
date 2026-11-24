@@ -5,19 +5,16 @@ REPO="Pursue-LLL/agy-tools"
 APP_NAME="Agy 管家.app"
 INSTALL_DIR="/Applications"
 MODE="release"
-INSTALL_CLI=0
 
 for arg in "$@"; do
   case "$arg" in
     --build) MODE="build" ;;
-    --cli) INSTALL_CLI=1 ;;
     -h|--help)
       cat <<'EOF'
-Usage: install.sh [--build] [--cli]
+Usage: install.sh [--build]
 
   Default    Download and install Agy 管家.app to /Applications (Apple Silicon & Intel Mac)
   --build    Build and install Agy 管家.app from source (requires pnpm & cargo-tauri)
-  --cli      Also symlink CLI tools (agy-auto, agyq, agy-who, agy-use) into ~/.local/bin
 EOF
       exit 0
       ;;
@@ -96,20 +93,6 @@ else
   fi
   (cd "${SRC_DIR}/desktop" && pnpm install --frozen-lockfile && cargo tauri build --bundles app)
   install_app_bundle "${SRC_DIR}/desktop/src-tauri/target/release/bundle/macos/${APP_NAME}"
-fi
-
-if [[ "${INSTALL_CLI}" -eq 1 ]]; then
-  SRC_DIR="${HOME}/.local/share/agy-tools"
-  if [[ ! -d "${SRC_DIR}/bin" ]]; then
-    mkdir -p "$(dirname "${SRC_DIR}")"
-    git clone "https://github.com/${REPO}.git" "${SRC_DIR}"
-  fi
-  BIN_DIR="${HOME}/.local/bin"
-  mkdir -p "${BIN_DIR}"
-  for cmd in agy-auto agy-auto-guard agy-auto-hook agy-use agy-who agyq; do
-    ln -sf "${SRC_DIR}/bin/${cmd}" "${BIN_DIR}/${cmd}"
-  done
-  echo "Installed CLI tools to ${BIN_DIR}"
 fi
 
 echo "Done! Launch from Applications or run: open \"${INSTALL_DIR}/${APP_NAME}\""
