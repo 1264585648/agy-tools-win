@@ -242,5 +242,47 @@ describe('NewSessionDialog', () => {
       });
       expect(useSessions.getState().sessions).toHaveLength(1);
     });
+
+    it('unlocks model selection when switching manually and falls back to default when unsupported', async () => {
+      const bridge = await prepare();
+      const replaced = await useSessions
+        .getState()
+        .start({ account: 'bob.work@gmail.com', model: 'claude-sonnet-4-6', cwd: '/Users/me/demo' });
+      const { user } = show(bridge, {
+        cwd: '/Users/me/demo',
+        model: 'claude-sonnet-4-6',
+        resume: { conversationId: 'conv-9', replaces: replaced, unlockModel: true },
+      });
+
+      expect(modelBox()).toBeEnabled();
+      expect(radio('alice@gmail.com')).toBeEnabled();
+
+      await user.click(radio('carol@gmail.com'));
+      await user.selectOptions(modelBox(), 'claude-sonnet-4-6');
+      await user.click(radio('alice@gmail.com'));
+      expect(modelBox()).toHaveValue('');
+      expect(screen.getByText(/已改用默认模型/)).toBeInTheDocument();
+    });
+  });
+
+  it('lets the user pick a recent conversation to resume with its workspace prefilled', async () => {
+    const { user, create } = await openDialog();
+
+    const historyTab = await screen.findByRole('tab', { name: /继续历史对话/ });
+    await user.click(historyTab);
+    await user.click(screen.getByRole('option', { name: /排查接口超时与连接池泄漏/ }));
+
+    expect(screen.getByRole('textbox', { name: '工作目录' })).toHaveValue('/Users/me/projects/api-gateway');
+    await user.click(screen.getByRole('button', { name: '继续对话' }));
+
+    await waitFor(() => {
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cwd: '/Users/me/projects/api-gateway',
+          resume: 'conv-recent-2',
+        }),
+        expect.any(Function),
+      );
+    });
   });
 });

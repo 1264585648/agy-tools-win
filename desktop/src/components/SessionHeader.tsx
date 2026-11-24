@@ -1,5 +1,6 @@
 /**
  * [INPUT]
+ * - components/SessionStateBadge::SessionStateBadge (POS: 会话状态徽章)
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Icon::Icon (POS: 图标)
  * - domain/catalog::modelName (POS: 账号模型清单判定)
@@ -23,15 +24,21 @@ import { colorOf } from '../domain/palette';
 import { useAccounts } from '../state/accounts';
 import { requestCloseSession } from '../state/commands';
 import { useUi } from '../state/ui';
+import type { TerminalAppearance } from '../terminal/theme';
+import { SessionStateBadge } from './SessionStateBadge';
 import { Button } from './ui/Button';
 import { Icon } from './ui/Icon';
 
 function AccountChip({ session }: { session: Session }) {
+  const openDialog = useUi((state) => state.open);
   const account = currentAccount(session);
   const color = useAccounts((state) => colorOf(state.colors, account));
   const rotating = isRotating(session);
-  return (
-    <span className="chip" title={account === '' ? undefined : account}>
+  const conversationId = session.status?.conversation_id ?? '';
+  const busy = session.status?.activity === 'busy' && session.exitCode === undefined;
+  const canSwitch = conversationId !== '' && !busy;
+  const label = (
+    <>
       {account !== '' && <span className="dot" style={{ background: color }} />}
       {rotating ? (
         <>
@@ -41,24 +48,107 @@ function AccountChip({ session }: { session: Session }) {
       ) : (
         `固定 · ${localPart(account)}`
       )}
+    </>
+  );
+
+  if (canSwitch) {
+    return (
+      <button
+        type="button"
+        className="chip chip--button"
+        title="换个账号继续（将重开终端）"
+        onClick={() => {
+          openDialog({
+            kind: 'new-session',
+            preset: {
+              cwd: session.cwd,
+              model: session.model,
+              resume: { conversationId, replaces: session.id, unlockModel: true },
+            },
+          });
+        }}
+      >
+        {label}
+      </button>
+    );
+  }
+
+  const disabledHint = busy
+    ? '回复进行中，完成后可换号'
+    : conversationId === ''
+      ? '对话尚未开始，暂不可换号'
+      : account;
+  return (
+    <span className="chip" title={disabledHint}>
+      {label}
     </span>
   );
 }
 
-export function SessionHeader({ session }: { session: Session }) {
+const APPEARANCE_LABEL: Record<TerminalAppearance, { text: string; hint: string }> = {
+  auto: { text: '自动', hint: '终端外观：跟随系统（点击切换）' },
+  dark: { text: '暗夜', hint: '终端外观：暗夜（点击切换）' },
+  light: { text: '柔白', hint: '终端外观：柔白（点击切换）' },
+};
+
+export function SessionHeader({
+  session,
+  appearance = 'auto',
+  isDark = true,
+  onCycleAppearance,
+}: {
+  session: Session;
+  appearance?: TerminalAppearance;
+  isDark?: boolean;
+  onCycleAppearance?: () => void;
+}) {
   const home = useUi((state) => state.home);
+  const notify = useUi((state) => state.notify);
   const modelLabel = useAccounts((state) => modelName(state.snapshot?.accounts ?? [], session.model));
+  const themeMeta = APPEARANCE_LABEL[appearance];
+  const copyPath = () => {
+    void navigator.clipboard
+      .writeText(session.cwd)
+      .then(() => {
+        notify('已复制工作目录路径', 'success');
+      })
+      .catch(() => {
+        notify('未能复制工作目录路径', 'error');
+      });
+  };
   return (
     <header className="session-header" data-tauri-drag-region>
       <div className="session-header__where">
-        <span className="session-header__title">{session.title}</span>
-        <span className="session-header__path" title={session.cwd}>
-          {tildePath(session.cwd, home)}
+        <span className="session-header__title" title={session.title}>
+          {session.title}
         </span>
+        <SessionStateBadge session={session} />
+        <button
+          type="button"
+          className="session-header__path"
+          title={`复制路径：${session.cwd}`}
+          aria-label={`复制工作目录路径 ${session.cwd}`}
+          onClick={copyPath}
+        >
+          <span>{tildePath(session.cwd, home)}</span>
+          <Icon name="copy" size={11} />
+        </button>
       </div>
       <div className="session-header__chips">
         <AccountChip session={session} />
         <span className="chip">{session.model === '' ? '默认模型' : (modelLabel ?? session.model)}</span>
+        {onCycleAppearance && (
+          <button
+            type="button"
+            className="chip chip--button"
+            title={themeMeta.hint}
+            aria-label={themeMeta.hint}
+            onClick={onCycleAppearance}
+          >
+            <Icon name={isDark ? 'moon' : 'sun'} size={12} />
+            {themeMeta.text}
+          </button>
+        )}
         <Button
           variant="ghost"
           small

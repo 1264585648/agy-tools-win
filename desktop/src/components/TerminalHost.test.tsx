@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session, SessionStatus } from '../domain/types';
 import { ManagedTerminal, registerTerminal } from '../test/fakeTerminal';
@@ -93,5 +94,51 @@ describe('TerminalHost', () => {
     render(<TerminalHost session={session({ status: status('running') })} active />);
 
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('supports inline Cmd+F search, Cmd+K clear, scroll-to-bottom button, context menu, and light frame', async () => {
+    const user = userEvent.setup();
+    const shown = terminal();
+    shown.write(new TextEncoder().encode('first error line\nsecond line\nsecond error line'));
+
+    const { container } = render(
+      <TerminalHost session={session({ status: status('running') })} active isDark={false} />,
+    );
+
+    expect(container.querySelector('.terminal-host__frame')).toHaveClass('is-light');
+
+    // Cmd+F opens search bar and selects match.
+    fireEvent.keyDown(window, { key: 'f', metaKey: true });
+    const searchInput = await screen.findByRole('textbox', { name: '查找关键字' });
+    await user.type(searchInput, 'error');
+    expect(screen.getByText('2/2')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '上一个匹配' }));
+    expect(screen.getByText('1/2')).toBeInTheDocument();
+
+    // Esc closes search and refocuses terminal.
+    const focusBeforeEsc = shown.focused;
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('search')).not.toBeInTheDocument();
+    expect(shown.focused).toBeGreaterThan(focusBeforeEsc);
+
+    // Scroll-to-bottom pill appears when scrolled up and scrolls back on click.
+    shown.emitScroll(false);
+    const backBtn = await screen.findByRole('button', { name: '回到底部' });
+    await user.click(backBtn);
+    expect(shown.scrolledToBottom).toBe(1);
+    expect(screen.queryByRole('button', { name: '回到底部' })).not.toBeInTheDocument();
+
+    // Right-click menu triggers select-all and clear.
+    fireEvent.contextMenu(container.querySelector('.terminal-host__screen') as Element, {
+      clientX: 40,
+      clientY: 40,
+    });
+    expect(await screen.findByRole('menu', { name: '终端操作' })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: /清屏/ }));
+    expect(shown.cleared).toBe(1);
+
+    // Cmd+K clears terminal.
+    fireEvent.keyDown(window, { key: 'k', metaKey: true });
+    expect(shown.cleared).toBe(2);
   });
 });

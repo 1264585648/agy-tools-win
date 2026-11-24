@@ -37,7 +37,22 @@ class ParseTest(unittest.TestCase):
 
     def test_missing_or_mistyped_fields_become_empty_strings(self) -> None:
         event = parse_event('{"hookEventName": "Stop", "conversationId": 7, "error": null}')
-        self.assertEqual(event, StopEvent("", "", "", ""))
+        self.assertEqual(event, StopEvent("", "", "", "", "", ""))
+
+    def test_captures_user_input_and_transcript_path(self) -> None:
+        event = parse_event(
+            json.dumps(
+                {
+                    "hookEventName": "Stop",
+                    "conversationId": "c1",
+                    "lastUserInput": "检查左侧栏",
+                    "transcriptPath": "/tmp/cli/brain/c1/.system_generated/logs/transcript.jsonl",
+                }
+            )
+        )
+        assert event is not None
+        self.assertEqual(event.last_user_input, "检查左侧栏")
+        self.assertIn("/brain/c1/", event.transcript_path)
 
 
 class ClassifyTest(unittest.TestCase):

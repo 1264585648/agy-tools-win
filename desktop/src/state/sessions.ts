@@ -18,10 +18,12 @@
 import { create } from 'zustand';
 import { getBridge } from '../bridge';
 import { folderName, localPart } from '../domain/format';
-import { currentAccount, isRotating } from '../domain/session';
+import { currentAccount, displayStateOf, isRotating, phaseOf, sessionTitle } from '../domain/session';
 import type { Session, SessionStatus } from '../domain/types';
 import { estimateGrid } from '../terminal/geometry';
 import { disposeTerminal, ManagedTerminal, registerTerminal } from '../terminal/managed';
+import { resolveTerminalTheme, systemPrefersDark } from '../terminal/theme';
+import { loadTerminalAppearance, loadTerminalFontSize } from './prefs';
 import { useUi } from './ui';
 
 export interface StartOptions {
@@ -70,22 +72,28 @@ export const useSessions = create<SessionsState>()((set, get) => {
 
     start: async (options) => {
       const bridge = getBridge();
-      const grid = estimateGrid(useUi.getState().stage);
+      const fontSize = loadTerminalFontSize();
+      const { theme } = resolveTerminalTheme(loadTerminalAppearance(), systemPrefersDark());
+      const grid = estimateGrid(useUi.getState().stage, fontSize);
       // The terminal exists before the session does, so no early output is lost.
       const session = { id: '' };
-      const terminal = new ManagedTerminal(grid, {
-        send: (data) => {
-          bridge.writeSession(session.id, data);
+      const terminal = new ManagedTerminal(
+        grid,
+        {
+          send: (data) => {
+            bridge.writeSession(session.id, data);
+          },
+          resize: (cols, rows) => {
+            bridge.resizeSession(session.id, cols, rows);
+          },
+          openLink: (url) => {
+            bridge.openUrl(url).catch(() => {
+              useUi.getState().notify('没能打开链接', 'error');
+            });
+          },
         },
-        resize: (cols, rows) => {
-          bridge.resizeSession(session.id, cols, rows);
-        },
-        openLink: (url) => {
-          bridge.openUrl(url).catch(() => {
-            useUi.getState().notify('没能打开链接', 'error');
-          });
-        },
-      });
+        { fontSize, theme },
+      );
       let id: string;
       try {
         id = await bridge.createSession({ ...options, resume: options.resume ?? '', ...grid }, (bytes) => {
@@ -120,7 +128,13 @@ export const useSessions = create<SessionsState>()((set, get) => {
     },
 
     activate: (id) => {
-      if (known(id)) set({ activeId: id });
+      if (!known(id)) return;
+      set((state) => ({
+        activeId: id,
+        sessions: state.sessions.map((session) =>
+          session.id === id && session.unread ? { ...session, unread: false } : session,
+        ),
+      }));
     },
 
     cycle: (step) => {
@@ -128,7 +142,7 @@ export const useSessions = create<SessionsState>()((set, get) => {
       if (sessions.length < 2) return;
       const index = sessions.findIndex((session) => session.id === activeId);
       const next = sessions[(index + step + sessions.length) % sessions.length];
-      if (next) set({ activeId: next.id });
+      if (next) get().activate(next.id);
     },
 
     close: (id) => {
@@ -153,10 +167,25 @@ export const useSessions = create<SessionsState>()((set, get) => {
         early.set(id, { ...early.get(id), status });
         return;
       }
-      patch(id, (current) => ({ ...current, status }));
+      const nextTitle = sessionTitle({ ...session, status });
+      const prevPhase = phaseOf(session);
+      const prevDisplay = displayStateOf(session);
+      const nextDisplay = displayStateOf({ ...session, status });
+      const background = id !== get().activeId;
+      const needsAttention =
+        background &&
+        ((prevDisplay === 'busy' && nextDisplay === 'idle') ||
+          (prevPhase !== 'exhausted' && status.state === 'exhausted') ||
+          (prevPhase !== 'failed' && status.state === 'failed'));
+      patch(id, (current) => ({
+        ...current,
+        status,
+        title: nextTitle,
+        unread: current.unread || needsAttention,
+      }));
       const before = currentAccount(session);
       if (isRotating(session) && before !== '' && status.account !== '' && status.account !== before) {
-        useUi.getState().notify(`「${session.title}」已自动换到 ${localPart(status.account)}`);
+        useUi.getState().notify(`「${nextTitle}」已自动换到 ${localPart(status.account)}`);
       }
     },
 
@@ -166,7 +195,12 @@ export const useSessions = create<SessionsState>()((set, get) => {
         early.set(id, { ...early.get(id), exit: { code } });
         return;
       }
-      patch(id, (session) => ({ ...session, exitCode: code }));
+      const background = id !== get().activeId;
+      patch(id, (session) => ({
+        ...session,
+        exitCode: code,
+        unread: session.unread || background,
+      }));
     },
   };
 });

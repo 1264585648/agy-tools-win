@@ -50,6 +50,11 @@ pub async fn accounts() -> Result<Value, String> {
 }
 
 #[tauri::command]
+pub async fn conversations() -> Result<Value, String> {
+    blocking(|| core::run_json(&["conversations"])).await
+}
+
+#[tauri::command]
 pub async fn set_rotation(email: String, enabled: bool) -> Result<Value, String> {
     let state = if enabled { "on" } else { "off" };
     blocking(move || core::run_json(&["rotation", &email, state])).await

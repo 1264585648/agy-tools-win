@@ -25,13 +25,14 @@
  *       保证所选账号与模型相互兼容后才允许开始。
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { getBridge } from '../../bridge';
 import { modelName } from '../../domain/catalog';
 import { canStartOn, isOffered, modelChoices, startCandidates } from '../../domain/modelChoices';
 import { autoPick, familyOf } from '../../domain/quota';
 import { currentAccount } from '../../domain/session';
 import { AUTO } from '../../domain/types';
-import type { Account, Family } from '../../domain/types';
+import type { Account, Family, RecentConversation } from '../../domain/types';
 import { useAccounts } from '../../state/accounts';
 import { startSession } from '../../state/commands';
 import { loadLaunch } from '../../state/prefs';
@@ -46,6 +47,7 @@ import { Icon } from '../ui/Icon';
 import { AccountChoice } from './AccountChoice';
 import { DirectoryField } from './DirectoryField';
 import { ModelField } from './ModelField';
+import { RecentConversationPicker } from './RecentConversationPicker';
 
 /** `~/x` means the home directory; the core wants an absolute path. */
 function expandHome(path: string, home: string): string {
@@ -95,7 +97,7 @@ export function NewSessionDialog({ preset, inert }: { preset?: SessionPreset; in
   const [saved] = useState(loadLaunch);
 
   const [cwd, setCwd] = useState(preset?.cwd ?? (saved.cwd === '' ? home : saved.cwd));
-  const locked = resume !== undefined;
+  const locked = resume !== undefined && resume.unlockModel !== true;
   const [initial] = useState(() => {
     const wanted = preset?.model ?? saved.model;
     return initialChoice({
@@ -112,6 +114,23 @@ export function NewSessionDialog({ preset, inert }: { preset?: SessionPreset; in
   const [chosenModel, setChosenModel] = useState(initial.model);
   const [note, setNote] = useState('');
   const [starting, setStarting] = useState(false);
+  const [conversations, setConversations] = useState<RecentConversation[]>([]);
+  const [mode, setMode] = useState<'new' | 'history'>('new');
+  const [pickedConversation, setPickedConversation] = useState<RecentConversation | null>(null);
+
+  useEffect(() => {
+    if (resume !== undefined || accounts.length === 0) return;
+    let cancelled = false;
+    void getBridge()
+      .conversations()
+      .then((items) => {
+        if (!cancelled) setConversations(items);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [accounts.length, resume]);
 
   const choices = modelChoices(startCandidates(accounts, account));
   // What was chosen stops counting once the accounts no longer offer it (their lists changed).
@@ -119,6 +138,20 @@ export function NewSessionDialog({ preset, inert }: { preset?: SessionPreset; in
   const family = familyOf(model);
 
   const lockedName = locked ? (model === '' ? '默认模型' : (modelName(accounts, model) ?? model)) : undefined;
+
+  const selectHistoryMode = (nextMode: 'new' | 'history') => {
+    setMode(nextMode);
+    if (nextMode === 'history') {
+      const target = pickedConversation ?? conversations[0] ?? null;
+      setPickedConversation(target);
+      if (target && target.cwd !== '') setCwd(target.cwd);
+    }
+  };
+
+  const selectConversation = (item: RecentConversation) => {
+    setPickedConversation(item);
+    if (item.cwd !== '') setCwd(item.cwd);
+  };
 
   const chooseAccount = (next: string) => {
     setAccount(next);
@@ -141,7 +174,12 @@ export function NewSessionDialog({ preset, inert }: { preset?: SessionPreset; in
     account === AUTO
       ? autoPick(accounts, family, now, model) !== null
       : accounts.some((item) => item.email === account && canStartOn(item, model, locked));
-  const ready = cwd.trim() !== '' && startable && !starting;
+  const resuming = resume !== undefined || (mode === 'history' && pickedConversation !== null);
+  const ready =
+    cwd.trim() !== '' &&
+    startable &&
+    !starting &&
+    (mode === 'new' || resume !== undefined || pickedConversation !== null);
 
   const submit = async () => {
     if (!ready) return;
@@ -151,7 +189,7 @@ export function NewSessionDialog({ preset, inert }: { preset?: SessionPreset; in
         account,
         model,
         cwd: expandHome(cwd.trim(), home),
-        resume: resume?.conversationId,
+        resume: resume?.conversationId ?? (mode === 'history' ? pickedConversation?.conversation_id : undefined),
       });
       if (resume) useSessions.getState().close(resume.replaces);
       close();
@@ -178,7 +216,7 @@ export function NewSessionDialog({ preset, inert }: { preset?: SessionPreset; in
             取消
           </Button>
           <Button variant="primary" disabled={!ready} busy={starting} onClick={() => void submit()}>
-            {resume ? '继续对话' : '开始会话'}
+            {resuming ? '继续对话' : '开始会话'}
           </Button>
         </>
       }
@@ -204,6 +242,41 @@ export function NewSessionDialog({ preset, inert }: { preset?: SessionPreset; in
           </div>
         ) : (
           <>
+            {resume === undefined && conversations.length > 0 && (
+              <div className="segmented" role="tablist" aria-label="会话方式">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'new'}
+                  className={`segmented__item${mode === 'new' ? ' is-active' : ''}`}
+                  onClick={() => {
+                    selectHistoryMode('new');
+                  }}
+                >
+                  新对话
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'history'}
+                  className={`segmented__item${mode === 'history' ? ' is-active' : ''}`}
+                  onClick={() => {
+                    selectHistoryMode('history');
+                  }}
+                >
+                  继续历史对话
+                  <span className="segmented__count">{conversations.length}</span>
+                </button>
+              </div>
+            )}
+            {resume === undefined && mode === 'history' && (
+              <RecentConversationPicker
+                conversations={conversations}
+                selectedId={pickedConversation?.conversation_id ?? ''}
+                now={now}
+                onSelect={selectConversation}
+              />
+            )}
             <DirectoryField value={cwd} onChange={setCwd} locked={resume !== undefined} />
             <div className="field">
               <span className="field__label">账号</span>

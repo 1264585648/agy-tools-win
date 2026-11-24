@@ -75,6 +75,50 @@ describe('ManagedTerminal', () => {
       managed.write(encoder.encode('late'));
     }).not.toThrow();
   });
+
+  it('finds ASCII and CJK matches in the buffer and selects them with exact column width', async () => {
+    const { managed } = create();
+    managed.attach(document.body.appendChild(document.createElement('div')));
+
+    managed.write(encoder.encode('第一行 alpha\r\n中文 beta ALPHA'));
+    await vi.waitFor(() => {
+      expect(managed.findMatches('alpha')).toHaveLength(2);
+    });
+
+    const cjkMatches = managed.findMatches('beta');
+    expect(cjkMatches).toEqual([{ row: 1, col: 5, length: 4 }]);
+    const firstMatch = cjkMatches[0];
+    expect(firstMatch).toBeDefined();
+    if (firstMatch) managed.selectMatch(firstMatch);
+    expect(managed.getSelection()).toBe('beta');
+  });
+
+  it('updates font size clamped to bounds, updates theme, clears, and pastes safely before and after attach', () => {
+    const { io, managed, xterm } = create();
+
+    // Calling selection/paste before attach must not throw.
+    managed.selectAll();
+    managed.clearSelection();
+    managed.selectMatch({ row: 0, col: 0, length: 1 });
+    managed.paste('early');
+    expect(io.send).toHaveBeenCalledWith('early');
+
+    managed.attach(document.body.appendChild(document.createElement('div')));
+    managed.setFontSize(30);
+    expect(xterm.options.fontSize).toBe(20);
+    managed.setFontSize(5);
+    expect(xterm.options.fontSize).toBe(11);
+
+    managed.setTheme({ background: '#fafbfe' });
+    expect(xterm.options.theme?.background).toBe('#fafbfe');
+
+    managed.paste('hello');
+    expect(io.send).toHaveBeenCalledWith('hello');
+
+    expect(() => {
+      managed.clear();
+    }).not.toThrow();
+  });
 });
 
 describe('the terminal registry', () => {

@@ -4,23 +4,32 @@
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Icon::Icon (POS: 图标)
  * - domain/format::ageLabel (POS: 文案格式化)
- * - domain/quota::WINDOW_LABELS, healthOf (POS: 额度读取与自动选号)
+ * - domain/quota::WINDOW_LABELS, healthOf, remaining, toneOf (POS: 额度读取与自动选号)
  * - domain/types::Account (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
  * - state/commands::openAccounts (POS: 用户命令)
+ * - state/prefs::loadAccountsCollapsed, loadAccountsCompact, saveAccountsCollapsed,
+ *   saveAccountsCompact (POS: 本地偏好)
  * - state/ui::useUi (POS: 界面状态)
  * - state/useNow::useNow (POS: 当前时间钩子)
  * [OUTPUT]
  * - AccountsPanel: 账号概览
- * [POS] 账号概览。侧栏底部：逐个账号列出两个家族的额度详情与数据新鲜度，可刷新额度、进入账号
- *       管理；没有账号时引导添加。
+ * [POS] 账号概览。侧栏底部：默认收起为单行摘要栏，展开后列出两个家族的额度详情与数据新鲜度，
+ *       可刷新额度、进入账号管理；没有账号时引导添加。
  */
 
+import { useState } from 'react';
 import { ageLabel } from '../domain/format';
-import { WINDOW_LABELS, healthOf } from '../domain/quota';
+import { WINDOW_LABELS, healthOf, remaining, toneOf } from '../domain/quota';
 import type { Account } from '../domain/types';
 import { useAccounts } from '../state/accounts';
 import { openAccounts } from '../state/commands';
+import {
+  loadAccountsCollapsed,
+  loadAccountsCompact,
+  saveAccountsCollapsed,
+  saveAccountsCompact,
+} from '../state/prefs';
 import { useNow } from '../state/useNow';
 import { useUi } from '../state/ui';
 import { AccountRow } from './AccountRow';
@@ -49,18 +58,88 @@ function Freshness({ accounts, now }: { accounts: Account[]; now: number }) {
   return <span>{checked > 0 ? `额度更新于 ${ageLabel(now / 1000 - checked)}` : '额度尚未更新'}</span>;
 }
 
+function collapsedSummary(accounts: Account[], now: number): string {
+  const pcts = accounts
+    .filter((account) => healthOf(account) === 'ok')
+    .map((account) => remaining(account.quota, null, now))
+    .filter((pct): pct is number => pct !== null);
+  if (pcts.length === 0) return String(accounts.length);
+  return `${String(accounts.length)} · 最低 ${String(Math.min(...pcts))}%`;
+}
+
 export function AccountsPanel() {
   const snapshot = useAccounts((state) => state.snapshot);
-  const refreshing = useAccounts((state) => state.refresh !== null);
+  const progress = useAccounts((state) => state.refresh);
+  const refreshing = progress !== null;
   const refreshQuota = useAccounts((state) => state.refreshQuota);
   const openDialog = useUi((state) => state.open);
   const now = useNow();
+  const [compact, setCompact] = useState(loadAccountsCompact);
+  const [collapsed, setCollapsed] = useState(loadAccountsCollapsed);
   const accounts = snapshot?.accounts ?? [];
+  const toggleCompact = () => {
+    setCompact((prev) => {
+      const next = !prev;
+      saveAccountsCompact(next);
+      return next;
+    });
+  };
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      saveAccountsCollapsed(next);
+      return next;
+    });
+  };
+  const lowestPct = accounts.length > 0 ? collapsedSummary(accounts, now) : '';
+  const lowestTone = (() => {
+    const pcts = accounts
+      .filter((account) => healthOf(account) === 'ok')
+      .map((account) => remaining(account.quota, null, now))
+      .filter((pct): pct is number => pct !== null);
+    return pcts.length > 0 ? toneOf(Math.min(...pcts)) : undefined;
+  })();
+
   return (
-    <section className="panel panel--accounts" aria-label="账号">
+    <section
+      className={`panel panel--accounts${accounts.length > 0 && collapsed ? ' is-collapsed' : ''}`}
+      aria-label="账号"
+    >
       <div className="panel__head">
-        <h3 className="panel__title">账号</h3>
+        {accounts.length > 0 ? (
+          <button
+            type="button"
+            className="panel__toggle"
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? '展开账号面板' : '收起账号面板'}
+            onClick={toggleCollapsed}
+          >
+            <span className={`panel__chevron${collapsed ? '' : ' is-open'}`} aria-hidden="true">
+              <Icon name="chevron" size={12} />
+            </span>
+            <span className="panel__title">账号</span>
+            {collapsed && (
+              <span className={`panel__summary${lowestTone ? ` tone-${lowestTone}` : ''}`}>
+                {progress
+                  ? `更新中${progress.total > 0 ? ` ${String(progress.position)}/${String(progress.total)}` : ''}`
+                  : lowestPct}
+              </span>
+            )}
+          </button>
+        ) : (
+          <h3 className="panel__title">账号</h3>
+        )}
         <div className="panel__tools">
+          {accounts.length > 0 && !collapsed && (
+            <Button
+              variant="ghost"
+              small
+              aria-label={compact ? '展开账号详情' : '精简账号信息'}
+              onClick={toggleCompact}
+            >
+              {compact ? '展开' : '精简'}
+            </Button>
+          )}
           <Button
             variant="ghost"
             small
@@ -89,19 +168,21 @@ export function AccountsPanel() {
           </Button>
         </div>
       ) : (
-        <>
-          <div className="account-scroll">
-            {accounts.some((account) => healthOf(account) === 'ok') && <WindowHeads />}
-            <ul className="account-list">
-              {accounts.map((account) => (
-                <AccountRow key={account.email} account={account} now={now} />
-              ))}
-            </ul>
-          </div>
-          <p className="panel__foot">
-            <Freshness accounts={accounts} now={now} />
-          </p>
-        </>
+        !collapsed && (
+          <>
+            <div className="account-scroll">
+              {!compact && accounts.some((account) => healthOf(account) === 'ok') && <WindowHeads />}
+              <ul className="account-list">
+                {accounts.map((account) => (
+                  <AccountRow key={account.email} account={account} now={now} compact={compact} />
+                ))}
+              </ul>
+            </div>
+            <p className="panel__foot">
+              <Freshness accounts={accounts} now={now} />
+            </p>
+          </>
+        )
       )}
     </section>
   );

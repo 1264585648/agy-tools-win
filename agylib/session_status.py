@@ -17,6 +17,7 @@ from typing import Literal
 
 SessionState = Literal["starting", "running", "switching", "exhausted", "failed"]
 SessionMode = Literal["pinned", "auto"]
+SessionActivity = Literal["idle", "busy"]
 
 
 @dataclass
@@ -29,6 +30,8 @@ class SessionStatus:
     account: str = ""
     state: SessionState = "starting"
     conversation_id: str = ""
+    title: str = ""
+    activity: SessionActivity = "idle"
     message: str = ""
 
     def set(
@@ -38,6 +41,8 @@ class SessionStatus:
         *,
         account: str | None = None,
         conversation_id: str | None = None,
+        title: str | None = None,
+        activity: SessionActivity | None = None,
     ) -> None:
         self.state = state
         self.message = message
@@ -45,7 +50,34 @@ class SessionStatus:
             self.account = account
         if conversation_id is not None:
             self.conversation_id = conversation_id
+        if title is not None:
+            self.title = title
+        if activity is not None:
+            self.activity = activity
+        elif state != "running":
+            self.activity = "idle"
         self._write()
+
+    def update_conversation(
+        self,
+        *,
+        conversation_id: str | None = None,
+        title: str | None = None,
+        activity: SessionActivity | None = None,
+    ) -> None:
+        """Update conversation metadata and write only if a tracked field changed."""
+        changed = False
+        if conversation_id is not None and conversation_id != self.conversation_id:
+            self.conversation_id = conversation_id
+            changed = True
+        if title is not None and title != self.title:
+            self.title = title
+            changed = True
+        if activity is not None and activity != self.activity:
+            self.activity = activity
+            changed = True
+        if changed:
+            self._write()
 
     def _write(self) -> None:
         payload = {
@@ -54,6 +86,8 @@ class SessionStatus:
             "account": self.account,
             "state": self.state,
             "conversation_id": self.conversation_id,
+            "title": self.title,
+            "activity": self.activity,
             "message": self.message,
             "updated_at": time.time(),
         }

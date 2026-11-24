@@ -36,6 +36,8 @@ class StopEvent:
     model_name: str
     termination_reason: str
     error: str
+    last_user_input: str = ""
+    transcript_path: str = ""
 
 
 def parse_event(line: str) -> StopEvent | None:
@@ -56,6 +58,8 @@ def parse_event(line: str) -> StopEvent | None:
         model_name=text("modelName"),
         termination_reason=text("terminationReason"),
         error=text("error"),
+        last_user_input=text("lastUserInput"),
+        transcript_path=text("transcriptPath"),
     )
 
 

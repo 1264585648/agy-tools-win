@@ -52,6 +52,7 @@
   margin-left: 8px;
   color: var(--tone);
 }
+.account-card__who .tier-badge,
 .account-card__who .g4 {
   margin-left: 8px;
   vertical-align: 1px;

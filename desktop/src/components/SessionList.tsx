@@ -1,58 +1,58 @@
 /**
  * [INPUT]
+ * - components/SessionStateBadge::SessionStateBadge (POS: 会话状态徽章)
  * - components/ui/Avatar::Avatar (POS: 账号头像)
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Icon::Icon (POS: 图标)
- * - components/ui/Spinner::Spinner (POS: 加载指示)
- * - domain/format::localPart (POS: 文案格式化)
- * - domain/session::currentAccount, isRotating, modeLabel, Phase, phaseOf (POS: 会话状态语义)
+ * - domain/format::folderName, localPart (POS: 文案格式化)
+ * - domain/session::currentAccount, isRotating, modeLabel, statePresentation (POS: 会话状态语义)
  * - domain/types::Session (POS: 领域类型)
  * - state/commands::requestCloseSession (POS: 用户命令)
  * - state/sessions::useSessions (POS: 会话状态)
  * [OUTPUT]
  * - SessionList: 会话列表
- * [POS] 会话列表。侧栏里的会话列表：账号头像、标题、账号与模式、状态标记，可切换与关闭。
+ * [POS] 会话列表。侧栏里的会话列表：账号头像、会话标题、状态徽章、目录与账号模式，可切换与关闭。
  */
 
-import type { CSSProperties } from 'react';
-import { currentAccount, isRotating, modeLabel, phaseOf } from '../domain/session';
-import type { Phase } from '../domain/session';
-import { localPart } from '../domain/format';
+import { folderName, localPart } from '../domain/format';
+import { currentAccount, isRotating, modeLabel, statePresentation } from '../domain/session';
 import type { Session } from '../domain/types';
 import { requestCloseSession } from '../state/commands';
 import { useSessions } from '../state/sessions';
+import { SessionStateBadge } from './SessionStateBadge';
 import { Avatar } from './ui/Avatar';
 import { Button } from './ui/Button';
 import { Icon } from './ui/Icon';
-import { Spinner } from './ui/Spinner';
 
-const PHASE_DOT: Record<Exclude<Phase, 'starting' | 'switching'>, string> = {
-  running: 'var(--good)',
-  exhausted: 'var(--warn)',
-  failed: 'var(--low)',
-  ended: 'var(--text-3)',
-};
-
-function PhaseMark({ phase }: { phase: Phase }) {
-  if (phase === 'starting' || phase === 'switching') return <Spinner />;
-  return <span className="dot" style={{ '--dot': PHASE_DOT[phase] } as CSSProperties} />;
-}
-
-function accountLine(session: Session): string {
+function metaLine(session: Session): string {
+  const folder = folderName(session.cwd);
   const account = currentAccount(session);
   const mode = modeLabel(session);
-  return account === '' ? mode : `${localPart(account)} · ${isRotating(session) ? mode : '固定'}`;
+  const accountPart = account === '' ? mode : `${localPart(account)} · ${isRotating(session) ? mode : '固定'}`;
+  return session.title !== folder ? `${folder} · ${accountPart}` : accountPart;
 }
 
-function SessionItem({ session, active }: { session: Session; active: boolean }) {
+function SessionItem({
+  session,
+  active,
+  index,
+  showShortcut,
+}: {
+  session: Session;
+  active: boolean;
+  index: number;
+  showShortcut: boolean;
+}) {
   const activate = useSessions((state) => state.activate);
-  const phase = phaseOf(session);
   const account = currentAccount(session);
+  const meta = metaLine(session);
+  const { label } = statePresentation(session);
   return (
-    <li className={`session-item${active ? ' is-active' : ''}`}>
+    <li className={`session-item${active ? ' is-active' : ''}${session.unread ? ' is-unread' : ''}`}>
       <button
         className="session-item__main"
         aria-current={active}
+        title={`${session.title} (${label})`}
         onClick={() => {
           activate(session.id);
         }}
@@ -62,13 +62,24 @@ function SessionItem({ session, active }: { session: Session; active: boolean })
             <Icon name="rotate" size={14} />
           </span>
         ) : (
-          <Avatar email={account} size={22} />
+          <Avatar email={account} size={24} />
         )}
         <span className="session-item__text">
-          <span className="session-item__title">{session.title}</span>
-          <span className="session-item__sub">{accountLine(session)}</span>
+          <span className="session-item__top">
+            <span className="session-item__title">{session.title}</span>
+            {session.unread && <span className="session-item__unread" title="后台有新动态" />}
+            {showShortcut && index < 9 && (
+              <kbd className="session-item__kbd" aria-hidden="true">
+                ⌘{index + 1}
+              </kbd>
+            )}
+          </span>
+          <span className="session-item__meta">
+            <SessionStateBadge session={session} compact />
+            <span className="session-item__sep" aria-hidden="true">·</span>
+            <span className="session-item__sub" title={meta}>{meta}</span>
+          </span>
         </span>
-        <PhaseMark phase={phase} />
       </button>
       <Button
         className="session-item__close"
@@ -94,8 +105,14 @@ export function SessionList() {
         <p className="panel__empty">还没有会话</p>
       ) : (
         <ul className="session-list">
-          {sessions.map((session) => (
-            <SessionItem key={session.id} session={session} active={session.id === activeId} />
+          {sessions.map((session, index) => (
+            <SessionItem
+              key={session.id}
+              session={session}
+              active={session.id === activeId}
+              index={index}
+              showShortcut={sessions.length > 1}
+            />
           ))}
         </ul>
       )}

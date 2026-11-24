@@ -65,6 +65,9 @@ class AccountQuota:
     # Models sharing each family's limits, by family; what the last good answer listed.
     members: Members = field(default_factory=dict)
     message: str = ""
+    tier_id: str = ""
+    tier_name: str = ""
+    region_code: str = ""
 
     @property
     def failed(self) -> bool:
@@ -83,6 +86,12 @@ class AccountQuota:
         data["status"] = self.status
         if self.message:
             data["msg"] = self.message
+        if self.tier_id:
+            data["tier_id"] = self.tier_id
+        if self.tier_name:
+            data["tier_name"] = self.tier_name
+        if self.region_code:
+            data["region_code"] = self.region_code
         return data
 
     @staticmethod
@@ -99,11 +108,17 @@ class AccountQuota:
                 reset = raw.get("reset")
                 buckets[key] = Bucket(raw["pct"], reset if isinstance(reset, str) else "")
         message = obj.get("msg")
+        tier_id = obj.get("tier_id")
+        tier_name = obj.get("tier_name")
+        region_code = obj.get("region_code")
         return AccountQuota(
             cast(Status, status),
             buckets,
             _members_from_json(obj.get("models")),
             message if isinstance(message, str) else "",
+            tier_id if isinstance(tier_id, str) else "",
+            tier_name if isinstance(tier_name, str) else "",
+            region_code if isinstance(region_code, str) else "",
         )
 
 

@@ -18,6 +18,7 @@ import { AUTO } from '../domain/types';
 import type {
   AccountsSnapshot,
   Health,
+  RecentConversation,
   SessionRequest,
   SessionStatus,
 } from '../domain/types';
@@ -37,6 +38,7 @@ export interface MockOptions {
   snapshot?: AccountsSnapshot;
   health?: Health;
   homeDirectory?: string;
+  conversations?: RecentConversation[];
 }
 
 export interface MockControls {
@@ -52,6 +54,7 @@ export interface MockControls {
 interface LiveSession {
   request: SessionRequest;
   email: string;
+  title: string;
   onOutput: (bytes: Uint8Array) => void;
   line: string;
 }
@@ -134,12 +137,14 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
     exits.emit(id, code);
   };
 
-  const runningStatus = (request: SessionRequest, email: string): SessionStatus => ({
+  const runningStatus = (request: SessionRequest, email: string, title = ''): SessionStatus => ({
     mode: request.account === AUTO ? 'auto' : 'pinned',
     model: request.model,
     account: email,
     state: 'running',
     conversation_id: `conv-${String(sessionCounter)}`,
+    title,
+    activity: 'idle',
     message: '',
     updated_at: Date.now() / 1000,
   });
@@ -152,20 +157,29 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
       end(id, 0);
     } else if (command === '/fail') {
       status.emit(id, {
-        ...runningStatus(request, email),
+        ...runningStatus(request, email, session.title),
         state: 'failed',
         message: '登录的账号与所选账号不一致，已取消启动',
       });
       end(id, 2);
     } else if (command === '/exhaust') {
       status.emit(id, {
-        ...runningStatus(request, email),
+        ...runningStatus(request, email, session.title),
         state: 'exhausted',
         message: `${email} 的额度已用完`,
       });
       write(id, '\r\n\x1b[33m额度已用完。\x1b[0m\r\n> ');
     } else {
-      write(id, `\r\n\x1b[2m（模拟回复）\x1b[0m 收到：${command}\r\n> `);
+      if (command !== '' && session.title === '') session.title = command;
+      status.emit(id, {
+        ...runningStatus(request, email, session.title),
+        activity: 'busy',
+      });
+      later(250, () => {
+        if (!live.has(id)) return;
+        write(id, `\r\n\x1b[2m（模拟回复）\x1b[0m 收到：${command}\r\n> `);
+        status.emit(id, runningStatus(request, email, session.title));
+      });
     }
   };
 
@@ -174,6 +188,23 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
     health: () => answer(options.health ?? { agy_installed: true, hook_problem: null, recovered_login: false }),
     installHook: () => answer(undefined),
     accounts: () => answer(structuredClone(snapshot)),
+    conversations: () =>
+      answer(
+        options.conversations ?? [
+          {
+            conversation_id: 'conv-recent-1',
+            title: '重构会话认证与自动重试链路',
+            cwd: `${home}/projects/demo`,
+            updated_at: Date.now() / 1000 - 1800,
+          },
+          {
+            conversation_id: 'conv-recent-2',
+            title: '排查接口超时与连接池泄漏',
+            cwd: `${home}/projects/api-gateway`,
+            updated_at: Date.now() / 1000 - 7200,
+          },
+        ],
+      ),
     setRotation: (email, enabled) => {
       snapshot = {
         ...snapshot,
@@ -254,7 +285,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
         request.account === AUTO
           ? (autoPick(snapshot.accounts, familyOf(request.model), Date.now(), request.model)?.email ?? '')
           : request.account;
-      live.set(id, { request, email, onOutput, line: '' });
+      live.set(id, { request, email, title: '', onOutput, line: '' });
       const base = runningStatus(request, '');
       later(0, () => {
         status.emit(id, { ...base, state: 'starting' });

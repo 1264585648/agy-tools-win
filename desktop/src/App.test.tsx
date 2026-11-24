@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -6,6 +6,7 @@ import type { MockBridge, MockOptions } from './bridge/mock';
 import { account, sampleSnapshot } from './bridge/mock-data';
 import { useSessions } from './state/sessions';
 import { useUi } from './state/ui';
+import { created } from './test/fakeTerminal';
 import { installBridge, resetApp } from './test/harness';
 
 vi.mock('./terminal/managed', () => import('./test/fakeTerminal'));
@@ -50,9 +51,10 @@ beforeEach(() => {
 
 describe('opening the app', () => {
   it('shows the accounts and invites the user to start a session', async () => {
-    launch();
+    const { user } = launch();
 
     expect(await screen.findByRole('heading', { name: '开始一个新会话' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '展开账号面板' }));
     expect(screen.getByRole('button', { name: /^alice.*78%/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^dave.*需要重新登录/ })).toBeInTheDocument();
     expect(screen.getByText('还没有会话')).toBeInTheDocument();
@@ -61,8 +63,9 @@ describe('opening the app', () => {
   it('marks an account whose region Google refuses', async () => {
     const snapshot = sampleSnapshot();
     snapshot.accounts.push(account('erin@gmail.com', { quota: { state: 'unsupported_region' } }));
-    launch({ snapshot });
+    const { user } = launch({ snapshot });
 
+    await user.click(await screen.findByRole('button', { name: '展开账号面板' }));
     expect(await screen.findByRole('button', { name: /^erin.*地区受限/ })).toBeInTheDocument();
   });
 
@@ -85,8 +88,9 @@ describe('opening the app', () => {
   });
 
   it('marks, in the sidebar, the accounts that can use Gemini 4 and only those', async () => {
-    launch();
+    const { user } = launch();
 
+    await user.click(await screen.findByRole('button', { name: '展开账号面板' }));
     expect(await screen.findByRole('button', { name: /^alice.*支持 Gemini 4.*78%/ })).toBeInTheDocument();
     expect(screen.getAllByRole('img', { name: '支持 Gemini 4' })).toHaveLength(1);
     expect(screen.getByRole('button', { name: /^bob\.work/ })).not.toHaveAccessibleName(/Gemini 4/);
@@ -103,8 +107,9 @@ describe('opening the app', () => {
   });
 
   it('shows both families of quota in the sidebar without opening anything', async () => {
-    launch();
+    const { user } = launch();
 
+    await user.click(await screen.findByRole('button', { name: '展开账号面板' }));
     const bob = within(await screen.findByRole('button', { name: /^bob\.work/ }));
 
     const left = (name: string) => bob.getByRole('progressbar', { name }).getAttribute('aria-valuenow');
@@ -212,6 +217,66 @@ describe('sessions', () => {
       expect(useSessions.getState().sessions.map((session) => session.id)).not.toContain(first);
     });
     expect(useSessions.getState().sessions).toHaveLength(1);
+  });
+
+  it('shows the conversation title and live running/stopped status in the sidebar', async () => {
+    const { bridge, user } = launch();
+    await startSession(user, /bob\.work@gmail\.com/);
+    await untilRunning();
+    const id = activeId();
+
+    const sidebar = within(screen.getByRole('complementary'));
+    expect(sidebar.getByText('待输入')).toBeInTheDocument();
+
+    await play(bridge, id, '优化侧栏状态展示');
+    expect(await sidebar.findByText('优化侧栏状态展示')).toBeInTheDocument();
+    expect(sidebar.getByText('执行中')).toBeInTheDocument();
+    expect(await sidebar.findByText('待输入')).toBeInTheDocument();
+
+    await play(bridge, id, '/exit');
+    expect(await sidebar.findByText('已停止')).toBeInTheDocument();
+  });
+
+  it('copies the workspace path when clicking the path in the session header', async () => {
+    const { user } = launch();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    await startSession(user);
+
+    await user.click(screen.getByRole('button', { name: '复制工作目录路径 /Users/me' }));
+
+    expect(writeText).toHaveBeenCalledWith('/Users/me');
+    expect(await screen.findByText('已复制工作目录路径')).toBeInTheDocument();
+  });
+
+  it('cycles terminal appearance, scales font size with shortcuts, and refocuses after closing dialogs', async () => {
+    const { user } = launch();
+    await startSession(user);
+    const term = created[0];
+    expect(term).toBeDefined();
+    if (!term) return;
+
+    // Cycle appearance: auto -> dark -> light -> auto
+    await user.click(screen.getByRole('button', { name: '终端外观：跟随系统（点击切换）' }));
+    expect(screen.getByRole('button', { name: '终端外观：暗夜（点击切换）' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '终端外观：暗夜（点击切换）' }));
+    expect(screen.getByRole('button', { name: '终端外观：柔白（点击切换）' })).toBeInTheDocument();
+    expect(term.theme?.background).toBe('#fafbfe');
+
+    // Font size shortcuts Cmd+= / Cmd+- / Cmd+0
+    fireEvent.keyDown(window, { key: '=', metaKey: true });
+    expect(term.fontSize).toBe(14);
+    fireEvent.keyDown(window, { key: '-', metaKey: true });
+    expect(term.fontSize).toBe(13);
+    fireEvent.keyDown(window, { key: '=', metaKey: true });
+    fireEvent.keyDown(window, { key: '0', metaKey: true });
+    expect(term.fontSize).toBe(13);
+
+    // Refocuses active terminal when a modal dialog closes
+    const focusBefore = term.focused;
+    await user.click(screen.getByRole('button', { name: '管理' }));
+    expect(await screen.findByRole('dialog', { name: '账号管理' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '完成' }));
+    expect(term.focused).toBeGreaterThan(focusBefore);
   });
 });
 

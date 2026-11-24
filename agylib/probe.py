@@ -1,6 +1,7 @@
 """Running agy for whichever login is in the keychain slot, and judging how it ends.
 
 [INPUT]
+- agylib.cloud_relay::CloudMeta, relay_for (POS: Cloud Code 旁路采集)
 - agylib.paths::AGY_BIN, PROBE_BIN_DIR, QUOTA_GEMINI_DIR, REAL_GEMINI_DIR (POS: 文件路径常量)
 [OUTPUT]
 - run_agy / query_usage / query_models: 运行 agy 并取回结果
@@ -22,6 +23,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Literal, NamedTuple
 
+from agylib.cloud_relay import CloudMeta, relay_for
 from agylib.paths import AGY_BIN, PROBE_BIN_DIR, QUOTA_GEMINI_DIR, REAL_GEMINI_DIR
 
 PROBE_TIMEOUT_SECONDS = 25
@@ -50,6 +52,7 @@ class AgyResult(NamedTuple):
     stdout: str
     stderr: str
     outcome: Outcome = "exited"
+    meta: CloudMeta | None = None
 
 
 def prepare_quota_dir() -> None:
@@ -103,12 +106,25 @@ def _kill_group(proc: subprocess.Popen[str]) -> None:
             os.killpg(proc.pid, signal.SIGKILL)
 
 
-def run_agy(args: Sequence[str], timeout_sec: float, abort: AbortCheck | None = None) -> AgyResult:
+def _nonempty_meta(meta: CloudMeta) -> CloudMeta | None:
+    if meta.tier_id or meta.tier_name or meta.region_code or meta.default_model or meta.model_tags:
+        return meta
+    return None
+
+
+def run_agy(
+    args: Sequence[str],
+    timeout_sec: float,
+    abort: AbortCheck | None = None,
+    *,
+    capture_meta: bool = False,
+) -> AgyResult:
     """Run agy with `args` in the private probe directory, as whichever account is in the slot."""
     prepare_quota_dir()
     stub_dir = install_open_stub()
     cmd = [str(AGY_BIN), "--gemini_dir", str(QUOTA_GEMINI_DIR), *args]
-    with tempfile.TemporaryDirectory(prefix="agyq-") as scratch:
+    relay_ctx = relay_for() if capture_meta else contextlib.nullcontext(None)
+    with tempfile.TemporaryDirectory(prefix="agyq-") as scratch, relay_ctx as relay:
         marker = Path(scratch) / "oauth-prompt"
         env = {
             **os.environ,
@@ -117,6 +133,8 @@ def run_agy(args: Sequence[str], timeout_sec: float, abort: AbortCheck | None = 
             "PATH": os.pathsep.join([str(stub_dir), os.environ.get("PATH", "")]),
             OAUTH_MARKER_ENV: str(marker),
         }
+        if relay is not None:
+            env["CLOUD_CODE_URL"] = relay.url
         try:
             # Own session: a terminal's Ctrl-C or hang-up must reach agyq, which cleans up,
             # rather than agy; the group kill below also takes any helper agy spawned.
@@ -130,11 +148,15 @@ def run_agy(args: Sequence[str], timeout_sec: float, abort: AbortCheck | None = 
                 start_new_session=True,
             ) as proc:
                 try:
-                    return _wait(proc, marker, timeout_sec, abort)
+                    result = _wait(proc, marker, timeout_sec, abort)
                 finally:
                     _kill_group(proc)
         except (OSError, UnicodeDecodeError) as exc:
             return AgyResult(-1, "", str(exc))
+        meta = _nonempty_meta(relay.meta()) if relay is not None else None
+        if meta is None:
+            return result
+        return AgyResult(result.code, result.stdout, result.stderr, result.outcome, meta)
 
 
 def query_usage(
@@ -142,9 +164,9 @@ def query_usage(
 ) -> AgyResult:
     """Run `agy -p /usage` for whichever account is in the slot."""
     args = ["-p", "/usage", "--output-format", "json", "--print-timeout", f"{timeout_sec}s"]
-    return run_agy(args, timeout_sec, abort)
+    return run_agy(args, timeout_sec, abort, capture_meta=True)
 
 
 def query_models(abort: AbortCheck | None = None) -> AgyResult:
     """Run `agy models`: the models whichever account is in the slot may select."""
-    return run_agy(["models"], MODELS_TIMEOUT_SECONDS, abort)
+    return run_agy(["models"], MODELS_TIMEOUT_SECONDS, abort, capture_meta=True)

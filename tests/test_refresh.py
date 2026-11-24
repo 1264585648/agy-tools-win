@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 import signal
 import threading
@@ -331,6 +332,31 @@ class RefreshTest(RefreshHarness):
         with mock.patch.object(refresh, "query_usage") as query, self.store.locked():
             self.assertEqual(refresh.probe_token(self.store, None).status, "no_keychain")
         query.assert_not_called()
+
+    def test_legacy_cache_without_tier_triggers_one_refresh_for_ok_accounts(self) -> None:
+        self.cache_path.parent.mkdir(parents=True, exist_ok=True)
+        ok_no_tier = refresh.quota_from_result(GOOD).to_json()
+        refused = AccountQuota("unsupported_region").to_json()
+        self.cache_path.write_text(
+            json.dumps(
+                {
+                    "accounts": {
+                        A: {"at": NOW - 5, "result": ok_no_tier},
+                        B: {"at": NOW - 5, "result": refused},
+                        C: {"at": NOW - 5, "result": ok_no_tier},
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        self._refresh()
+        self.assertEqual(self.probed, [A, C])
+
+        # Once refreshed under v2, a second non-forced run trusts the cache.
+        self.calls.clear()
+        self.now += 10
+        self._refresh()
+        self.assertEqual(self.probed, [])
 
 
 if __name__ == "__main__":

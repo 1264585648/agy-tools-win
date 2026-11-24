@@ -4,6 +4,7 @@
  * - components/ui/Gemini4Badge::Gemini4Badge (POS: Gemini 4 徽标)
  * - components/ui/Icon::Icon (POS: 图标)
  * - components/ui/QuotaBar::QuotaBar (POS: 额度条)
+ * - components/ui/TierBadge::TierBadge (POS: 会员等级徽标)
  * - domain/format::compactResetLabel, localPart, resetLabel (POS: 文案格式化)
  * - domain/gemini4::hasGemini4, modelsOf (POS: Gemini 4 支持判定)
  * - domain/quota::AccountHealth, bucketPct, FAMILIES, FAMILY_LABEL, FAMILY_SHORT_LABEL,
@@ -27,6 +28,7 @@ import {
   bucketPct,
   familyKeys,
   healthOf,
+  remaining,
   toneOf,
   type AccountHealth,
 } from '../domain/quota';
@@ -36,6 +38,7 @@ import { Avatar } from './ui/Avatar';
 import { Gemini4Badge } from './ui/Gemini4Badge';
 import { Icon } from './ui/Icon';
 import { QuotaBar } from './ui/QuotaBar';
+import { TierBadge } from './ui/TierBadge';
 
 const STALE_NOTE = '数据较旧';
 const STALE_HINT = '最近一次更新没有成功，显示的是之前的数据。';
@@ -82,28 +85,46 @@ function titleOf(account: Account): string {
   return [account.email, ...offered].join('\n');
 }
 
-export function AccountRow({ account, now }: { account: Account; now: number }) {
+export function AccountRow({
+  account,
+  now,
+  compact = false,
+}: {
+  account: Account;
+  now: number;
+  compact?: boolean;
+}) {
   const health = healthOf(account);
   const note = noteOf(account, health);
+  const lowest = remaining(account.quota, null, now);
   return (
     <li>
       <button className="account-row" onClick={openAccounts} title={titleOf(account)}>
         <span className="account-row__line">
           <Avatar email={account.email} size={20} />
           <span className="account-row__name">{localPart(account.email)}</span>
+          <TierBadge tier={account.tier} />
           <Gemini4Badge support={hasGemini4(account)} compact />
           {account.in_rotation && health !== 'login' && (
             <span className="account-row__rotation" title="参与自动轮换">
               <Icon name="rotate" size={11} />
             </span>
           )}
-          {note !== null && (
+          {note !== null ? (
             <span className="account-row__note" title={health === 'ok' ? STALE_HINT : undefined}>
               {note}
             </span>
+          ) : (
+            compact &&
+            lowest !== null && (
+              <span className={`account-row__compact-pct tone-${toneOf(lowest)}`}>
+                {String(lowest)}%
+              </span>
+            )
           )}
         </span>
-        {health === 'ok' &&
+        {!compact &&
+          health === 'ok' &&
           FAMILIES.map((family) => (
             <span key={family} className="quota-grid">
               <span className="account-row__family" title={FAMILY_LABEL[family]}>

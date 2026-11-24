@@ -235,6 +235,38 @@ class PersistenceTest(unittest.TestCase):
         UsageCache(self._entries(), self.path).save()
         self.assertTrue(self.path.parent.is_file())
 
+    def test_legacy_unversioned_ok_entries_without_tier_need_one_reprobe(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        legacy_payload = {
+            "accounts": {
+                "old-ok@x.com": {"at": NOW - 5, "result": OK.to_json()},
+                "tiered@x.com": {
+                    "at": NOW - 5,
+                    "result": AccountQuota(
+                        "ok", OK.buckets, OK.members, tier_id="g1-pro-tier"
+                    ).to_json(),
+                },
+                "refused@x.com": {
+                    "at": NOW - 5,
+                    "result": AccountQuota("unsupported_region").to_json(),
+                },
+            }
+        }
+        self.path.write_text(json.dumps(legacy_payload), encoding="utf-8")
+
+        loaded = UsageCache.load(self.path)
+        self.assertTrue(needs_probe(loaded.get("old-ok@x.com"), NOW, NOW, force=False))
+        self.assertFalse(needs_probe(loaded.get("tiered@x.com"), NOW, NOW, force=False))
+        self.assertFalse(needs_probe(loaded.get("refused@x.com"), NOW, NOW, force=False))
+
+        # Saving while a legacy entry remains still leaves version unset; once updated, v2 persists.
+        loaded.save()
+        self.assertNotIn("version", json.loads(self.path.read_text(encoding="utf-8")))
+        loaded.record("old-ok@x.com", OK, NOW + 1)
+        loaded.save()
+        reloaded = UsageCache.load(self.path)
+        self.assertFalse(needs_probe(reloaded.get("old-ok@x.com"), NOW + 2, NOW + 2, force=False))
+
 
 if __name__ == "__main__":
     unittest.main()

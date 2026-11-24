@@ -20,6 +20,7 @@ AGY_BIN = _HOME / ".local/bin/agy"
 HOOK_BIN = _HOME / ".local/bin/agy-auto-hook"
 GUARD_BIN = _HOME / ".local/bin/agy-auto-guard"
 REAL_GEMINI_DIR = _HOME / ".gemini"
+CLI_DATA_DIR = REAL_GEMINI_DIR / "antigravity-cli"
 HOOKS_FILE = REAL_GEMINI_DIR / "config/hooks.json"
 
 STATE_DIR = _HOME / ".cache/agy-tools"

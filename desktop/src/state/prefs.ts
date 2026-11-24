@@ -15,6 +15,11 @@
 
 import type { ColorAssignments } from '../domain/palette';
 import { AUTO } from '../domain/types';
+import {
+  clampTerminalFontSize,
+  TERMINAL_FONT_SIZE,
+  type TerminalAppearance,
+} from '../terminal/theme';
 
 const PREFIX = 'agy.';
 const MAX_RECENT = 6;
@@ -39,12 +44,54 @@ function write(key: string, value: unknown): void {
 }
 
 const isString = (value: unknown): value is string => typeof value === 'string';
+const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
+const isNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
 const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every(isString);
 const isColorMap = (value: unknown): value is ColorAssignments =>
   typeof value === 'object' &&
   value !== null &&
   Object.values(value).every((entry) => typeof entry === 'number');
+
+export const SIDEBAR_WIDTH_DEFAULT = 280;
+export const SIDEBAR_WIDTH_MIN = 240;
+export const SIDEBAR_WIDTH_MAX = 440;
+
+export function clampSidebarWidth(width: number): number {
+  return Math.min(SIDEBAR_WIDTH_MAX, Math.max(SIDEBAR_WIDTH_MIN, Math.round(width)));
+}
+
+export const loadSidebarWidth = (): number =>
+  clampSidebarWidth(read('sidebarWidth', isNumber, SIDEBAR_WIDTH_DEFAULT));
+export const saveSidebarWidth = (width: number): void => {
+  write('sidebarWidth', clampSidebarWidth(width));
+};
+
+export const loadAccountsCompact = (): boolean => read('accountsCompact', isBoolean, false);
+export const saveAccountsCompact = (compact: boolean): void => {
+  write('accountsCompact', compact);
+};
+
+export const loadAccountsCollapsed = (): boolean => read('accountsCollapsed', isBoolean, true);
+export const saveAccountsCollapsed = (collapsed: boolean): void => {
+  write('accountsCollapsed', collapsed);
+};
+
+const isTerminalAppearance = (value: unknown): value is TerminalAppearance =>
+  value === 'auto' || value === 'dark' || value === 'light';
+
+export const loadTerminalAppearance = (): TerminalAppearance =>
+  read('terminalAppearance', isTerminalAppearance, 'auto');
+export const saveTerminalAppearance = (appearance: TerminalAppearance): void => {
+  write('terminalAppearance', appearance);
+};
+
+export const loadTerminalFontSize = (): number =>
+  clampTerminalFontSize(read('terminalFontSize', isNumber, TERMINAL_FONT_SIZE));
+export const saveTerminalFontSize = (size: number): void => {
+  write('terminalFontSize', clampTerminalFontSize(size));
+};
 
 export interface LaunchPrefs {
   cwd: string;

@@ -45,12 +45,20 @@ export interface Quota {
   failure?: QuotaState;
 }
 
+export interface TierInfo {
+  id: string;
+  name: string;
+}
+
 export interface Account {
   email: string;
   auth_method: string;
   has_login: boolean;
   in_rotation: boolean;
   quota: Quota;
+  tier?: TierInfo;
+  region_code?: string;
+  default_model?: string;
   /** The models agy lets this account select; absent until agy has listed them for it. */
   available_models?: Model[];
 }
@@ -63,6 +71,7 @@ export interface AccountsSnapshot {
 export interface Model {
   id: string;
   name: string;
+  tag?: string;
 }
 
 export interface Health {
@@ -72,6 +81,7 @@ export interface Health {
 }
 
 export type SessionState = 'starting' | 'running' | 'switching' | 'exhausted' | 'failed';
+export type SessionActivity = 'idle' | 'busy';
 
 export interface SessionStatus {
   mode: 'pinned' | 'auto';
@@ -79,6 +89,8 @@ export interface SessionStatus {
   account: string;
   state: SessionState;
   conversation_id: string;
+  title?: string;
+  activity?: SessionActivity;
   message: string;
   updated_at: number;
 }
@@ -94,6 +106,15 @@ export interface Session {
   status: SessionStatus | null;
   /** Set once the process has ended; `null` when it left no exit code. */
   exitCode?: number | null;
+  /** Set when a background session finishes a turn, stops, or needs attention. */
+  unread?: boolean;
+}
+
+export interface RecentConversation {
+  conversation_id: string;
+  title: string;
+  cwd: string;
+  updated_at: number;
 }
 
 export interface SessionRequest {

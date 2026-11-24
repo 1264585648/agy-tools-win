@@ -55,12 +55,14 @@ from agylib.add_account import (
     recover_slot,
 )
 from agylib.catalog import ModelCatalog
+from agylib.conversation_meta import SummaryReader
 from agylib.errors import UserFacingError
 from agylib.journal import Journal, desktop_notification
 from agylib.launch import AUTO, Anchor, LaunchError, choose_account
 from agylib.paths import (
     ACCOUNTS_FILE,
     AGY_BIN,
+    CLI_DATA_DIR,
     EVENTS_DIR,
     HOOK_BIN,
     HOOKS_FILE,
@@ -99,6 +101,7 @@ class Environment:
     journal_file: Path = JOURNAL_FILE
     hooks_file: Path = HOOKS_FILE
     hook_bin: Path = HOOK_BIN
+    cli_data_dir: Path | None = CLI_DATA_DIR
 
 
 Handler = Callable[[argparse.Namespace, Environment], int]
@@ -152,6 +155,12 @@ def _accounts(_args: argparse.Namespace, env: Environment) -> int:
             env.models_cache,
         )
     )
+    return 0
+
+
+def _conversations(args: argparse.Namespace, env: Environment) -> int:
+    items = SummaryReader(env.cli_data_dir).recent(limit=args.limit)
+    _emit({"conversations": [item.to_json() for item in items]})
     return 0
 
 
@@ -272,6 +281,8 @@ def _launch(args: argparse.Namespace, env: Environment) -> int:
         pinned=args.account != AUTO,
         status=status,
         say=_say_nothing,
+        app_data_dir=env.cli_data_dir,
+        initial_conversation_id=args.resume,
     )
     agy_args = ["--model", args.model] if args.model else []
     if args.resume:
@@ -285,6 +296,9 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("health").set_defaults(run=_health)
     commands.add_parser("install-hook").set_defaults(run=_install_hook)
     commands.add_parser("accounts").set_defaults(run=_accounts)
+    conversations = commands.add_parser("conversations")
+    conversations.add_argument("--limit", type=int, default=20)
+    conversations.set_defaults(run=_conversations)
     commands.add_parser("add-account").set_defaults(run=_add_account)
 
     refresh = commands.add_parser("refresh")

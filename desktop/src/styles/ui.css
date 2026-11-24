@@ -26,12 +26,13 @@
   opacity: 0.45;
 }
 .btn--primary {
-  background: var(--accent);
+  background: var(--btn-primary-bg);
   border-color: transparent;
-  color: var(--on-accent);
+  color: var(--btn-primary-fg);
+  box-shadow: var(--btn-primary-shadow);
 }
 .btn--primary:hover:not(:disabled) {
-  background: var(--accent-hover);
+  background: var(--btn-primary-hover);
 }
 .btn--danger {
   color: var(--low);
@@ -181,6 +182,29 @@
   width: 18px;
   padding: 0;
 }
+/* Subscription tier pill (Ultra / Pro / Free): consistent everywhere accounts appear. */
+.tier-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--bg-raised, rgba(128, 128, 128, 0.14));
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.tier-badge--ultra {
+  background: rgba(217, 165, 67, 0.14);
+  color: #d9a543;
+}
+.tier-badge--pro {
+  background: rgba(96, 165, 250, 0.14);
+  color: #60a5fa;
+}
 .dot {
   width: 7px;
   height: 7px;
@@ -189,31 +213,93 @@
   flex: none;
 }
 
+/* Session state badge */
+.session-state {
+  --state-color: var(--text-3);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--state-color) 14%, transparent);
+  color: var(--state-color);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.session-state.is-compact {
+  height: auto;
+  padding: 0;
+  background: transparent;
+}
+.session-state--accent {
+  --state-color: var(--accent);
+}
+.session-state--good {
+  --state-color: var(--good);
+}
+.session-state--warn {
+  --state-color: var(--warn);
+}
+.session-state--low {
+  --state-color: var(--low);
+}
+.session-state--muted {
+  --state-color: var(--text-3);
+}
+.session-state__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.session-state__dot.is-pulsing {
+  animation: session-pulse 1.6s var(--ease) infinite;
+}
+.session-state .spinner {
+  width: 10px;
+  height: 10px;
+  border-width: 1.5px;
+}
+@keyframes session-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--state-color) 50%, transparent);
+    opacity: 1;
+  }
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--state-color) 0%, transparent);
+    opacity: 0.72;
+  }
+}
+
 /* Toasts */
 .toasts {
   position: fixed;
-  left: 50%;
-  bottom: 24px;
+  top: 56px;
+  right: 16px;
   z-index: 200;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  align-items: center;
-  transform: translateX(-50%);
+  align-items: flex-end;
   pointer-events: none;
 }
 .toast {
   display: flex;
   align-items: center;
   gap: 10px;
-  max-width: 520px;
+  max-width: 420px;
   padding: 10px 14px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   background: var(--bg-elevated);
   box-shadow: var(--shadow);
   pointer-events: auto;
-  animation: rise 220ms var(--ease);
+  animation: toast-in 200ms var(--ease);
 }
 .toast--error {
   border-color: color-mix(in srgb, var(--low) 55%, transparent);
@@ -227,9 +313,9 @@
 .toast--info .dot {
   --dot: var(--info);
 }
-@keyframes rise {
+@keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(-6px);
   }
 }

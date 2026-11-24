@@ -1,8 +1,10 @@
 // Stands in for the xterm-backed terminal in tests: xterm needs a real layout engine, and what
 // the tests care about is what the app sends to a terminal and what it asks of it.
 
+import type { ITheme } from '@xterm/xterm';
 import type { Grid } from '../terminal/geometry';
-import type { TerminalIo } from '../terminal/managed';
+import type { TerminalIo, TerminalOptions } from '../terminal/managed';
+import type { SearchMatch } from '../terminal/search';
 
 const decoder = new TextDecoder();
 
@@ -16,11 +18,21 @@ export class ManagedTerminal {
   disposed = false;
   fits = 0;
   focused = 0;
+  cleared = 0;
+  scrolledToBottom = 0;
+  fontSize: number;
+  theme: ITheme | undefined;
+  selection = '';
+  atBottom = true;
+  private readonly scrollListeners = new Set<(atBottom: boolean) => void>();
 
   constructor(
     readonly grid: Grid,
     readonly io: TerminalIo,
+    options: TerminalOptions = {},
   ) {
+    this.fontSize = options.fontSize ?? 13;
+    this.theme = options.theme;
     created.push(this);
   }
 
@@ -45,8 +57,82 @@ export class ManagedTerminal {
     this.focused += 1;
   }
 
+  setTheme(theme: ITheme): void {
+    this.theme = theme;
+  }
+
+  setFontSize(size: number): void {
+    this.fontSize = size;
+    this.fit();
+  }
+
+  clear(): void {
+    this.cleared += 1;
+    this.written.length = 0;
+  }
+
+  scrollToBottom(): void {
+    this.scrolledToBottom += 1;
+    this.emitScroll(true);
+  }
+
+  isAtBottom(): boolean {
+    return this.atBottom;
+  }
+
+  emitScroll(atBottom: boolean): void {
+    this.atBottom = atBottom;
+    this.scrollListeners.forEach((listener) => {
+      listener(atBottom);
+    });
+  }
+
+  onScrollChange(listener: (atBottom: boolean) => void): () => void {
+    this.scrollListeners.add(listener);
+    return () => {
+      this.scrollListeners.delete(listener);
+    };
+  }
+
+  getSelection(): string {
+    return this.selection;
+  }
+
+  selectAll(): void {
+    this.selection = this.text;
+  }
+
+  clearSelection(): void {
+    this.selection = '';
+  }
+
+  findMatches(query: string): SearchMatch[] {
+    const needle = query.trim().toLowerCase();
+    if (needle === '') return [];
+    const lines = this.text.split('\n');
+    const matches: SearchMatch[] = [];
+    lines.forEach((line, row) => {
+      let idx = line.toLowerCase().indexOf(needle);
+      while (idx !== -1) {
+        matches.push({ row, col: idx, length: needle.length });
+        idx = line.toLowerCase().indexOf(needle, idx + needle.length);
+      }
+    });
+    return matches;
+  }
+
+  selectMatch(match: SearchMatch): void {
+    const line = this.text.split('\n')[match.row] ?? '';
+    this.selection = line.slice(match.col, match.col + match.length);
+  }
+
+  paste(text: string): void {
+    if (text !== '') this.io.send(text);
+  }
+
   dispose(): void {
     this.disposed = true;
+    this.scrollListeners.clear();
   }
 }
 
@@ -61,6 +147,18 @@ export function terminalOf(id: string): ManagedTerminal | undefined {
 export function disposeTerminal(id: string): void {
   registry.get(id)?.dispose();
   registry.delete(id);
+}
+
+export function setAllTerminalsTheme(theme: ITheme): void {
+  registry.forEach((terminal) => {
+    terminal.setTheme(theme);
+  });
+}
+
+export function setAllTerminalsFontSize(size: number): void {
+  registry.forEach((terminal) => {
+    terminal.setFontSize(size);
+  });
 }
 
 export function forgetTerminals(): void {

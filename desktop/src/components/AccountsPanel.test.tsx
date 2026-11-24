@@ -10,11 +10,18 @@ import { AccountsPanel } from './AccountsPanel';
 
 const HOUR = 3_600_000;
 
-async function showPanel(snapshot: AccountsSnapshot = sampleSnapshot()) {
+async function showPanel(
+  snapshot: AccountsSnapshot = sampleSnapshot(),
+  { expanded = true }: { expanded?: boolean } = {},
+) {
   const bridge = installBridge({ snapshot });
   await useAccounts.getState().load();
   render(<AccountsPanel />);
-  return { bridge, user: userEvent.setup() };
+  const user = userEvent.setup();
+  if (expanded && snapshot.accounts.length > 0) {
+    await user.click(screen.getByRole('button', { name: '展开账号面板' }));
+  }
+  return { bridge, user };
 }
 
 const row = (name: string): HTMLElement => {
@@ -196,5 +203,51 @@ describe('AccountsPanel', () => {
     await user.click(screen.getByRole('button', { name: '添加账号' }));
 
     expect(useUi.getState().dialogs).toEqual([{ kind: 'add-account' }]);
+  });
+
+  it('collapses quota details into a compact summary and remembers the choice', async () => {
+    const { user } = await showPanel();
+    expect(screen.getByText('5 小时')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '精简账号信息' }));
+    expect(screen.queryByText('5 小时')).not.toBeInTheDocument();
+    expect(within(row('alice')).getByText('78%')).toBeInTheDocument();
+    expect(within(row('bob.work')).getByText('12%')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '展开账号详情' }));
+    expect(screen.getByText('5 小时')).toBeInTheDocument();
+  });
+
+  it('starts collapsed as a single-line summary bar and expands on click', async () => {
+    const { user } = await showPanel(sampleSnapshot(), { expanded: false });
+
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+    expect(screen.getByText('4 · 最低 8%')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '精简账号信息' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '展开账号面板' }));
+    expect(screen.getByRole('list')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '精简账号信息' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '收起账号面板' }));
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+  });
+
+  it('shows subscription tier badges in the sidebar account rows when known', async () => {
+    const snapshot: AccountsSnapshot = {
+      slot_email: 'alice@gmail.com',
+      accounts: [
+        account('alice@gmail.com', { tier: { id: 'g1-ultra-tier', name: 'Google AI Ultra' } }),
+        account('bob@gmail.com', { tier: { id: 'g1-pro-tier', name: 'Google AI Pro' } }),
+        account('carol@gmail.com', { tier: { id: 'free-tier', name: 'Antigravity' } }),
+        account('dave@gmail.com'),
+      ],
+    };
+    await showPanel(snapshot);
+
+    expect(within(row('alice')).getByText('Ultra')).toHaveClass('tier-badge--ultra');
+    expect(within(row('bob')).getByText('Pro')).toHaveClass('tier-badge--pro');
+    expect(within(row('carol')).getByText('Free')).toHaveClass('tier-badge--free');
+    expect(row('dave').querySelector('.tier-badge')).toBeNull();
   });
 });

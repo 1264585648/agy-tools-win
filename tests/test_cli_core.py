@@ -79,6 +79,9 @@ class SetupCommandTest(CoreCommandTest):
         self.assertTrue(self.result("health")["recovered_login"])
         self.assertEqual(self.env.store.current_email(), B)
 
+    def test_conversations_lists_empty_when_cli_data_dir_is_absent(self) -> None:
+        self.assertEqual(self.result("conversations"), {"conversations": []})
+
 
 class RefreshCommandTest(CoreCommandTest):
     def setUp(self) -> None:

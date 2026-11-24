@@ -1,5 +1,6 @@
 /**
  * [INPUT]
+ * - components/ui/BrandMark::BrandMark (POS: 应用品牌徽标)
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Icon::Icon (POS: 图标)
  * - state/accounts::useAccounts (POS: 账号状态)
@@ -13,6 +14,7 @@
 import { useAccounts } from '../state/accounts';
 import { openAccounts, openNewSession } from '../state/commands';
 import { useUi } from '../state/ui';
+import { BrandMark } from './ui/BrandMark';
 import { Button } from './ui/Button';
 import { Icon } from './ui/Icon';
 
@@ -21,11 +23,7 @@ export function EmptyStage() {
   const openDialog = useUi((state) => state.open);
   return (
     <div className="empty-stage">
-      <div className="empty-stage__mark" aria-hidden="true">
-        <span />
-        <span />
-        <span />
-      </div>
+      <BrandMark />
       {hasAccounts ? (
         <>
           <h1>开始一个新会话</h1>

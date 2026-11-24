@@ -6,6 +6,7 @@
  * - components/ui/Icon::Icon (POS: 图标)
  * - components/ui/QuotaBar::QuotaBar (POS: 额度条)
  * - components/ui/Switch::Switch (POS: 开关)
+ * - components/ui/TierBadge::TierBadge (POS: 会员等级徽标)
  * - domain/format::localPart, resetLabel (POS: 文案格式化)
  * - domain/gemini4::hasGemini4, isGemini4, modelsOf (POS: Gemini 4 支持判定)
  * - domain/quota::bucketPct, FAMILIES, FAMILY_LABEL, familyKeys, HEALTH_TEXT, healthOf, toneOf,
@@ -16,7 +17,7 @@
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
  * - AccountCard: 账号卡片
- * [POS] 账号卡片。一个账号的卡片：登录方式与地区、Gemini 4 标记、各家族额度、轮换开关、
+ * [POS] 账号卡片。一个账号的卡片：登录方式、会员类型与地区、Gemini 4 标记、各家族额度、轮换开关、
  *       重新登录与移除。
  */
 
@@ -43,6 +44,7 @@ import { Gemini4Badge } from '../ui/Gemini4Badge';
 import { Icon } from '../ui/Icon';
 import { QuotaBar } from '../ui/QuotaBar';
 import { Switch } from '../ui/Switch';
+import { TierBadge } from '../ui/TierBadge';
 
 function QuotaRow({
   account,
@@ -116,10 +118,14 @@ export function AccountCard({ account, now }: { account: Account; now: number })
           <span className="account-card__email">{account.email}</span>
           <span className="faint">
             {account.auth_method === 'consumer' ? '个人账号' : 'Google 账号'}
-            {region !== 'unknown' && (
+            <TierBadge tier={account.tier} />
+            {region !== 'unknown' ? (
               <span className={`account-card__region tone-${REGION_MARK[region].tone}`}>
                 {REGION_MARK[region].label}
+                {account.region_code ? ` · ${account.region_code}` : ''}
               </span>
+            ) : (
+              account.region_code && <span className="account-card__region">{account.region_code}</span>
             )}
             <Gemini4Badge support={hasGemini4(account)} />
           </span>

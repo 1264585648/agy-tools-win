@@ -13,6 +13,8 @@ an exhausted quota is reported, never worked around.
 - agylib.agy_process::AgyProcess (POS: agy 子进程)
 - agylib.argv::resume_args (POS: 命令行参数判定)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
+- agylib.conversation_meta::app_data_dir_from_transcript, ConversationLogTail, normalize_title,
+  SummaryReader (POS: 对话元数据)
 - agylib.events::classify, StopEvent, Verdict (POS: Stop 事件解析)
 - agylib.journal::Journal (POS: 切换日志与提醒)
 - agylib.launch::Anchor, LaunchError, put_back, wait_authenticated (POS: 会话启动)
@@ -40,11 +42,17 @@ from agylib.accounts import AccountError, AccountStore
 from agylib.agy_process import AgyProcess
 from agylib.argv import resume_args
 from agylib.catalog import ModelCatalog
+from agylib.conversation_meta import (
+    ConversationLogTail,
+    SummaryReader,
+    app_data_dir_from_transcript,
+    normalize_title,
+)
 from agylib.events import StopEvent, Verdict, classify
 from agylib.journal import Journal
 from agylib.launch import Anchor, LaunchError, put_back, wait_authenticated
 from agylib.selection import Choice, Family, need_of
-from agylib.session_status import SessionState, SessionStatus
+from agylib.session_status import SessionActivity, SessionState, SessionStatus
 from agylib.supervisor_messages import pinned_exhausted, short, switched
 from agylib.supervisor_settings import Settings
 
@@ -73,6 +81,8 @@ class Supervisor:
         pinned: bool = False,
         status: SessionStatus | None = None,
         say: Callable[[str], None] | None = None,
+        app_data_dir: Path | None = None,
+        initial_conversation_id: str = "",
     ) -> None:
         """`pool` is asked afresh at every switch, so changes to it apply to running sessions.
 
@@ -102,7 +112,10 @@ class Supervisor:
         self._cooldown_until = 0.0
         self._notes: list[str] = []
         self._suspects: set[str] = set()
-        self._conversation_id = ""
+        self._conversation_id = initial_conversation_id
+        self._fallback_title = ""
+        self._log_tail = ConversationLogTail(anchor.log_file) if anchor is not None else None
+        self._summaries = SummaryReader(app_data_dir)
 
     def run(self, args: Sequence[str]) -> int:
         """Supervise one agy session; returns agy's own exit status."""
@@ -178,6 +191,7 @@ class Supervisor:
             finally:
                 put_back(self._store, original, self._settings.credential_grace_seconds)
         self._account = anchor.email
+        self._sync_conversation(write=False)
         self._report("running")
 
     def _report(
@@ -191,6 +205,42 @@ class Supervisor:
                 conversation_id=self._conversation_id or None,
             )
 
+    def _set_conversation(self, conversation_id: str) -> None:
+        if conversation_id and conversation_id != self._conversation_id:
+            self._conversation_id = conversation_id
+            self._fallback_title = ""
+
+    def _observe_event(self, event: StopEvent) -> None:
+        self._set_conversation(event.conversation_id)
+        if event.last_user_input and not self._fallback_title:
+            self._fallback_title = normalize_title(event.last_user_input)
+        data_dir = app_data_dir_from_transcript(event.transcript_path)
+        if data_dir is not None:
+            self._summaries.set_app_data_dir(data_dir)
+
+    def _sync_conversation(self, *, write: bool) -> None:
+        if self._status is None:
+            return
+        if self._log_tail is not None:
+            logged = self._log_tail.poll()
+            if self._log_tail.app_data_dir is not None:
+                self._summaries.set_app_data_dir(self._log_tail.app_data_dir)
+            if logged is not None:
+                self._set_conversation(logged)
+        meta = self._summaries.read(self._conversation_id)
+        title = (meta.title if meta is not None else "") or self._fallback_title
+        activity: SessionActivity = (
+            meta.activity if meta is not None and self._status.state == "running" else "idle"
+        )
+        if write:
+            self._status.update_conversation(
+                conversation_id=self._conversation_id, title=title, activity=activity
+            )
+        else:
+            self._status.conversation_id = self._conversation_id
+            self._status.title = title
+            self._status.activity = activity
+
     # -- watching ---------------------------------------------------------------------
 
     def _watch(self) -> StopEvent | None:
@@ -203,14 +253,17 @@ class Supervisor:
             except subprocess.TimeoutExpired:
                 pass
             for event in launch.tail.poll():
+                self._observe_event(event)
                 verdict = classify(event)
                 if verdict is Verdict.QUOTA:
+                    self._sync_conversation(write=False)
                     return event
                 if verdict is Verdict.SUSPECT:
                     self._warn_suspect(event)
                 elif verdict is Verdict.IGNORE and self._exhausted():
                     # The agent got through a turn: whatever ran out has recovered.
                     self._report("running")
+            self._sync_conversation(write=True)
         return None
 
     def _exhausted(self) -> bool:

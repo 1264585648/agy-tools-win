@@ -1,5 +1,6 @@
 /**
  * [INPUT]
+ * - domain/catalog::modelName (POS: 账号模型清单判定)
  * - domain/format::localPart (POS: 文案格式化)
  * - domain/gemini4::modelsOf (POS: Gemini 4 支持判定)
  * - domain/modelChoices::ModelChoices, ModelOption (POS: 新会话候选与模型选项)
@@ -11,12 +12,14 @@
  *       模型固定时只显示它的名字。
  */
 
+import { modelName } from '../../domain/catalog';
 import { modelsOf } from '../../domain/gemini4';
 import { localPart } from '../../domain/format';
 import type { ModelChoices, ModelOption } from '../../domain/modelChoices';
 import { autoPick } from '../../domain/quota';
 import { AUTO } from '../../domain/types';
 import type { Account, Family } from '../../domain/types';
+import { Icon } from '../ui/Icon';
 
 interface ModelFieldProps {
   accounts: Account[];
@@ -52,6 +55,11 @@ function hintsFor({ accounts, account, choices, value, family, note, lockedName,
     }
   }
   if (family === null) {
+    const used =
+      account === AUTO ? autoPick(accounts, null, now) : accounts.find((item) => item.email === account);
+    if (used?.default_model) {
+      hints.push(`当前默认模型：${modelName([used], used.default_model)}`);
+    }
     hints.push('选「默认模型」时，账号旁显示的是各类模型里剩余最少的一项。');
   } else {
     // What the session would use: the chosen account, or the one auto rotation starts on.
@@ -63,9 +71,18 @@ function hintsFor({ accounts, account, choices, value, family, note, lockedName,
   return hints;
 }
 
+const TAG_LABEL: Record<string, string | undefined> = {
+  'Leaving Soon': '即将下线',
+  New: '新',
+};
+
 /** A model offered by only some of the accounts auto rotation moves between says so. */
 function labelOf(option: ModelOption, known: number): string {
-  return known > 1 && option.count < known ? `${option.name} · 仅 ${String(option.count)} 个账号` : option.name;
+  const parts = [option.name];
+  const tagText = option.tag ? TAG_LABEL[option.tag] : undefined;
+  if (tagText) parts.push(tagText);
+  if (known > 1 && option.count < known) parts.push(`仅 ${String(option.count)} 个账号`);
+  return parts.join(' · ');
 }
 
 export function ModelField(props: ModelFieldProps) {
@@ -75,37 +92,42 @@ export function ModelField(props: ModelFieldProps) {
       <label className="field__label" htmlFor="session-model">
         模型
       </label>
-      <select
-        id="session-model"
-        className="select"
-        value={value}
-        disabled={lockedName !== undefined}
-        onChange={(event) => {
-          onChange(event.target.value);
-        }}
-      >
-        {lockedName === undefined ? (
-          <>
-            <option value="">默认模型</option>
-            {choices.groups.map((group) => {
-              const options = group.options.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {labelOf(option, choices.known)}
-                </option>
-              ));
-              return group.label === null ? (
-                options
-              ) : (
-                <optgroup key={group.label} label={group.label}>
-                  {options}
-                </optgroup>
-              );
-            })}
-          </>
-        ) : (
-          <option value={value}>{lockedName}</option>
-        )}
-      </select>
+      <div className="select-wrap">
+        <select
+          id="session-model"
+          className="select"
+          value={value}
+          disabled={lockedName !== undefined}
+          onChange={(event) => {
+            onChange(event.target.value);
+          }}
+        >
+          {lockedName === undefined ? (
+            <>
+              <option value="">默认模型</option>
+              {choices.groups.map((group) => {
+                const options = group.options.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {labelOf(option, choices.known)}
+                  </option>
+                ));
+                return group.label === null ? (
+                  options
+                ) : (
+                  <optgroup key={group.label} label={group.label}>
+                    {options}
+                  </optgroup>
+                );
+              })}
+            </>
+          ) : (
+            <option value={value}>{lockedName}</option>
+          )}
+        </select>
+        <span className="select-wrap__chevron" aria-hidden="true">
+          <Icon name="chevron" size={14} />
+        </span>
+      </div>
       {hintsFor(props).map((hint) => (
         <span key={hint} className="field__hint">
           {hint}

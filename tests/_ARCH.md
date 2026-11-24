@@ -46,6 +46,8 @@ tests/__init__.py 让所有测试碰不到真实 agy；e2e_*.py 是需要真实 
 | `test_cli_auto.py` | 测试 | agy-auto 入口：何时监管、何时让开，以及钩子命令。 | — |
 | `test_cli_core.py` | 测试 | agy-core 各命令，在临时环境与假钥匙串里进程内运行。 | — |
 | `test_cli_quota.py` | 测试 | agyq 的接线：何时刷新、打印什么、如何结束。 | — |
+| `test_cloud_relay.py` | 测试 | Cloud Code 旁路采集与会员类型、地区码、模型标签和默认模型的缓存与快照流转。 | — |
+| `test_conversation_meta.py` | 测试 | 从 agy 日志与只读摘要库追踪对话 id、标题与执行状态。 | — |
 | `test_entrypoint.py` | 测试 | 桌面应用运行的 bin/agy-core 脚本，以及应用如何打包它。 | — |
 | `test_events.py` | 测试 | Stop 事件的解析、分类与增量读取。 | — |
 | `test_fakecloud.py` | 测试 | 假 Cloud Code 服务：模型调用得到额度错误，其余请求被转发。 | — |

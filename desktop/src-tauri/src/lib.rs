@@ -62,6 +62,7 @@ pub fn run() {
             commands::health,
             commands::install_hook,
             commands::accounts,
+            commands::conversations,
             commands::set_rotation,
             commands::remove_account,
             commands::default_directory,

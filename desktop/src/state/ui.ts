@@ -16,7 +16,7 @@ export interface SessionPreset {
   account?: string;
   model?: string;
   /** Conversation to reopen, and the session it replaces. */
-  resume?: { conversationId: string; replaces: string };
+  resume?: { conversationId: string; replaces: string; unlockModel?: boolean };
 }
 
 export type Dialog =

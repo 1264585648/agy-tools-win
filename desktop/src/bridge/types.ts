@@ -13,6 +13,7 @@
 import type {
   AccountsSnapshot,
   Health,
+  RecentConversation,
   SessionRequest,
   SessionStatus,
 } from '../domain/types';
@@ -46,6 +47,7 @@ export interface Bridge {
   health: () => Promise<Health>;
   installHook: () => Promise<void>;
   accounts: () => Promise<AccountsSnapshot>;
+  conversations: () => Promise<RecentConversation[]>;
   setRotation: (email: string, enabled: boolean) => Promise<void>;
   removeAccount: (email: string) => Promise<void>;
   defaultDirectory: () => Promise<string>;

@@ -24,21 +24,21 @@ export interface Box {
 
 const DEFAULT_GRID: Grid = { cols: 120, rows: 32 };
 const MIN_GRID: Grid = { cols: 40, rows: 10 };
-/** Space the terminal's pane gives up around it (padding and the session header), in pixels. */
-const PADDING = { x: 24, y: 72 };
-const FALLBACK_CELL: Box = { width: 7.8, height: Math.ceil(TERMINAL_FONT_SIZE * TERMINAL_LINE_HEIGHT) };
+/** Space the terminal's pane gives up around it (outer margin, frame padding and header). */
+const PADDING = { x: 48, y: 100 };
 
-function measureCell(): Box {
+function measureCell(fontSize: number): Box {
+  const height = Math.ceil(fontSize * TERMINAL_LINE_HEIGHT);
   const context = document.createElement('canvas').getContext('2d');
-  if (!context) return FALLBACK_CELL;
-  context.font = `${String(TERMINAL_FONT_SIZE)}px ${TERMINAL_FONT}`;
+  if (!context) return { width: fontSize * 0.6, height };
+  context.font = `${String(fontSize)}px ${TERMINAL_FONT}`;
   const width = context.measureText('W').width;
-  return width > 0 ? { width, height: FALLBACK_CELL.height } : FALLBACK_CELL;
+  return width > 0 ? { width, height } : { width: fontSize * 0.6, height };
 }
 
-export function estimateGrid(pane: Box | null): Grid {
+export function estimateGrid(pane: Box | null, fontSize = TERMINAL_FONT_SIZE): Grid {
   if (pane === null || pane.width <= 0 || pane.height <= 0) return DEFAULT_GRID;
-  const cell = measureCell();
+  const cell = measureCell(fontSize);
   return {
     cols: Math.max(MIN_GRID.cols, Math.floor((pane.width - PADDING.x) / cell.width)),
     rows: Math.max(MIN_GRID.rows, Math.floor((pane.height - PADDING.y) / cell.height)),

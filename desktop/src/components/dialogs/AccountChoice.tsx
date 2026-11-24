@@ -4,6 +4,7 @@
  * - components/ui/Gemini4Badge::Gemini4Badge (POS: Gemini 4 徽标)
  * - components/ui/Icon::Icon (POS: 图标)
  * - components/ui/QuotaBar::QuotaBar (POS: 额度条)
+ * - components/ui/TierBadge::TierBadge (POS: 会员等级徽标)
  * - domain/format::localPart (POS: 文案格式化)
  * - domain/gemini4::hasGemini4 (POS: Gemini 4 支持判定)
  * - domain/modelChoices::canStartOn (POS: 新会话候选与模型选项)
@@ -27,6 +28,7 @@ import { Avatar } from '../ui/Avatar';
 import { Gemini4Badge } from '../ui/Gemini4Badge';
 import { Icon } from '../ui/Icon';
 import { QuotaBar } from '../ui/QuotaBar';
+import { TierBadge } from '../ui/TierBadge';
 
 interface AccountChoiceProps {
   accounts: Account[];
@@ -161,6 +163,7 @@ export function AccountChoice({
             <span className="choice__text">
               <span className="choice__head">
                 <span className="choice__title">{account.email}</span>
+                <TierBadge tier={account.tier} />
                 <Gemini4Badge support={hasGemini4(account)} />
               </span>
               {selectable(account) && !enabled ? (

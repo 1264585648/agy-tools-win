@@ -16,13 +16,24 @@
 import { useEffect, useRef } from 'react';
 import { useSessions } from '../state/sessions';
 import { useUi } from '../state/ui';
+import type { TerminalAppearance } from '../terminal/theme';
 import { EmptyStage } from './EmptyStage';
 import { HookBanner } from './HookBanner';
 import { SessionBanner } from './SessionBanner';
 import { SessionHeader } from './SessionHeader';
 import { TerminalHost } from './TerminalHost';
 
-export function Stage() {
+interface StageProps {
+  terminalAppearance?: TerminalAppearance;
+  terminalIsDark?: boolean;
+  onCycleTerminalAppearance?: () => void;
+}
+
+export function Stage({
+  terminalAppearance = 'auto',
+  terminalIsDark = true,
+  onCycleTerminalAppearance,
+}: StageProps) {
   const sessions = useSessions((state) => state.sessions);
   const activeId = useSessions((state) => state.activeId);
   const setStage = useUi((state) => state.setStage);
@@ -46,7 +57,12 @@ export function Stage() {
       <HookBanner />
       {active ? (
         <>
-          <SessionHeader session={active} />
+          <SessionHeader
+            session={active}
+            appearance={terminalAppearance}
+            isDark={terminalIsDark}
+            onCycleAppearance={onCycleTerminalAppearance}
+          />
           <SessionBanner session={active} />
         </>
       ) : (
@@ -55,7 +71,12 @@ export function Stage() {
       <div className="stage__body">
         {sessions.length === 0 && <EmptyStage />}
         {sessions.map((session) => (
-          <TerminalHost key={session.id} session={session} active={session.id === activeId} />
+          <TerminalHost
+            key={session.id}
+            session={session}
+            active={session.id === activeId}
+            isDark={terminalIsDark}
+          />
         ))}
       </div>
     </main>

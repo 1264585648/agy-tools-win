@@ -56,31 +56,59 @@ ProgressCallback = Callable[[Progress], None]
 
 def quota_from_result(result: AgyResult) -> AccountQuota:
     """Interpret how `agy /usage` ended."""
+    meta = result.meta
+    tier_id = meta.tier_id if meta is not None else ""
+    tier_name = meta.tier_name if meta is not None else ""
+    region_code = meta.region_code if meta is not None else ""
     if result.outcome == "oauth_prompt":
-        return AccountQuota("auth_failed")
+        return AccountQuota(
+            "auth_failed", tier_id=tier_id, tier_name=tier_name, region_code=region_code
+        )
     if result.outcome == "timeout":
-        return AccountQuota("timeout")
+        return AccountQuota(
+            "timeout", tier_id=tier_id, tier_name=tier_name, region_code=region_code
+        )
     if result.code == 0:
         usage = parse_usage(result.stdout)
         return (
-            AccountQuota("ok", usage.buckets(), usage.members)
+            AccountQuota(
+                "ok",
+                usage.buckets(),
+                usage.members,
+                tier_id=tier_id,
+                tier_name=tier_name,
+                region_code=region_code,
+            )
             if usage
-            else AccountQuota("parse_err")
+            else AccountQuota(
+                "parse_err", tier_id=tier_id, tier_name=tier_name, region_code=region_code
+            )
         )
     lowered = result.stderr.lower()
     # The location refusal also says "not eligible", so it has to be recognised first.
     if _REGION_REFUSAL.search(lowered):
-        return AccountQuota("unsupported_region")
+        return AccountQuota(
+            "unsupported_region", tier_id=tier_id, tier_name=tier_name, region_code=region_code
+        )
     if "not eligible" in lowered:
-        return AccountQuota("ineligible")
-    return AccountQuota("error", message=" ".join(result.stderr.split()))
+        return AccountQuota(
+            "ineligible", tier_id=tier_id, tier_name=tier_name, region_code=region_code
+        )
+    return AccountQuota(
+        "error",
+        message=" ".join(result.stderr.split()),
+        tier_id=tier_id,
+        tier_name=tier_name,
+        region_code=region_code,
+    )
 
 
 def models_from_result(result: AgyResult) -> list[Model] | None:
     """The models `agy models` listed, or None when it did not get to list any."""
     if result.outcome != "exited" or result.code != 0:
         return None
-    return parse_models(result.stdout) or None
+    tags = result.meta.model_tags if result.meta is not None else None
+    return parse_models(result.stdout, tags=tags) or None
 
 
 def _catalog_misses_members(
@@ -182,8 +210,7 @@ class _Run:
         entry, now = self._cache.get(email), self._clock()
         if needs_probe(entry, now, self._asked_at, self._force):
             return True
-        reachable = entry is not None and entry.latest.quota.status == "ok"
-        if not reachable:
+        if entry is None or entry.latest.quota.status != "ok":
             return False
         return _should_fetch_models(
             self._catalog, email, entry.latest.quota.members, now
@@ -245,7 +272,8 @@ class _Run:
         result = query_models(abort)
         if result.outcome == "yielded":
             raise RefreshYieldedError
-        self._catalog.record(email, models_from_result(result), self._clock())
+        default_model = result.meta.default_model if result.meta is not None else ""
+        self._catalog.record(email, models_from_result(result), self._clock(), default_model)
         self._catalog.retain(self._accounts)
         self._catalog.save()
 

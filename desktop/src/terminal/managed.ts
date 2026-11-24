@@ -4,21 +4,24 @@
  *
  * [INPUT]
  * - terminal/geometry::Grid (POS: 终端尺寸估算)
+ * - terminal/search::findBufferMatches, SearchMatch (POS: 终端搜索)
  * - terminal/theme::TERMINAL_FONT, TERMINAL_FONT_SIZE, TERMINAL_LINE_HEIGHT, TERMINAL_THEME (POS:
  *   终端外观)
  * [OUTPUT]
  * - ManagedTerminal: 一个会话的终端
- * - registerTerminal / terminalOf / disposeTerminal: 终端注册表
- * - TerminalIo: 终端与后端的输入输出接口
+ * - registerTerminal / terminalOf / disposeTerminal / setAllTerminalsTheme / setAllTerminalsFontSize
+ * - TerminalIo / TerminalOptions: 终端接口与配置项
  * [POS] 托管终端。每个会话一个 xterm 实例并放在 React 之外，使视图出现前的输出与后台会话的滚动内容
- *       都不丢失。
+ *       都不丢失，并提供搜索、字号、主题与滚动控制。
  */
 
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
-import { Terminal } from '@xterm/xterm';
+import { Terminal, type ITheme } from '@xterm/xterm';
 import type { Grid } from './geometry';
+import { findBufferMatches, type SearchMatch } from './search';
 import {
+  clampTerminalFontSize,
   TERMINAL_FONT,
   TERMINAL_FONT_SIZE,
   TERMINAL_LINE_HEIGHT,
@@ -31,22 +34,33 @@ export interface TerminalIo {
   openLink: (url: string) => void;
 }
 
+export interface TerminalOptions {
+  fontSize?: number;
+  theme?: ITheme;
+}
+
 export class ManagedTerminal {
   private readonly terminal: Terminal;
   private readonly fitAddon = new FitAddon();
+  private readonly io: TerminalIo;
+  private readonly scrollListeners = new Set<(atBottom: boolean) => void>();
+  private lastAtBottom = true;
   private opened = false;
   private disposed = false;
 
-  constructor(grid: Grid, io: TerminalIo) {
+  constructor(grid: Grid, io: TerminalIo, options: TerminalOptions = {}) {
+    this.io = io;
     this.terminal = new Terminal({
       cols: grid.cols,
       rows: grid.rows,
       fontFamily: TERMINAL_FONT,
-      fontSize: TERMINAL_FONT_SIZE,
+      fontSize: clampTerminalFontSize(options.fontSize ?? TERMINAL_FONT_SIZE),
       lineHeight: TERMINAL_LINE_HEIGHT,
-      theme: TERMINAL_THEME,
+      theme: options.theme ?? TERMINAL_THEME,
       cursorBlink: true,
       cursorStyle: 'bar',
+      cursorInactiveStyle: 'outline',
+      minimumContrastRatio: 3,
       scrollback: 10_000,
       macOptionIsMeta: true,
       allowProposedApi: true,
@@ -63,6 +77,17 @@ export class ManagedTerminal {
     this.terminal.onResize(({ cols, rows }) => {
       io.resize(cols, rows);
     });
+    const emitScroll = () => {
+      const atBottom = this.isAtBottom();
+      if (atBottom !== this.lastAtBottom) {
+        this.lastAtBottom = atBottom;
+        this.scrollListeners.forEach((listener) => {
+          listener(atBottom);
+        });
+      }
+    };
+    this.terminal.onScroll(emitScroll);
+    this.terminal.onWriteParsed(emitScroll);
   }
 
   write(bytes: Uint8Array): void {
@@ -88,8 +113,74 @@ export class ManagedTerminal {
     this.terminal.focus();
   }
 
+  setTheme(theme: ITheme): void {
+    if (!this.disposed) this.terminal.options.theme = theme;
+  }
+
+  setFontSize(size: number): void {
+    if (this.disposed) return;
+    this.terminal.options.fontSize = clampTerminalFontSize(size);
+    this.fit();
+  }
+
+  clear(): void {
+    if (!this.disposed) this.terminal.clear();
+  }
+
+  scrollToBottom(): void {
+    if (this.disposed) return;
+    this.terminal.scrollToBottom();
+    if (!this.lastAtBottom) {
+      this.lastAtBottom = true;
+      this.scrollListeners.forEach((listener) => {
+        listener(true);
+      });
+    }
+  }
+
+  isAtBottom(): boolean {
+    const buffer = this.terminal.buffer.active;
+    return buffer.viewportY >= buffer.baseY;
+  }
+
+  onScrollChange(listener: (atBottom: boolean) => void): () => void {
+    this.scrollListeners.add(listener);
+    return () => {
+      this.scrollListeners.delete(listener);
+    };
+  }
+
+  getSelection(): string {
+    return this.disposed || !this.opened ? '' : this.terminal.getSelection();
+  }
+
+  selectAll(): void {
+    if (!this.disposed && this.opened) this.terminal.selectAll();
+  }
+
+  clearSelection(): void {
+    if (!this.disposed && this.opened) this.terminal.clearSelection();
+  }
+
+  findMatches(query: string): SearchMatch[] {
+    return this.disposed ? [] : findBufferMatches(this.terminal, query);
+  }
+
+  selectMatch(match: SearchMatch): void {
+    if (this.disposed || !this.opened) return;
+    this.terminal.select(match.col, match.row, match.length);
+    this.terminal.scrollToLine(match.row);
+  }
+
+  paste(text: string): void {
+    if (this.disposed || text === '') return;
+    if (this.opened) this.terminal.paste(text);
+    else this.io.send(text);
+  }
+
   dispose(): void {
     this.disposed = true;
+    this.scrollListeners.clear();
     this.terminal.dispose();
   }
 }
@@ -107,4 +198,16 @@ export function terminalOf(id: string): ManagedTerminal | undefined {
 export function disposeTerminal(id: string): void {
   terminals.get(id)?.dispose();
   terminals.delete(id);
+}
+
+export function setAllTerminalsTheme(theme: ITheme): void {
+  terminals.forEach((terminal) => {
+    terminal.setTheme(theme);
+  });
+}
+
+export function setAllTerminalsFontSize(size: number): void {
+  terminals.forEach((terminal) => {
+    terminal.setFontSize(size);
+  });
 }

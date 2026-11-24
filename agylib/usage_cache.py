@@ -28,6 +28,8 @@ from agylib.quota import AccountQuota
 CACHE_TTL_SECONDS = 1800
 # A refusal follows the account, not the network: only a forced refresh asks again sooner.
 REFUSAL_TTL_SECONDS = 24 * 3600
+# Bumped whenever cached entries need new probe metadata (v2 adds Cloud Code tier/region fields).
+CACHE_VERSION = 2
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,7 @@ class Entry:
     latest: Snapshot  # newest probe, whatever its outcome
     good: Snapshot | None = None  # newest successful probe, kept while later ones fail
     failures: int = 0  # consecutive failed probes, latest included
+    legacy: bool = False  # loaded from pre-v2 cache lacking tier metadata; re-probe once
 
 
 @dataclass(frozen=True)
@@ -95,7 +98,7 @@ def needs_probe(entry: Entry | None, now: float, requested_at: float, force: boo
         return True  # dated in the future: the clock was set back, so the age is meaningless
     if checked >= requested_at:
         return False
-    if force:
+    if force or entry.legacy:
         return True
     return now - checked >= _lifetime(entry)
 
@@ -173,12 +176,20 @@ class UsageCache:
             content: object = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return cls(path=path)
+        legacy_file = isinstance(content, dict) and content.get("version") != CACHE_VERSION
         raw = content.get("accounts") if isinstance(content, dict) else None
         entries: dict[str, Entry] = {}
         if isinstance(raw, dict):
             for email, item in raw.items():
                 entry = _entry_from_json(item)
                 if isinstance(email, str) and entry is not None:
+                    if (
+                        legacy_file
+                        and entry.latest.quota.status == "ok"
+                        and not entry.latest.quota.tier_id
+                        and not entry.latest.quota.tier_name
+                    ):
+                        entry = Entry(entry.latest, entry.good, entry.failures, legacy=True)
                     entries[email] = entry
         return cls(entries, path)
 
@@ -209,7 +220,11 @@ class UsageCache:
 
         A cache that cannot be written only costs the next run a refresh, so errors are dropped.
         """
-        payload = {"accounts": {email: _entry_to_json(e) for email, e in self._entries.items()}}
+        payload: dict[str, object] = {
+            "accounts": {email: _entry_to_json(e) for email, e in self._entries.items()}
+        }
+        if not any(entry.legacy for entry in self._entries.values()):
+            payload["version"] = CACHE_VERSION
         with contextlib.suppress(OSError):
             self._path.parent.mkdir(parents=True, exist_ok=True)
             temp = self._path.with_suffix(".tmp")

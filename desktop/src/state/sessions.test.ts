@@ -222,4 +222,38 @@ describe('account changes of an auto-rotating session', () => {
 
     expect(toasts()).toEqual([]);
   });
+
+  it('updates the session title from status and uses it in rotation toasts', async () => {
+    installBridge();
+    const id = await useSessions.getState().start(AUTO_OPTIONS);
+
+    useSessions.getState().applyStatus(id, { ...statusOn('alice@gmail.com'), title: '排查登录问题' });
+    expect(sessions()[0]?.title).toBe('排查登录问题');
+
+    useSessions.getState().applyStatus(id, { ...statusOn('bob.work@gmail.com'), title: '排查登录问题' });
+    expect(toasts()).toEqual(['「排查登录问题」已自动换到 bob.work']);
+
+    useSessions.getState().applyStatus(id, { ...statusOn('bob.work@gmail.com'), title: '' });
+    expect(sessions()[0]?.title).toBe('demo');
+  });
+
+  it('marks a background session unread when it finishes a turn or exits, and clears on focus', async () => {
+    installBridge();
+    const first = await useSessions.getState().start(AUTO_OPTIONS);
+    const second = await useSessions.getState().start(AUTO_OPTIONS);
+    expect(useSessions.getState().activeId).toBe(second);
+
+    useSessions.getState().applyStatus(first, { ...statusOn('alice@gmail.com'), activity: 'busy' });
+    expect(sessions()[0]?.unread).toBeFalsy();
+
+    useSessions.getState().applyStatus(first, { ...statusOn('alice@gmail.com'), activity: 'idle' });
+    expect(sessions()[0]?.unread).toBe(true);
+
+    useSessions.getState().activate(first);
+    expect(sessions()[0]?.unread).toBe(false);
+
+    useSessions.getState().activate(second);
+    useSessions.getState().applyExit(first, 0);
+    expect(sessions()[0]?.unread).toBe(true);
+  });
 });
