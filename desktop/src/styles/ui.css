@@ -99,6 +99,10 @@
 .switch[aria-checked='true']::after {
   transform: translateX(16px);
 }
+.switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 
 /* Quota bar */
 .quota-bar {

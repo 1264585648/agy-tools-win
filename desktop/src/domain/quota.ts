@@ -113,9 +113,9 @@ export function selectable(account: Account): boolean {
   return !REFUSED.includes(healthOf(account));
 }
 
-/** The accounts auto rotation moves between: the ones the user left in rotation and can log in. */
+/** The accounts auto rotation moves between: the ones the user left in rotation and are selectable. */
 export function rotationPool(accounts: readonly Account[]): readonly Account[] {
-  return accounts.filter((account) => account.in_rotation && account.has_login);
+  return accounts.filter((account) => account.in_rotation && selectable(account));
 }
 
 /**

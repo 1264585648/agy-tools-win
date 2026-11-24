@@ -6,6 +6,7 @@ import {
   familyOf,
   healthOf,
   remaining,
+  rotationPool,
   selectable,
   toneOf,
   WINDOW_LABELS,
@@ -144,5 +145,15 @@ describe('autoPick', () => {
     const unknown = account('unknown', { quota: { state: 'unknown' } });
     expect(autoPick([unknown], 'gemini', NOW)?.email).toBe('unknown');
     expect(autoPick([unknown, low], 'gemini', NOW)?.email).toBe('low');
+  });
+
+  it('excludes refused accounts from rotationPool and autoPick', () => {
+    const region = account('region', { quota: { state: 'unsupported_region' } });
+    const ineligible = account('ineligible', { quota: { state: 'ineligible' } });
+    const authFailed = account('auth_failed', { quota: { state: 'auth_failed' } });
+    const noLogin = account('no_login', { has_login: false });
+
+    expect(rotationPool([region, ineligible, authFailed, noLogin])).toEqual([]);
+    expect(autoPick([region, ineligible, authFailed, noLogin], 'gemini', NOW)).toBeNull();
   });
 });

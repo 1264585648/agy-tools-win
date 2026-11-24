@@ -155,6 +155,20 @@ describe('AccountsDialog', () => {
     expect(accountOf(await bridge.accounts(), 'carol@gmail.com')?.in_rotation).toBe(true);
   });
 
+  it('disables and unchecks the rotation switch for unavailable accounts', async () => {
+    const snapshot = sampleSnapshot();
+    snapshot.accounts.push(
+      account('erin@gmail.com', { in_rotation: true, quota: { state: 'unsupported_region' } }),
+    );
+    await openDialog(snapshot);
+
+    for (const email of ['dave@gmail.com', 'erin@gmail.com']) {
+      const toggle = within(card(email)).getByRole('switch');
+      expect(toggle).toBeDisabled();
+      expect(toggle).not.toBeChecked();
+    }
+  });
+
   it('asks before removing an account, and lets the user change their mind', async () => {
     const { bridge, user } = await openDialog();
     const alice = within(card('alice@gmail.com'));

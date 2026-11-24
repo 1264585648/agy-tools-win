@@ -9,8 +9,8 @@
  * - components/ui/TierBadge::TierBadge (POS: 会员等级徽标)
  * - domain/format::localPart, resetLabel (POS: 文案格式化)
  * - domain/gemini4::hasGemini4, isGemini4, modelsOf (POS: Gemini 4 支持判定)
- * - domain/quota::bucketPct, FAMILIES, FAMILY_LABEL, familyKeys, HEALTH_TEXT, healthOf, toneOf,
- *   WINDOW_LABELS (POS: 额度读取与自动选号)
+ * - domain/quota::bucketPct, FAMILIES, FAMILY_LABEL, familyKeys, HEALTH_TEXT, healthOf, selectable,
+ *   toneOf, WINDOW_LABELS (POS: 额度读取与自动选号)
  * - domain/region::REGION_MARK, regionOf, RESTRICTED_NOTE (POS: 账号地区)
  * - domain/types::Account, Family (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
@@ -32,6 +32,7 @@ import {
   bucketPct,
   familyKeys,
   healthOf,
+  selectable,
   toneOf,
 } from '../../domain/quota';
 import { REGION_MARK, RESTRICTED_NOTE, regionOf } from '../../domain/region';
@@ -140,7 +141,8 @@ export function AccountCard({ account, now }: { account: Account; now: number })
         <label className="account-card__rotation">
           <span className="muted">参与自动轮换</span>
           <Switch
-            checked={account.in_rotation}
+            checked={selectable(account) && account.in_rotation}
+            disabled={!selectable(account)}
             label={`${localPart(account.email)} 参与自动轮换`}
             onChange={(enabled) => {
               void setRotation(account.email, enabled);
