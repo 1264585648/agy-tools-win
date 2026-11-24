@@ -150,7 +150,7 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 0 8px 2px;
+  padding: 2px 11px 6px;
   background: var(--bg-sidebar);
   color: var(--text-3);
   font-size: 10px;
@@ -160,8 +160,8 @@
 /* Family name, then the 5-hour and weekly windows; the column heads line up with every row. */
 .quota-grid {
   display: grid;
-  grid-template-columns: 42px repeat(2, minmax(0, 1fr));
-  column-gap: 8px;
+  grid-template-columns: 46px repeat(2, minmax(0, 1fr));
+  column-gap: 10px;
   align-items: center;
 }
 
@@ -173,6 +173,10 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+.account-list {
+  gap: 6px;
+  padding-top: 2px;
 }
 .session-item {
   position: relative;
@@ -289,46 +293,87 @@
 .account-row {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 7px;
   width: 100%;
-  padding: 6px 8px;
-  border: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: transparent;
+  background: var(--bg-elevated);
   text-align: left;
-  transition: background var(--fast) var(--ease);
+  transition: border-color var(--fast) var(--ease), background var(--fast) var(--ease),
+    opacity var(--fast) var(--ease);
 }
 .account-row:hover {
+  border-color: var(--border-strong);
+}
+.account-row.is-muted {
+  background: transparent;
+  opacity: 0.78;
+}
+.account-row.is-muted:hover {
   background: var(--bg-hover);
+  opacity: 1;
+}
+.account-row.is-current,
+.account-row.is-current:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  opacity: 1;
+}
+.account-row__busy {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: session-pulse 1.6s ease-in-out infinite;
 }
 .account-row__line {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
 }
 .account-row__name {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
-  font-weight: 500;
+  font-size: 12.5px;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .account-row__rotation {
   display: inline-flex;
+  flex: none;
   color: var(--text-3);
 }
 .account-row__note {
-  margin-left: auto;
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
   color: var(--warn);
-  font-size: 11px;
+  font-size: 10.5px;
+  font-weight: 500;
   white-space: nowrap;
 }
 .account-row__compact-pct {
-  margin-left: auto;
+  flex: none;
   color: var(--tone);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   font-weight: 650;
   white-space: nowrap;
+}
+.account-row__quotas {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding-top: 7px;
+  border-top: 1px solid var(--border);
 }
 .account-row__family {
   color: var(--text-3);
@@ -340,7 +385,7 @@
 .window-cell {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
 }
 .window-cell__line {
@@ -364,5 +409,5 @@
   text-overflow: ellipsis;
 }
 .window-cell .quota-bar {
-  height: 3px;
+  height: 4px;
 }

@@ -1,9 +1,10 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { account, quotaOf, sampleSnapshot } from '../bridge/mock-data';
 import type { AccountsSnapshot, Quota } from '../domain/types';
 import { useAccounts } from '../state/accounts';
+import { useSessions } from '../state/sessions';
 import { useUi } from '../state/ui';
 import { installBridge, resetApp } from '../test/harness';
 import { AccountsPanel } from './AccountsPanel';
@@ -249,5 +250,46 @@ describe('AccountsPanel', () => {
     expect(within(row('bob')).getByText('Pro')).toHaveClass('tier-badge--pro');
     expect(within(row('carol')).getByText('Free')).toHaveClass('tier-badge--free');
     expect(row('dave').querySelector('.tier-badge')).toBeNull();
+  });
+
+  it('highlights the active session account and shows a busy dot only while busy', async () => {
+    await showPanel();
+    const id = await useSessions
+      .getState()
+      .start({ account: 'bob.work@gmail.com', model: '', cwd: '/Users/me' });
+
+    const bobButton = within(row('bob.work')).getByRole('button');
+    expect(bobButton).toHaveClass('is-current');
+    expect(bobButton).toHaveAttribute('aria-current', 'true');
+    expect(within(row('alice')).getByRole('button')).not.toHaveClass('is-current');
+    expect(screen.queryByLabelText('正在使用中')).not.toBeInTheDocument();
+
+    useSessions.getState().applyStatus(id, {
+      mode: 'pinned',
+      model: '',
+      account: 'bob.work@gmail.com',
+      state: 'running',
+      activity: 'busy',
+      conversation_id: 'c-1',
+      message: '',
+      updated_at: Date.now() / 1000,
+    });
+    await waitFor(() => {
+      expect(within(row('bob.work')).getByLabelText('正在使用中')).toBeInTheDocument();
+    });
+
+    useSessions.getState().applyStatus(id, {
+      mode: 'pinned',
+      model: '',
+      account: 'bob.work@gmail.com',
+      state: 'running',
+      activity: 'idle',
+      conversation_id: 'c-1',
+      message: '',
+      updated_at: Date.now() / 1000,
+    });
+    await waitFor(() => {
+      expect(screen.queryByLabelText('正在使用中')).not.toBeInTheDocument();
+    });
   });
 });

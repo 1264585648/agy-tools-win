@@ -89,20 +89,39 @@ export function AccountRow({
   account,
   now,
   compact = false,
+  active = false,
+  busy = false,
 }: {
   account: Account;
   now: number;
   compact?: boolean;
+  active?: boolean;
+  busy?: boolean;
 }) {
   const health = healthOf(account);
   const note = noteOf(account, health);
   const lowest = remaining(account.quota, null, now);
+  const rowClass = [
+    'account-row',
+    health === 'ok' ? '' : 'is-muted',
+    active ? 'is-current' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
   return (
     <li>
-      <button className="account-row" onClick={openAccounts} title={titleOf(account)}>
+      <button
+        className={rowClass}
+        aria-current={active ? 'true' : undefined}
+        onClick={openAccounts}
+        title={titleOf(account)}
+      >
         <span className="account-row__line">
           <Avatar email={account.email} size={20} />
           <span className="account-row__name">{localPart(account.email)}</span>
+          {busy && (
+            <span className="account-row__busy" title="当前正在使用中" aria-label="正在使用中" />
+          )}
           <TierBadge tier={account.tier} />
           <Gemini4Badge support={hasGemini4(account)} compact />
           {account.in_rotation && health !== 'login' && (
@@ -123,17 +142,19 @@ export function AccountRow({
             )
           )}
         </span>
-        {!compact &&
-          health === 'ok' &&
-          FAMILIES.map((family) => (
-            <span key={family} className="quota-grid">
-              <span className="account-row__family" title={FAMILY_LABEL[family]}>
-                {FAMILY_SHORT_LABEL[family]}
+        {!compact && health === 'ok' && (
+          <span className="account-row__quotas">
+            {FAMILIES.map((family) => (
+              <span key={family} className="quota-grid">
+                <span className="account-row__family" title={FAMILY_LABEL[family]}>
+                  {FAMILY_SHORT_LABEL[family]}
+                </span>
+                <WindowCell account={account} family={family} index={0} now={now} />
+                <WindowCell account={account} family={family} index={1} now={now} />
               </span>
-              <WindowCell account={account} family={family} index={0} now={now} />
-              <WindowCell account={account} family={family} index={1} now={now} />
-            </span>
-          ))}
+            ))}
+          </span>
+        )}
       </button>
     </li>
   );

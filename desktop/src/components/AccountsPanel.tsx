@@ -5,11 +5,13 @@
  * - components/ui/Icon::Icon (POS: 图标)
  * - domain/format::ageLabel (POS: 文案格式化)
  * - domain/quota::WINDOW_LABELS, healthOf, remaining, toneOf (POS: 额度读取与自动选号)
+ * - domain/session::currentAccount (POS: 会话状态语义)
  * - domain/types::Account (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
  * - state/commands::openAccounts (POS: 用户命令)
  * - state/prefs::loadAccountsCollapsed, loadAccountsCompact, saveAccountsCollapsed,
  *   saveAccountsCompact (POS: 本地偏好)
+ * - state/sessions::useSessions (POS: 会话状态)
  * - state/ui::useUi (POS: 界面状态)
  * - state/useNow::useNow (POS: 当前时间钩子)
  * [OUTPUT]
@@ -21,6 +23,7 @@
 import { useState } from 'react';
 import { ageLabel } from '../domain/format';
 import { WINDOW_LABELS, healthOf, remaining, toneOf } from '../domain/quota';
+import { currentAccount } from '../domain/session';
 import type { Account } from '../domain/types';
 import { useAccounts } from '../state/accounts';
 import { openAccounts } from '../state/commands';
@@ -30,6 +33,7 @@ import {
   saveAccountsCollapsed,
   saveAccountsCompact,
 } from '../state/prefs';
+import { useSessions } from '../state/sessions';
 import { useNow } from '../state/useNow';
 import { useUi } from '../state/ui';
 import { AccountRow } from './AccountRow';
@@ -72,11 +76,21 @@ export function AccountsPanel() {
   const progress = useAccounts((state) => state.refresh);
   const refreshing = progress !== null;
   const refreshQuota = useAccounts((state) => state.refreshQuota);
+  const sessions = useSessions((state) => state.sessions);
+  const activeId = useSessions((state) => state.activeId);
   const openDialog = useUi((state) => state.open);
   const now = useNow();
   const [compact, setCompact] = useState(loadAccountsCompact);
   const [collapsed, setCollapsed] = useState(loadAccountsCollapsed);
   const accounts = snapshot?.accounts ?? [];
+  const activeSession = sessions.find((session) => session.id === activeId);
+  const activeAccount = activeSession ? currentAccount(activeSession) : '';
+  const busyAccounts = new Set(
+    sessions
+      .filter((session) => session.exitCode === undefined && session.status?.activity === 'busy')
+      .map((session) => currentAccount(session))
+      .filter((email) => email !== ''),
+  );
   const toggleCompact = () => {
     setCompact((prev) => {
       const next = !prev;
@@ -174,7 +188,14 @@ export function AccountsPanel() {
               {!compact && accounts.some((account) => healthOf(account) === 'ok') && <WindowHeads />}
               <ul className="account-list">
                 {accounts.map((account) => (
-                  <AccountRow key={account.email} account={account} now={now} compact={compact} />
+                  <AccountRow
+                    key={account.email}
+                    account={account}
+                    now={now}
+                    compact={compact}
+                    active={account.email === activeAccount}
+                    busy={busyAccounts.has(account.email)}
+                  />
                 ))}
               </ul>
             </div>
