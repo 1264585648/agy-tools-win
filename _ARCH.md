@@ -17,7 +17,7 @@ agy 管家：Antigravity CLI（agy）的多账号工具，由 Python 核心 agyl
 | `LICENSE` | 文档 | MIT 开源协议。 | — |
 | `README.md` | 文档 | 仓库说明：界面预览、核心特性、环境要求、快速安装与常用命令。 | — |
 | `assets/` | 资源 | 仓库文档使用的界面预览截图。 | — |
-| `install.sh` | 脚本 | 一键安装脚本：将命令行工具软链到 `~/.local/bin`，可选编译安装桌面应用。 | — |
+| `install.sh` | 脚本 | 一键安装脚本：默认下载安装预编译桌面应用到 `/Applications`，支持 `--build` 源码编译与 `--cli` 可选命令行安装。 | — |
 | `pyproject.toml` | 配置 | Python 项目配置：版本要求、ruff 与 mypy 的规则。 | — |
 | `agylib/` | 子模块 | agylib — Python 核心。只用标准库：账号槽位与额度、每账号模型清单、会话监管与换号、钩子与命令行。 | [_ARCH.md](agylib/_ARCH.md) |
 | `bin/` | 子模块 | bin — 命令行入口。把仓库根放进 sys.path 后转交 agylib 的命令行入口；桌面应用也打包其中的 agy-core。 | [_ARCH.md](bin/_ARCH.md) |

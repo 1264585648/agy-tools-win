@@ -1,6 +1,6 @@
 # agy-tools (Agy Manager)
 
-A macOS multi-account manager, quota monitor, and desktop workspace for the official Antigravity CLI (`agy`).
+A macOS multi-account desktop manager and quota monitor for the official Antigravity CLI (`agy`).
 
 > **100% Native Official `agy` CLI — Zero Extra Prompts, Zero Token Overhead, Zero Ban Risk**  
 > Every session runs the official `agy` binary directly inside a real PTY terminal, **reusing your existing `agy` CLI and client configuration** (settings, MCP servers, skills, rules, and conversation history). **No injected system prompts, no extra wrapper toolkits, and zero extra token overhead** (unlike wrappers such as `t3code` or ACP clients that may inject additional prompts and tool schemas). **No reverse-engineered APIs, no protocol spoofing, and not even ACP** — running a session here is 100% identical to using Antigravity CLI directly in your own terminal. Account switching only swaps your already-authenticated login backup in the macOS Keychain slot between runs, while quota and tier metadata are observed passively via a read-only local loopback relay.
@@ -11,34 +11,36 @@ A macOS multi-account manager, quota monitor, and desktop workspace for the offi
 
 ![Account Management with Ultra / Pro / Free Tiers & Quotas](assets/preview-accounts.png)
 
-## Features
+## One-Line Install (macOS)
 
-- **Subscription Tiers & Quota Overview**: Monitor 5-hour and weekly quota windows across Gemini and Claude/GPT model families, reset countdowns, **Ultra / Pro / Free** membership badges, exact region codes (`US`, `TW`, `JP`, etc.), and per-account model catalogs (highlighting `Leaving Soon` and `New` models).
-- **Seamless Account Rotation (`agy-auto`)**: Automatically detects quota exhaustion via official `agy` Stop hooks, selects the next eligible account with the highest remaining quota that supports the session's model, and resumes the exact same `conversation_id`.
-- **Desktop App ("Agy 管家")**: Built with Tauri v2, React 19, and xterm.js. Run multiple parallel terminal sessions, switch with `⌘1…⌘9`, click the header account chip to switch accounts mid-conversation, search terminal output, and toggle dark/light terminal themes.
-- **Zero Third-Party Python Dependencies**: The `agylib` core uses only the Python standard library, interacting with the native macOS `security` Keychain CLI and `agy`.
-
-## Requirements
-
-- **OS**: macOS 12+
-- **Python**: 3.10 or higher
-- **Antigravity CLI**: `agy` installed (typically at `~/.local/bin/agy`)
-- **Desktop Build (optional)**: Node.js + `pnpm`, Rust toolchain + `cargo-tauri`
-
-## Quick Install
+Requires macOS 12+, Python 3.10+, and the official `agy` CLI installed (`~/.local/bin/agy`).
 
 ```bash
-git clone https://github.com/Pursue-LLL/agy-tools.git
-cd agy-tools
-
-# 1. Install CLI tools only (symlinks into ~/.local/bin)
-./install.sh
-
-# 2. Build and install the macOS desktop app to /Applications/Agy 管家.app
-./install.sh --desktop
+curl -fsSL https://raw.githubusercontent.com/Pursue-LLL/agy-tools/main/install.sh | bash
 ```
 
-## CLI Commands
+This downloads the prebuilt Apple Silicon (`arm64`) desktop app from [GitHub Releases](https://github.com/Pursue-LLL/agy-tools/releases/latest) and installs **Agy 管家.app** to `/Applications` (no Rust or Node.js required).
+
+> **Build from source** (or Intel Mac):
+> ```bash
+> curl -fsSL https://raw.githubusercontent.com/Pursue-LLL/agy-tools/main/install.sh | bash -s -- --build
+> ```
+
+## Features
+
+- **Subscription Tiers & Quota Overview**: Monitor 5-hour and weekly quota windows across Gemini and Claude/GPT model families, reset countdowns, **Ultra / Pro / Free** membership badges, current egress IP region codes (`US`, `TW`, `JP`, etc.), and per-account model catalogs (highlighting `Leaving Soon` and `New` models).
+- **Seamless Account Rotation**: Automatically detects quota exhaustion via official `agy` Stop hooks, selects the next eligible account with the highest remaining quota that supports the session's model, and resumes the exact same `conversation_id`.
+- **Instant Account Switch**: Click the active account chip in the session header to switch accounts mid-conversation (automatically falls back to the target account's default model if the original model is unsupported).
+- **Clean Native Workspace**: Built with Tauri v2, React 19, and xterm.js. Multi-session tabs with `⌘1…⌘9` shortcuts, terminal search, dark/light theme toggle, and a collapsible single-line account summary bar.
+
+## Architecture & Docs
+
+For internal architecture, module layout, and data flows, see [ARCHITECTURE.md](ARCHITECTURE.md).
+
+<details>
+<summary>Optional: CLI tools (agy-auto, agyq, agy-who, agy-use)</summary>
+
+Pass `--cli` to the installer (`bash -s -- --cli`) to symlink the optional CLI wrappers into `~/.local/bin`:
 
 | Command | Description |
 | --- | --- |
@@ -47,9 +49,7 @@ cd agy-tools
 | `agy-who` | Show the account currently active in the Keychain slot |
 | `agy-use <email>` | Switch the Keychain slot to another saved account |
 
-## Architecture & Docs
-
-For internal architecture, module layout, and data flows, see [ARCHITECTURE.md](ARCHITECTURE.md).
+</details>
 
 ## Disclaimer
 
