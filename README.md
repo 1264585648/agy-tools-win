@@ -19,7 +19,7 @@
 ## 快速安装
 
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/Pursue-LLL/agy-tools.git
 cd agy-tools
 
 # 1. 仅安装命令行工具（软链到 ~/.local/bin）
