@@ -107,8 +107,10 @@ export function AccountCard({ account, now }: { account: Account; now: number })
   const [confirming, setConfirming] = useState(false);
   const health = healthOf(account);
   const region = regionOf(account);
-  const showQuota = health === 'ok' || health === 'unreachable';
+  const showQuota = health === 'ok';
   const stale = account.quota.failure !== undefined && showQuota;
+  const networkFailure =
+    account.quota.failure === 'timeout' || account.quota.failure === 'error';
 
   return (
     <li className="account-card">
@@ -119,27 +121,18 @@ export function AccountCard({ account, now }: { account: Account; now: number })
           <span className="faint">
             {account.auth_method === 'consumer' ? '个人账号' : 'Google 账号'}
             <TierBadge tier={account.tier} />
-            {region !== 'unknown' ? (
-              <span
-                className={`account-card__region tone-${REGION_MARK[region].tone}`}
-                title={
-                  account.region_code
-                    ? `当前出口 IP 所在地区（${account.region_code}），非账号所属国家`
-                    : undefined
-                }
-              >
+            {region !== 'unknown' && (
+              <span className={`account-card__region tone-${REGION_MARK[region].tone}`}>
                 {REGION_MARK[region].label}
-                {account.region_code ? ` · ${account.region_code}` : ''}
               </span>
-            ) : (
-              account.region_code && (
-                <span
-                  className="account-card__region"
-                  title={`当前出口 IP 所在地区（${account.region_code}），非账号所属国家`}
-                >
-                  {account.region_code}
-                </span>
-              )
+            )}
+            {account.region_code && (
+              <span
+                className="account-card__ip"
+                title={`当前出口 IP 所在地区（${account.region_code}），非账号所属国家`}
+              >
+                IP: {account.region_code}
+              </span>
             )}
             <Gemini4Badge support={hasGemini4(account)} />
           </span>
@@ -161,10 +154,20 @@ export function AccountCard({ account, now }: { account: Account; now: number })
       ) : (
         <p className="account-card__note">
           <Icon name="alert" size={14} />
-          {health === 'region' ? RESTRICTED_NOTE : HEALTH_TEXT[health]}
+          {health === 'region'
+            ? RESTRICTED_NOTE
+            : health === 'unreachable'
+              ? '网络或代理不可用，无法连接 Google'
+              : HEALTH_TEXT[health]}
         </p>
       )}
-      {stale && <p className="account-card__stale">最近一次更新没有成功，显示的是之前的数据。</p>}
+      {stale && (
+        <p className="account-card__stale">
+          {networkFailure
+            ? '网络或代理异常，当前显示的是上次缓存的数据。'
+            : '最近一次更新没有成功，显示的是之前的数据。'}
+        </p>
+      )}
 
       <div className="account-card__actions">
         {confirming ? (

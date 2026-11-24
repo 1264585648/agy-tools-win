@@ -52,6 +52,11 @@
   margin-left: 8px;
   color: var(--tone);
 }
+.account-card__ip {
+  margin-left: 8px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
 .account-card__who .tier-badge,
 .account-card__who .g4 {
   margin-left: 8px;

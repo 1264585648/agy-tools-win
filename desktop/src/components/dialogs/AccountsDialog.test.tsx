@@ -112,7 +112,8 @@ describe('AccountsDialog', () => {
     snapshot.accounts.push(account('erin@gmail.com', { quota: { state: 'unsupported_region' } }));
     await openDialog(snapshot);
 
-    expect(within(card('alice@gmail.com')).getByText(/地区可用/)).toHaveAttribute(
+    expect(within(card('alice@gmail.com')).getByText('地区可用')).toBeInTheDocument();
+    expect(within(card('alice@gmail.com')).getByText('IP: US')).toHaveAttribute(
       'title',
       '当前出口 IP 所在地区（US），非账号所属国家',
     );
@@ -120,6 +121,16 @@ describe('AccountsDialog', () => {
     expect(erin.getByText('地区受限')).toBeInTheDocument();
     expect(erin.getByText('Google 判定该账号所在地区暂不支持 Antigravity。')).toBeInTheDocument();
     expect(within(card('dave@gmail.com')).queryByText(/地区/)).not.toBeInTheDocument();
+  });
+
+  it('explicitly says when network or proxy is unreachable without cached quota', async () => {
+    const snapshot = sampleSnapshot();
+    snapshot.accounts.push(account('frank@gmail.com', { quota: { state: 'timeout' } }));
+    await openDialog(snapshot);
+
+    const frank = within(card('frank@gmail.com'));
+    expect(frank.getByText('网络或代理不可用，无法连接 Google')).toBeInTheDocument();
+    expect(frank.queryAllByRole('progressbar')).toHaveLength(0);
   });
 
   it('opens the page where Google names the country an account is associated with', async () => {
