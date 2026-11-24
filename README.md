@@ -2,8 +2,8 @@
 
 A macOS multi-account manager, quota monitor, and desktop workspace for the official Antigravity CLI (`agy`).
 
-> **100% Official `agy` CLI Execution — Zero Ban Risk**  
-> Every session runs the official `agy` binary inside a real PTY terminal. **No reverse-engineered private APIs, no protocol spoofing, and not even ACP** — running a session here is identical to running `agy` directly in your own terminal. Account switching only swaps your own already-authenticated login backup in the macOS Keychain slot between runs, and quota/tier metadata is observed passively via a read-only local loopback relay while `agy` executes normally.
+> **100% Native Official `agy` CLI — Zero Extra Prompts, Zero Token Overhead, Zero Ban Risk**  
+> Every session runs the official `agy` binary directly inside a real PTY terminal, **reusing your existing `agy` CLI and client configuration** (settings, MCP servers, skills, rules, and conversation history). **No injected system prompts, no extra wrapper toolkits, and zero extra token overhead** (unlike wrappers such as `t3code` or ACP clients that may inject additional prompts and tool schemas). **No reverse-engineered APIs, no protocol spoofing, and not even ACP** — running a session here is 100% identical to using Antigravity CLI directly in your own terminal. Account switching only swaps your already-authenticated login backup in the macOS Keychain slot between runs, while quota and tier metadata are observed passively via a read-only local loopback relay.
 
 ## Preview
 
