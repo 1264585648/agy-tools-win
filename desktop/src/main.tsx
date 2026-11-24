@@ -23,4 +23,5 @@ import './styles/tray.css';
 const root = document.getElementById('root');
 if (!root) throw new Error('The page has no root element');
 const view = new URLSearchParams(window.location.search).get('view');
+if (view === 'tray') document.documentElement.classList.add('is-tray');
 createRoot(root).render(view === 'tray' ? <TrayPopover /> : <App />);

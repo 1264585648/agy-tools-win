@@ -30,6 +30,10 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--bg-sunken);
+  transition: border-color var(--fast) var(--ease);
+}
+.account-card:hover {
+  border-color: var(--border-strong);
 }
 .account-card__head {
   display: flex;

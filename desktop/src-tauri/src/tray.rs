@@ -51,6 +51,8 @@ fn ensure_tray_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::We
     .inner_size(POPOVER_WIDTH, POPOVER_HEIGHT)
     .resizable(false)
     .decorations(false)
+    .transparent(true)
+    .shadow(true)
     .always_on_top(true)
     .skip_taskbar(true)
     .visible(false)
