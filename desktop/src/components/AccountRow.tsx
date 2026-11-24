@@ -2,13 +2,12 @@
  * [INPUT]
  * - components/ui/Avatar::Avatar (POS: 账号头像)
  * - components/ui/Gemini4Badge::Gemini4Badge (POS: Gemini 4 徽标)
- * - components/ui/Icon::Icon (POS: 图标)
  * - components/ui/QuotaBar::QuotaBar (POS: 额度条)
  * - components/ui/TierBadge::TierBadge (POS: 会员等级徽标)
  * - domain/format::compactResetLabel, localPart, resetLabel (POS: 文案格式化)
  * - domain/gemini4::hasGemini4, modelsOf (POS: Gemini 4 支持判定)
  * - domain/quota::AccountHealth, bucketPct, FAMILIES, FAMILY_LABEL, FAMILY_SHORT_LABEL,
- *   familyKeys, HEALTH_TEXT, healthOf, staleReason, toneOf, WINDOW_LABELS (POS: 额度读取与自动选号)
+ *   familyKeys, HEALTH_TEXT, healthOf, selectable, staleReason, toneOf, WINDOW_LABELS (POS: 额度读取与自动选号)
  * - domain/types::Account, Family (POS: 领域类型)
  * - state/commands::openAccounts (POS: 用户命令)
  * [OUTPUT]
@@ -29,6 +28,7 @@ import {
   familyKeys,
   healthOf,
   remaining,
+  selectable,
   staleReason,
   toneOf,
   type AccountHealth,
@@ -38,7 +38,6 @@ import type { Account, Family } from '../domain/types';
 import { openAccounts } from '../state/commands';
 import { Avatar } from './ui/Avatar';
 import { Gemini4Badge } from './ui/Gemini4Badge';
-import { Icon } from './ui/Icon';
 import { QuotaBar } from './ui/QuotaBar';
 import { TierBadge } from './ui/TierBadge';
 
@@ -128,9 +127,9 @@ export function AccountRow({
           )}
           <TierBadge tier={account.tier} />
           <Gemini4Badge support={hasGemini4(account)} compact />
-          {account.in_rotation && health !== 'login' && (
+          {account.in_rotation && selectable(account) && (
             <span className="account-row__rotation" title="参与自动轮换">
-              <Icon name="rotate" size={11} />
+              轮换
             </span>
           )}
           {note !== null ? (
