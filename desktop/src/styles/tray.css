@@ -125,11 +125,6 @@
   flex-wrap: wrap;
   gap: 5px;
 }
-.tray-ip {
-  font-size: 10.5px;
-  color: var(--text-3);
-  font-variant-numeric: tabular-nums;
-}
 
 .tray-card__quotas {
   display: flex;

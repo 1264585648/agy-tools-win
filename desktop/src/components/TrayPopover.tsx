@@ -11,14 +11,13 @@
  * - domain/gemini4::hasGemini4 (POS: Gemini 4 支持判定)
  * - domain/quota::bucketPct, FAMILIES, FAMILY_LABEL, familyKeys, HEALTH_TEXT, healthOf, toneOf,
  *   WINDOW_LABELS (POS: 额度读取与自动选号)
- * - domain/region::REGION_MARK, regionOf (POS: 账号地区)
  * - domain/types::Account, Family (POS: 领域类型)
  * - domain/updateCheck::checkLatestRelease (POS: 更新检查)
  * - state/accounts::useAccounts (POS: 账号状态)
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
  * - TrayPopover: 状态栏悬浮卡片视图
- * [POS] 状态栏悬浮卡片。展示当前槽位、各账号会员等级、地区/IP、Gemini 4 标记以及 5 小时/每周双窗口额度进度条与重置倒计时。
+ * [POS] 状态栏悬浮卡片。展示当前槽位、各账号会员等级、Gemini 4 标记以及 5 小时/每周双窗口额度进度条与重置倒计时。
  */
 
 import { useEffect, useState } from 'react';
@@ -35,7 +34,6 @@ import {
   healthOf,
   toneOf,
 } from '../domain/quota';
-import { REGION_MARK, regionOf } from '../domain/region';
 import type { Account, Family } from '../domain/types';
 import { checkLatestRelease, type ReleaseUpdate } from '../domain/updateCheck';
 import { useAccounts } from '../state/accounts';
@@ -89,7 +87,6 @@ function PopoverAccountCard({
   now: number;
 }) {
   const health = healthOf(account);
-  const region = regionOf(account);
   const showQuota = health === 'ok' || (health === 'unreachable' && account.quota.buckets !== undefined);
 
   return (
@@ -110,12 +107,6 @@ function PopoverAccountCard({
           </div>
           <div className="tray-card__badges">
             <TierBadge tier={account.tier} />
-            {region !== 'unknown' && (
-              <span className={`badge badge--${REGION_MARK[region].tone}`}>
-                {REGION_MARK[region].label}
-              </span>
-            )}
-            {account.region_code && <span className="tray-ip">IP: {account.region_code}</span>}
             <Gemini4Badge support={hasGemini4(account)} />
           </div>
         </div>
@@ -182,14 +173,17 @@ export function TrayPopover() {
   const accounts = snapshot?.accounts ?? [];
   const slotEmail = snapshot?.slot_email ?? null;
   const busy = refresh !== null;
+  const checkedAt = Math.max(0, ...accounts.map((account) => account.quota.checked_at ?? 0));
   const freshLabel =
     busy && refresh.total > 0
       ? `正在刷新 ${String(refresh.position)}/${String(refresh.total)}…`
       : busy
         ? '正在刷新额度…'
-        : refreshedAt > 0
-          ? `额度更新于 ${ageLabel(refreshedAt)}`
-          : '等待刷新';
+        : checkedAt > 0
+          ? `额度更新于 ${ageLabel(Math.max(0, now / 1000 - checkedAt))}`
+          : refreshedAt > 0
+            ? `额度更新于 ${ageLabel(Math.max(0, (now - refreshedAt) / 1000))}`
+            : '等待刷新';
 
   return (
     <div className="tray-popover">
