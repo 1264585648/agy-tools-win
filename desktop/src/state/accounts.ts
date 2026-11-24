@@ -45,6 +45,7 @@ interface AccountsState {
   remove: (email: string) => Promise<void>;
   /** Opens Google's page naming the country the account is associated with. */
   openCountryPage: (email: string) => Promise<void>;
+  syncTray: () => void;
 }
 
 export function accountOf(snapshot: AccountsSnapshot | null, email: string): Account | undefined {
@@ -52,6 +53,14 @@ export function accountOf(snapshot: AccountsSnapshot | null, email: string): Acc
 }
 
 export const useAccounts = create<AccountsState>()((set, get) => {
+  const syncTrayWith = (snapshot: AccountsSnapshot | null) => {
+    if (!snapshot) return;
+    const updateVersion = useUi.getState().availableUpdate?.version;
+    void getBridge()
+      .updateTray(traySummary(snapshot, Date.now(), updateVersion))
+      .catch(() => undefined);
+  };
+
   const apply = (snapshot: AccountsSnapshot) => {
     const previous = get().colors;
     const colors = assignColors(
@@ -60,9 +69,7 @@ export const useAccounts = create<AccountsState>()((set, get) => {
     );
     if (JSON.stringify(colors) !== JSON.stringify(previous)) saveColors(colors);
     set({ snapshot, colors });
-    void getBridge()
-      .updateTray(traySummary(snapshot, Date.now()))
-      .catch(() => undefined);
+    syncTrayWith(snapshot);
   };
 
   return {
@@ -144,6 +151,10 @@ export const useAccounts = create<AccountsState>()((set, get) => {
       } catch {
         useUi.getState().notify('没能打开链接', 'error');
       }
+    },
+
+    syncTray: () => {
+      syncTrayWith(get().snapshot);
     },
   };
 });

@@ -92,6 +92,11 @@ export function handleMenu(action: MenuAction): void {
     case 'refresh-quota':
       void useAccounts.getState().refreshQuota(true);
       break;
+    case 'open-update': {
+      const update = useUi.getState().availableUpdate;
+      if (update) void getBridge().openUrl(update.url);
+      break;
+    }
     case 'quit':
       requestQuit();
       break;

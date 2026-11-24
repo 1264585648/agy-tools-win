@@ -13,6 +13,7 @@
  */
 
 import type { Bridge, Unsubscribe } from '../bridge';
+import { checkLatestRelease } from '../domain/updateCheck';
 import { useAccounts } from './accounts';
 import { handleMenu, requestQuit } from './commands';
 import { useSessions } from './sessions';
@@ -63,6 +64,13 @@ export async function boot(bridge: Bridge): Promise<void> {
     useSessions.getState().restoreSaved();
     ui.setBoot({ phase: 'ready' });
     void useAccounts.getState().refreshQuota(false);
+    if (!import.meta.env.VITEST) {
+      void checkLatestRelease().then((update) => {
+        if (!update) return;
+        useUi.getState().setAvailableUpdate(update);
+        useAccounts.getState().syncTray();
+      });
+    }
   } catch (error) {
     ui.setBoot({ phase: 'blocked', title: '无法启动', detail: errorMessage(error) });
   }

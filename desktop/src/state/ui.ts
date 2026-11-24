@@ -9,6 +9,7 @@
  */
 
 import { create } from 'zustand';
+import type { ReleaseUpdate } from '../domain/updateCheck';
 import type { Box } from '../terminal/geometry';
 
 export interface SessionPreset {
@@ -49,6 +50,7 @@ interface UiState {
   /** Size of the area terminals occupy, for choosing a session's first size. */
   stage: Box | null;
   hookProblem: boolean;
+  availableUpdate: ReleaseUpdate | null;
   home: string;
   setBoot: (boot: Boot) => void;
   open: (dialog: Dialog) => void;
@@ -58,6 +60,7 @@ interface UiState {
   dismiss: (id: number) => void;
   setStage: (stage: Box) => void;
   setHookProblem: (problem: boolean) => void;
+  setAvailableUpdate: (update: ReleaseUpdate | null) => void;
   setHome: (home: string) => void;
 }
 
@@ -67,6 +70,7 @@ export const useUi = create<UiState>()((set) => ({
   toasts: [],
   stage: null,
   hookProblem: false,
+  availableUpdate: null,
   home: '',
   setBoot: (boot) => {
     set({ boot });
@@ -92,6 +96,9 @@ export const useUi = create<UiState>()((set) => ({
   },
   setHookProblem: (hookProblem) => {
     set({ hookProblem });
+  },
+  setAvailableUpdate: (availableUpdate) => {
+    set({ availableUpdate });
   },
   setHome: (home) => {
     set({ home });

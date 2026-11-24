@@ -22,6 +22,7 @@ import { HookBanner } from './HookBanner';
 import { SessionBanner } from './SessionBanner';
 import { SessionHeader } from './SessionHeader';
 import { TerminalHost } from './TerminalHost';
+import { UpdateBanner } from './UpdateBanner';
 
 interface StageProps {
   terminalAppearance?: TerminalAppearance;
@@ -55,6 +56,7 @@ export function Stage({
   return (
     <main className="stage" ref={stage}>
       <HookBanner />
+      <UpdateBanner />
       {active ? (
         <>
           <SessionHeader

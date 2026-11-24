@@ -21,6 +21,7 @@ const TRAY_ICON_BYTES: &[u8] = include_bytes!("../icons/tray.png");
 pub struct TraySummary {
     pub slot_label: String,
     pub lines: Vec<String>,
+    pub update_label: Option<String>,
 }
 
 fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
@@ -61,8 +62,13 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>, summary: Option<&TraySummary>) -> 
     let show = MenuItem::with_id(app, "tray-show", "打开主窗口", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "tray-quit", "退出 Agy 管家", true, None::<&str>)?;
 
+    builder = builder.separator();
+    if let Some(label) = summary.and_then(|s| s.update_label.as_deref()) {
+        let update_item = MenuItem::with_id(app, "tray-update", label, true, None::<&str>)?;
+        builder = builder.item(&update_item);
+    }
+
     builder
-        .separator()
         .item(&refresh)
         .item(&accounts)
         .item(&show)
@@ -83,6 +89,9 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<TrayIcon<R>> {
         .on_menu_event(|app, event| match event.id().as_ref() {
             "tray-refresh" => {
                 let _ = app.emit("menu", "refresh-quota");
+            }
+            "tray-update" => {
+                let _ = app.emit("menu", "open-update");
             }
             "tray-accounts" => {
                 show_main_window(app);

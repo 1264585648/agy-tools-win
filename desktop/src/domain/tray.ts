@@ -33,7 +33,11 @@ function accountLine(account: Account, isSlot: boolean, now: number): string {
   return `${mark} ${label} · ${HEALTH_TEXT[health]}`;
 }
 
-export function traySummary(snapshot: AccountsSnapshot, now: number): TraySummary {
+export function traySummary(
+  snapshot: AccountsSnapshot,
+  now: number,
+  updateVersion?: string,
+): TraySummary {
   const active = snapshot.slot_email
     ? snapshot.accounts.find((account) => account.email === snapshot.slot_email)
     : undefined;
@@ -44,5 +48,9 @@ export function traySummary(snapshot: AccountsSnapshot, now: number): TraySummar
   const lines = snapshot.accounts.map((account) =>
     accountLine(account, account.email === snapshot.slot_email, now),
   );
-  return { slot_label: slotLabel, lines };
+  return {
+    slot_label: slotLabel,
+    lines,
+    ...(updateVersion ? { update_label: `发现新版本 v${updateVersion}` } : {}),
+  };
 }

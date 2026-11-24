@@ -21,10 +21,11 @@ describe('traySummary', () => {
     ]);
   });
 
-  it('handles signed-out slot and empty account list', () => {
-    expect(traySummary({ slot_email: null, accounts: [] }, NOW)).toEqual({
+  it('handles signed-out slot, empty account list, and optional update label', () => {
+    expect(traySummary({ slot_email: null, accounts: [] }, NOW, '1.1.0')).toEqual({
       slot_label: '当前槽位：未登录',
       lines: [],
+      update_label: '发现新版本 v1.1.0',
     });
   });
 });

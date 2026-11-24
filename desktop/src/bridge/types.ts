@@ -41,11 +41,13 @@ export type MenuAction =
   | 'close-session'
   | 'previous-session'
   | 'next-session'
-  | 'refresh-quota';
+  | 'refresh-quota'
+  | 'open-update';
 
 export interface TraySummary {
   slot_label: string;
   lines: string[];
+  update_label?: string;
 }
 
 export interface Bridge {
