@@ -32,6 +32,7 @@ import {
   bucketPct,
   familyKeys,
   healthOf,
+  remaining,
   toneOf,
 } from '../domain/quota';
 import type { Account, Family } from '../domain/types';
@@ -86,8 +87,11 @@ function PopoverAccountCard({
   isSlot: boolean;
   now: number;
 }) {
+  const [collapsed, setCollapsed] = useState(false);
   const health = healthOf(account);
   const showQuota = health === 'ok' || (health === 'unreachable' && account.quota.buckets !== undefined);
+  const geminiLeft = showQuota ? remaining(account.quota, 'gemini', now) : null;
+  const claudeLeft = showQuota ? remaining(account.quota, 'claude', now) : null;
 
   return (
     <div className={`tray-card ${isSlot ? 'tray-card--active' : ''}`}>
@@ -104,26 +108,48 @@ function PopoverAccountCard({
                 <Icon name="rotate" size={11} />
               </span>
             )}
+            <button
+              type="button"
+              className="tray-collapse"
+              aria-label={collapsed ? `展开 ${localPart(account.email)}` : `收起 ${localPart(account.email)}`}
+              aria-expanded={!collapsed}
+              title={collapsed ? '展开详情' : '收起详情'}
+              onClick={() => {
+                setCollapsed((prev) => !prev);
+              }}
+            >
+              <span className={`account-card__chevron${collapsed ? ' is-collapsed' : ''}`}>
+                <Icon name="chevron" size={12} />
+              </span>
+            </button>
           </div>
           <div className="tray-card__badges">
             <TierBadge tier={account.tier} />
             <Gemini4Badge support={hasGemini4(account)} />
+            {collapsed && (
+              <span className="tray-summary">
+                {showQuota
+                  ? `G ${geminiLeft === null ? '—' : `${String(geminiLeft)}%`} · C ${claudeLeft === null ? '—' : `${String(claudeLeft)}%`}`
+                  : HEALTH_TEXT[health]}
+              </span>
+            )}
           </div>
         </div>
       </div>
 
-      {showQuota ? (
-        <div className="tray-card__quotas">
-          {FAMILIES.map((family) => (
-            <PopoverFamilyRow key={family} account={account} family={family} now={now} />
-          ))}
-        </div>
-      ) : (
-        <div className={`tray-card__note ${health === 'pending' ? '' : 'tray-card__note--warn'}`}>
-          <Icon name={health === 'pending' ? 'refresh' : 'alert'} size={13} />
-          <span>{HEALTH_TEXT[health]}</span>
-        </div>
-      )}
+      {!collapsed &&
+        (showQuota ? (
+          <div className="tray-card__quotas">
+            {FAMILIES.map((family) => (
+              <PopoverFamilyRow key={family} account={account} family={family} now={now} />
+            ))}
+          </div>
+        ) : (
+          <div className={`tray-card__note ${health === 'pending' ? '' : 'tray-card__note--warn'}`}>
+            <Icon name={health === 'pending' ? 'refresh' : 'alert'} size={13} />
+            <span>{HEALTH_TEXT[health]}</span>
+          </div>
+        ))}
     </div>
   );
 }

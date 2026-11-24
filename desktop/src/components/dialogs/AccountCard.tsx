@@ -9,8 +9,8 @@
  * - components/ui/TierBadge::TierBadge (POS: 会员等级徽标)
  * - domain/format::localPart, resetLabel (POS: 文案格式化)
  * - domain/gemini4::hasGemini4, isGemini4, modelsOf (POS: Gemini 4 支持判定)
- * - domain/quota::bucketPct, FAMILIES, FAMILY_LABEL, familyKeys, HEALTH_TEXT, healthOf, selectable,
- *   staleReason, toneOf, WINDOW_LABELS (POS: 额度读取与自动选号)
+ * - domain/quota::bucketPct, FAMILIES, FAMILY_LABEL, familyKeys, HEALTH_TEXT, healthOf, remaining,
+ *   selectable, staleReason, toneOf, WINDOW_LABELS (POS: 额度读取与自动选号)
  * - domain/region::REGION_MARK, regionOf, RESTRICTED_NOTE (POS: 账号地区)
  * - domain/types::Account, Family (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
@@ -32,6 +32,7 @@ import {
   bucketPct,
   familyKeys,
   healthOf,
+  remaining,
   selectable,
   staleReason,
   toneOf,
@@ -107,10 +108,13 @@ export function AccountCard({ account, now }: { account: Account; now: number })
   const openCountryPage = useAccounts((state) => state.openCountryPage);
   const openDialog = useUi((state) => state.open);
   const [confirming, setConfirming] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const health = healthOf(account);
   const region = regionOf(account);
   const showQuota = health === 'ok';
   const stale = staleReason(account.quota);
+  const geminiLeft = showQuota ? remaining(account.quota, 'gemini', now) : null;
+  const claudeLeft = showQuota ? remaining(account.quota, 'claude', now) : null;
 
   return (
     <li className="account-card">
@@ -121,7 +125,7 @@ export function AccountCard({ account, now }: { account: Account; now: number })
           <span className="faint">
             {account.auth_method === 'consumer' ? '个人账号' : 'Google 账号'}
             <TierBadge tier={account.tier} />
-            {region !== 'unknown' && (
+            {region === 'restricted' && (
               <span className={`account-card__region tone-${REGION_MARK[region].tone}`}>
                 {REGION_MARK[region].label}
               </span>
@@ -135,6 +139,13 @@ export function AccountCard({ account, now }: { account: Account; now: number })
               </span>
             )}
             <Gemini4Badge support={hasGemini4(account)} />
+            {collapsed && (
+              <span className="account-card__summary">
+                {showQuota
+                  ? `G ${geminiLeft === null ? '—' : `${String(geminiLeft)}%`} · C ${claudeLeft === null ? '—' : `${String(claudeLeft)}%`}`
+                  : HEALTH_TEXT[health]}
+              </span>
+            )}
           </span>
         </div>
         <label className="account-card__rotation">
@@ -148,86 +159,105 @@ export function AccountCard({ account, now }: { account: Account; now: number })
             }}
           />
         </label>
+        <Button
+          variant="ghost"
+          small
+          aria-label={collapsed ? `展开 ${localPart(account.email)}` : `收起 ${localPart(account.email)}`}
+          aria-expanded={!collapsed}
+          title={collapsed ? '展开详情' : '收起详情'}
+          icon={
+            <span className={`account-card__chevron${collapsed ? ' is-collapsed' : ''}`}>
+              <Icon name="chevron" size={14} />
+            </span>
+          }
+          onClick={() => {
+            setCollapsed((prev) => !prev);
+          }}
+        />
       </div>
 
-      {showQuota ? (
-        <Quotas account={account} now={now} />
-      ) : (
-        <p className="account-card__note">
-          <Icon name="alert" size={14} />
-          {health === 'region'
-            ? RESTRICTED_NOTE
-            : health === 'unreachable'
-              ? '网络或代理不可用，无法连接 Google'
-              : HEALTH_TEXT[health]}
-        </p>
-      )}
-      {stale && (
-        <p className={`account-card__stale${stale.suggestRelogin ? ' is-urgent' : ''}`}>
-          <Icon name="alert" size={13} />
-          <span>{stale.detail}</span>
-        </p>
-      )}
+      {!collapsed && (
+        <>
+          {showQuota ? (
+            <Quotas account={account} now={now} />
+          ) : (
+            <p className="account-card__note">
+              <Icon name="alert" size={14} />
+              {health === 'region'
+                ? RESTRICTED_NOTE
+                : health === 'unreachable'
+                  ? '网络或代理不可用，无法连接 Google'
+                  : HEALTH_TEXT[health]}
+            </p>
+          )}
+          {stale && (
+            <p className={`account-card__stale${stale.suggestRelogin ? ' is-urgent' : ''}`}>
+              <Icon name="alert" size={13} />
+              <span>{stale.detail}</span>
+            </p>
+          )}
 
-      <div className="account-card__actions">
-        {confirming ? (
-          <>
-            <span className="muted">从管家中移除这个账号？</span>
-            <Button
-              small
-              onClick={() => {
-                setConfirming(false);
-              }}
-            >
-              取消
-            </Button>
-            <Button
-              small
-              variant="danger"
-              onClick={() => {
-                void remove(account.email);
-              }}
-            >
-              移除
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button
-              small
-              variant="ghost"
-              icon={<Icon name="external" size={13} />}
-              title="在 Google 官方页面查看账号所属国家（需要在浏览器里登录这个账号）"
-              onClick={() => {
-                void openCountryPage(account.email);
-              }}
-            >
-              查看所属国家
-            </Button>
-            {(health === 'login' || health === 'unreachable' || stale?.suggestRelogin) && (
-              <Button
-                small
-                variant={health === 'login' || stale?.suggestRelogin ? 'primary' : undefined}
-                onClick={() => {
-                  openDialog({ kind: 'add-account' });
-                }}
-              >
-                重新登录
-              </Button>
+          <div className="account-card__actions">
+            {confirming ? (
+              <>
+                <span className="muted">从管家中移除这个账号？</span>
+                <Button
+                  small
+                  onClick={() => {
+                    setConfirming(false);
+                  }}
+                >
+                  取消
+                </Button>
+                <Button
+                  small
+                  variant="danger"
+                  onClick={() => {
+                    void remove(account.email);
+                  }}
+                >
+                  移除
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  small
+                  variant="ghost"
+                  icon={<Icon name="external" size={13} />}
+                  title="在 Google 官方页面查看账号所属国家（需要在浏览器里登录这个账号）"
+                  onClick={() => {
+                    void openCountryPage(account.email);
+                  }}
+                >
+                  查看所属国家
+                </Button>
+                {(health === 'login' || health === 'unreachable' || stale?.suggestRelogin) && (
+                  <Button
+                    small
+                    variant={health === 'login' || stale?.suggestRelogin ? 'primary' : undefined}
+                    onClick={() => {
+                      openDialog({ kind: 'add-account' });
+                    }}
+                  >
+                    重新登录
+                  </Button>
+                )}
+                <Button
+                  small
+                  variant="ghost"
+                  icon={<Icon name="trash" size={13} />}
+                  onClick={() => {
+                    setConfirming(true);
+                  }}
+                >
+                  移除
+                </Button>
+              </>
             )}
-            <Button
-              small
-              variant="ghost"
-              icon={<Icon name="trash" size={13} />}
-              onClick={() => {
-                setConfirming(true);
-              }}
-            >
-              移除
-            </Button>
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      )}
     </li>
   );
 }

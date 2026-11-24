@@ -67,6 +67,19 @@
   align-items: center;
   gap: 8px;
 }
+.account-card__summary {
+  margin-left: 8px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.account-card__chevron {
+  display: inline-flex;
+  transform: rotate(90deg);
+  transition: transform var(--fast) var(--ease);
+}
+.account-card__chevron.is-collapsed {
+  transform: rotate(0deg);
+}
 .account-card__note,
 .account-card__stale {
   display: flex;

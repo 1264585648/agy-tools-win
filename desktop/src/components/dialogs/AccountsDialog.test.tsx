@@ -107,12 +107,12 @@ describe('AccountsDialog', () => {
     expect(useUi.getState().dialogs).toEqual([{ kind: 'add-account' }]);
   });
 
-  it('says whether Google serves each account’s region, and claims nothing without an answer', async () => {
+  it('shows IP region and restricted warning without noisy supported-region label', async () => {
     const snapshot = sampleSnapshot();
     snapshot.accounts.push(account('erin@gmail.com', { quota: { state: 'unsupported_region' } }));
     await openDialog(snapshot);
 
-    expect(within(card('alice@gmail.com')).getByText('地区可用')).toBeInTheDocument();
+    expect(within(card('alice@gmail.com')).queryByText('地区可用')).not.toBeInTheDocument();
     expect(within(card('alice@gmail.com')).getByText('IP: US')).toHaveAttribute(
       'title',
       '当前出口 IP 所在地区（US），非账号所属国家',
@@ -121,6 +121,19 @@ describe('AccountsDialog', () => {
     expect(erin.getByText('地区受限')).toBeInTheDocument();
     expect(erin.getByText('Google 判定该账号所在地区暂不支持 Antigravity。')).toBeInTheDocument();
     expect(within(card('dave@gmail.com')).queryByText(/地区/)).not.toBeInTheDocument();
+  });
+
+  it('allows collapsing and expanding individual account cards', async () => {
+    const { user } = await openDialog();
+    const alice = within(card('alice@gmail.com'));
+
+    expect(alice.getByText('Gemini 4 Neon')).toBeInTheDocument();
+    await user.click(alice.getByRole('button', { name: '收起 alice' }));
+    expect(alice.queryByText('Gemini 4 Neon')).not.toBeInTheDocument();
+    expect(alice.getByText('G 78% · C 100%')).toBeInTheDocument();
+
+    await user.click(alice.getByRole('button', { name: '展开 alice' }));
+    expect(alice.getByText('Gemini 4 Neon')).toBeInTheDocument();
   });
 
   it('explicitly says when network or proxy is unreachable without cached quota', async () => {
