@@ -14,6 +14,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import socketserver
 import subprocess
 import tempfile
 import threading
@@ -206,6 +207,14 @@ def _relay(
 class _RelayServer(ThreadingHTTPServer):
     upstream: str
     collector: CloudMetaCollector
+
+    def server_bind(self) -> None:
+        # HTTPServer.server_bind invokes socket.getfqdn("127.0.0.1"), which can block
+        # for seconds on slow reverse DNS; this loopback relay needs no hostname lookup.
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = str(host)
+        self.server_port = int(port)
 
 
 class _Handler(BaseHTTPRequestHandler):

@@ -10,6 +10,7 @@ import unittest
 import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from unittest import mock
 
 from agylib import inventory, refresh
 from agylib.accounts import AccountStore
@@ -113,6 +114,15 @@ class RelayTests(unittest.TestCase):
             upstream.shutdown()
             upstream.server_close()
             thread.join(timeout=2)
+
+    def test_relay_bind_skips_reverse_dns_lookup(self) -> None:
+        with (
+            mock.patch("socket.getfqdn", side_effect=AssertionError("unexpected reverse DNS")),
+            relay_for("http://127.0.0.1:9") as relay,
+        ):
+            self.assertIsNotNone(relay)
+            assert relay is not None
+            self.assertTrue(relay.url.startswith("http://127.0.0.1:"))
 
 
 class MetadataFlowTests(unittest.TestCase):

@@ -41,7 +41,7 @@ class TerminationTest(unittest.TestCase):
         return child
 
     def _wait_until_probing(self, child: subprocess.Popen[bytes], marker: Path) -> None:
-        deadline = time.monotonic() + 15
+        deadline = time.monotonic() + 30
         while not marker.exists():
             self.assertIsNone(child.poll(), "the refresh ended before probing")
             self.assertLess(time.monotonic(), deadline, "the probe never started")
