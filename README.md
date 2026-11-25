@@ -9,6 +9,8 @@ A macOS multi-account desktop manager and quota monitor for the official Antigra
 
 ![Agy Manager Workspace & Live Official agy Session](assets/preview-session.png)
 
+![New Session — Choose Auto-Rotation or Specific Account & Model](assets/preview-new-session.png)
+
 ![Account Management with Ultra / Pro / Free Tiers & Quotas](assets/preview-accounts.png)
 
 ![macOS Menu Bar Tray Popover](assets/preview-tray.png)
@@ -32,7 +34,7 @@ This downloads the prebuilt desktop app for your Mac (**Apple Silicon `arm64` & 
 
 - **Subscription Tiers & Quota Overview**: Monitor 5-hour and weekly quota windows across Gemini and Claude/GPT model families, reset countdowns, **Ultra / Pro / Free** membership badges, current egress IP region codes (`US`, `TW`, `JP`, etc.), and per-account model catalogs (highlighting `Leaving Soon` and `New` models).
 - **Per-Account Refresh & One-Click Recovery**: Refresh any single account on demand with scoped loading feedback, surface Google's `verify_url` directly with a **Verify** action when an account triggers an eligibility check, and jump straight to **Re-login** on auth failures.
-- **Seamless Account Rotation**: Automatically detects quota exhaustion via official `agy` Stop hooks, selects the next eligible account with the highest remaining quota that supports the session's model, and resumes the exact same `conversation_id`.
+- **Seamless Account Rotation & Per-Session Account Selection**: Pick **Auto-rotation** or pin any **specific account** directly in the New Session dialog (with live Gemini/Claude quotas, tiers, and Gemini 4 Neon/Carbon support badges). For rotating sessions, automatically detects quota exhaustion via official `agy` Stop hooks, selects the next eligible account with the highest remaining quota that supports the session's model, and resumes the exact same `conversation_id`.
 - **Instant Account Switch**: Click the active account chip in the session header to switch accounts mid-conversation (automatically falls back to the target account's default model if the original model is unsupported).
 - **macOS Menu Bar Tray**: Click the status bar icon anytime to view the active slot, per-account tiers/quotas, auto-rotation status, collapsible cards, single-account or full quota refresh, or bring back the main window.
 - **Clean Native Workspace**: Built with Tauri v2, React 19, and xterm.js. Multi-session tabs with `⌘1…⌘9` shortcuts, terminal search, dark/light theme toggle, and a collapsible single-line account summary bar.
