@@ -8,6 +8,7 @@
 // - shell_env::home (POS: 登录 shell 环境)
 // - status::directory, remove_stale (POS: 会话状态文件)
 // - stream::Streams (POS: 流式核心命令)
+// - updater::Updater (POS: 应用内更新器)
 // [OUTPUT]
 // - run: 启动 Tauri 应用
 // [POS] 应用装配。注册插件、窗口命令与菜单；还有会话在运行时，关窗或退出先请窗口确认；
@@ -18,15 +19,18 @@ mod core;
 mod menu;
 mod proc;
 mod pty;
+mod release;
 mod sessions;
 mod shell_env;
 mod status;
 mod stream;
 mod tray;
+mod updater;
 
 use sessions::Sessions;
 use stream::Streams;
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};
+use updater::Updater;
 
 /// Asks the window to confirm before sessions that are still running are ended.
 fn ask_before_closing(app: &tauri::AppHandle) {
@@ -39,6 +43,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(Sessions::default())
         .manage(Streams::default())
+        .manage(Updater::default())
         .menu(menu::build)
         .on_menu_event(|app, event| {
             let _ = app.emit("menu", event.id().as_ref());
@@ -83,6 +88,9 @@ pub fn run() {
             commands::quit_app,
             commands::update_tray,
             commands::show_main,
+            commands::check_update,
+            commands::prepare_update,
+            commands::apply_update,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build the app")
@@ -99,6 +107,7 @@ pub fn run() {
             RunEvent::Exit => {
                 app.state::<Sessions>().shutdown();
                 app.state::<Streams>().shutdown();
+                app.state::<Updater>().cleanup();
             }
             _ => {}
         });

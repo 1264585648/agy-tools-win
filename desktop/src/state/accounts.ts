@@ -103,7 +103,7 @@ export const useAccounts = create<AccountsState>()((set, get) => {
 
   const syncTrayWith = (snapshot: AccountsSnapshot | null) => {
     if (!snapshot) return;
-    const updateVersion = useUi.getState().availableUpdate?.version;
+    const updateVersion = useUi.getState().updateState?.update.version;
     void getBridge()
       .updateTray(traySummary(snapshot, Date.now(), updateVersion))
       .catch(() => undefined);

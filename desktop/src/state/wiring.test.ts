@@ -3,7 +3,7 @@ import { installBridge, resetApp } from '../test/harness';
 import { useAccounts } from './accounts';
 import { useSessions } from './sessions';
 import { useUi } from './ui';
-import { boot, connect, repairHook, startQuotaTimer } from './wiring';
+import { boot, checkForUpdate, connect, repairHook, startQuotaTimer, startUpdateTimer } from './wiring';
 
 vi.mock('../terminal/managed', () => import('../test/fakeTerminal'));
 
@@ -179,6 +179,46 @@ describe('startQuotaTimer', () => {
     expect(start).toHaveBeenCalledTimes(1);
 
     hasFocusSpy.mockRestore();
+    stop();
+  });
+});
+
+describe('update checks', () => {
+  it('stores available update once, ignores dismissed version, and re-checks on focus cooldown and interval', async () => {
+    const release = {
+      version: '1.0.2',
+      url: 'https://github.com/lyleway/agy-tools/releases/tag/v1.0.2',
+      download_url: 'https://github.com/lyleway/agy-tools/releases/download/v1.0.2/app.tar.gz',
+    };
+    const bridge = installBridge({ update: release });
+    const check = vi.spyOn(bridge, 'checkUpdate');
+    useUi.getState().setBoot({ phase: 'ready' });
+    const stop = startUpdateTimer(bridge);
+
+    await checkForUpdate(bridge);
+    expect(useUi.getState().updateState).toEqual({ kind: 'available', update: release });
+
+    // Dismissing hides this version across subsequent periodic checks.
+    useUi.getState().dismissUpdate();
+    expect(useUi.getState().updateState).toBeNull();
+    await checkForUpdate(bridge);
+    expect(useUi.getState().updateState).toBeNull();
+
+    // Focus before cooldown does not re-probe; focus after 30 minutes does.
+    window.dispatchEvent(new Event('focus'));
+    expect(check).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(31 * 60_000);
+    window.dispatchEvent(new Event('focus'));
+    expect(check).toHaveBeenCalledTimes(3);
+
+    // 6-hour interval also checks when a newer version is published.
+    check.mockResolvedValueOnce({ ...release, version: '1.0.3' });
+    await vi.advanceTimersByTimeAsync(6 * 3_600_000);
+    expect(useUi.getState().updateState).toEqual({
+      kind: 'available',
+      update: { ...release, version: '1.0.3' },
+    });
+
     stop();
   });
 });

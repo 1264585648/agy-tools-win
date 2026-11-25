@@ -16,7 +16,7 @@ import type { Dialog } from '../state/ui';
 import { AboutDialog } from './dialogs/AboutDialog';
 import { AccountsDialog } from './dialogs/AccountsDialog';
 import { AddAccountDialog } from './dialogs/AddAccountDialog';
-import { CloseSessionDialog, QuitDialog } from './dialogs/ConfirmDialogs';
+import { CloseSessionDialog, QuitDialog, ApplyUpdateDialog } from './dialogs/ConfirmDialogs';
 import { NewSessionDialog } from './dialogs/NewSessionDialog';
 
 function Entry({ dialog, inert }: { dialog: Dialog; inert: boolean }) {
@@ -33,6 +33,8 @@ function Entry({ dialog, inert }: { dialog: Dialog; inert: boolean }) {
       return <CloseSessionDialog id={dialog.id} inert={inert} />;
     case 'quit':
       return <QuitDialog inert={inert} />;
+    case 'apply-update':
+      return <ApplyUpdateDialog inert={inert} />;
   }
 }
 

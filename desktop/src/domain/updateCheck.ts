@@ -13,12 +13,14 @@ import pkg from '../../package.json';
 export interface ReleaseUpdate {
   version: string;
   url: string;
+  download_url?: string | null;
+  sha256?: string | null;
 }
 
 export const CURRENT_VERSION = pkg.version;
 export const RELEASES_API_URL = 'https://api.github.com/repos/lyleway/agy-tools/releases/latest';
-export const UPGRADE_COMMAND =
-  'curl -fsSL https://raw.githubusercontent.com/lyleway/agy-tools/main/install.sh | bash';
+export const UPDATE_CHECK_INTERVAL_MS = 6 * 3_600_000;
+export const UPDATE_FOCUS_COOLDOWN_MS = 30 * 60_000;
 
 function parseSemver(raw: string): [number, number, number] | null {
   const cleaned = raw.trim().replace(/^v/i, '').split('-')[0] ?? '';

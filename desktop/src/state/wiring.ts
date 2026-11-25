@@ -4,19 +4,19 @@
  * [INPUT]
  * - bridge::Bridge, Unsubscribe (POS: 后端桥入口)
  * - domain/quota::AUTO_REFRESH_COOLDOWN_MS (POS: 额度读取与自动选号)
- * - domain/updateCheck::checkLatestRelease (POS: 更新检查)
+ * - domain/updateCheck::UPDATE_CHECK_INTERVAL_MS, UPDATE_FOCUS_COOLDOWN_MS (POS: 更新检查周期)
  * - state/accounts::isWindowActive, useAccounts (POS: 账号状态)
  * - state/commands::handleMenu, requestQuit (POS: 用户命令)
  * - state/sessions::useSessions (POS: 会话状态)
  * - state/ui::errorMessage, useUi (POS: 界面状态)
  * [OUTPUT]
- * - connect / boot / startQuotaTimer / repairHook: 订阅、启动、定时器、修复钩子
- * [POS] 后端接线。连接应用与后端：订阅事件、启动检查、额度定时刷新与钩子修复。
+ * - connect / boot / checkForUpdate / startQuotaTimer / startUpdateTimer / repairHook: 订阅、启动、定时器、修复钩子
+ * [POS] 后端接线。连接应用与后端：订阅事件、启动检查、额度定时刷新、更新检查与钩子修复。
  */
 
 import type { Bridge, Unsubscribe } from '../bridge';
 import { AUTO_REFRESH_COOLDOWN_MS } from '../domain/quota';
-import { checkLatestRelease } from '../domain/updateCheck';
+import { UPDATE_CHECK_INTERVAL_MS, UPDATE_FOCUS_COOLDOWN_MS } from '../domain/updateCheck';
 import { isWindowActive, useAccounts } from './accounts';
 import { handleMenu, requestQuit } from './commands';
 import { useSessions } from './sessions';
@@ -64,15 +64,60 @@ export async function boot(bridge: Bridge): Promise<void> {
     ui.setBoot({ phase: 'ready' });
     void useAccounts.getState().refreshQuota(false);
     if (!import.meta.env.VITEST) {
-      void checkLatestRelease().then((update) => {
-        if (!update) return;
-        useUi.getState().setAvailableUpdate(update);
-        useAccounts.getState().syncTray();
-      });
+      void checkForUpdate(bridge);
     }
   } catch (error) {
     ui.setBoot({ phase: 'blocked', title: '无法启动', detail: errorMessage(error) });
   }
+}
+
+export async function checkForUpdate(bridge: Bridge): Promise<void> {
+  try {
+    const update = await bridge.checkUpdate();
+    if (!update) return;
+    const ui = useUi.getState();
+    if (ui.dismissedUpdateVersion === update.version) return;
+    if (ui.updateState && ui.updateState.update.version === update.version) return;
+    if (
+      ui.updateState &&
+      (ui.updateState.kind === 'downloading' ||
+        ui.updateState.kind === 'ready' ||
+        ui.updateState.kind === 'restarting')
+    ) {
+      return;
+    }
+    ui.setUpdateState({ kind: 'available', update });
+    useAccounts.getState().syncTray();
+  } catch {
+    // Update checks are strictly non-blocking and silent on transient network failures.
+  }
+}
+
+/** Periodically checks for new releases and re-checks when returning after the cooldown. */
+export function startUpdateTimer(bridge: Bridge): Unsubscribe {
+  let lastCheckedAt = Date.now();
+  const checkIfDue = () => {
+    if (useUi.getState().boot.phase !== 'ready' || !isWindowActive()) return;
+    const now = Date.now();
+    if (now - lastCheckedAt < UPDATE_FOCUS_COOLDOWN_MS) return;
+    lastCheckedAt = now;
+    void checkForUpdate(bridge);
+  };
+  const onVisibilityChange = () => {
+    if (!document.hidden) checkIfDue();
+  };
+  const timer = setInterval(() => {
+    if (useUi.getState().boot.phase !== 'ready') return;
+    lastCheckedAt = Date.now();
+    void checkForUpdate(bridge);
+  }, UPDATE_CHECK_INTERVAL_MS);
+  window.addEventListener('focus', checkIfDue);
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  return () => {
+    clearInterval(timer);
+    window.removeEventListener('focus', checkIfDue);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+  };
 }
 
 /** Keeps quota fresh while the app window is visible and focused. */

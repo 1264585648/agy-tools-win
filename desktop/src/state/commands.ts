@@ -11,8 +11,9 @@
  * [OUTPUT]
  * - openNewSession / openAccounts / openAbout / requestCloseSession / requestQuit: 打开对话框
  * - startSession / resumeSession: 启动、续接会话
+ * - downloadUpdate / requestApplyUpdate / applyUpdateNow: 应用内下载并重启更新
  * - handleMenu: 响应菜单
- * [POS] 用户命令。菜单、快捷键与界面按钮触发的动作：新建、续接与关闭会话，打开对话框，退出确认。
+ * [POS] 用户命令。菜单、快捷键与界面按钮触发的动作：新建、续接与关闭会话，打开对话框，退出确认与版本更新。
  */
 
 import { getBridge } from '../bridge';
@@ -50,6 +51,49 @@ export function requestQuit(): void {
   if (ui.dialogs.some((dialog) => dialog.kind === 'quit')) return;
   if (useSessions.getState().sessions.some(isAlive)) ui.open({ kind: 'quit' });
   else void getBridge().quit();
+}
+
+export async function downloadUpdate(): Promise<void> {
+  const ui = useUi.getState();
+  const current = ui.updateState;
+  if (!current || (current.kind !== 'available' && current.kind !== 'error')) return;
+  const { update } = current;
+  if (!update.download_url) {
+    await getBridge().openUrl(update.url);
+    return;
+  }
+  ui.setUpdateState({ kind: 'downloading', update });
+  try {
+    await getBridge().prepareUpdate(update);
+    useUi.getState().setUpdateState({ kind: 'ready', update });
+  } catch (error) {
+    useUi.getState().setUpdateState({ kind: 'error', update, message: errorMessage(error) });
+  }
+}
+
+export async function applyUpdateNow(): Promise<void> {
+  const ui = useUi.getState();
+  const current = ui.updateState;
+  if (!current || current.kind !== 'ready') return;
+  const { update } = current;
+  ui.setUpdateState({ kind: 'restarting', update });
+  try {
+    await getBridge().applyUpdate();
+  } catch (error) {
+    useUi.getState().setUpdateState({ kind: 'error', update, message: errorMessage(error) });
+  }
+}
+
+export function requestApplyUpdate(): void {
+  const ui = useUi.getState();
+  if (ui.updateState?.kind !== 'ready') return;
+  if (useSessions.getState().sessions.some(isAlive)) {
+    if (!ui.dialogs.some((dialog) => dialog.kind === 'apply-update')) {
+      ui.open({ kind: 'apply-update' });
+    }
+    return;
+  }
+  void applyUpdateNow();
 }
 
 /** Starts a session and remembers the choice for next time. */
@@ -97,7 +141,7 @@ export function handleMenu(action: MenuAction): void {
       void useAccounts.getState().refreshQuota(true);
       break;
     case 'open-update': {
-      const update = useUi.getState().availableUpdate;
+      const update = useUi.getState().updateState?.update;
       if (update) void getBridge().openUrl(update.url);
       break;
     }

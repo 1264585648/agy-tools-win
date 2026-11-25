@@ -12,7 +12,7 @@
  * - domain/quota::bucketPct, FAMILIES, FAMILY_LABEL, familyKeys, HEALTH_TEXT, healthOf, toneOf,
  *   WINDOW_LABELS (POS: 额度读取与自动选号)
  * - domain/types::Account, Family (POS: 领域类型)
- * - domain/updateCheck::checkLatestRelease (POS: 更新检查)
+ * - domain/updateCheck::ReleaseUpdate (POS: 更新类型)
  * - state/accounts::isWindowActive, useAccounts (POS: 账号状态)
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
@@ -37,7 +37,7 @@ import {
   toneOf,
 } from '../domain/quota';
 import type { Account, Family } from '../domain/types';
-import { checkLatestRelease, type ReleaseUpdate } from '../domain/updateCheck';
+import type { ReleaseUpdate } from '../domain/updateCheck';
 import { isWindowActive, useAccounts } from '../state/accounts';
 import { useUi } from '../state/ui';
 import { Avatar } from './ui/Avatar';
@@ -277,9 +277,12 @@ export function TrayPopover() {
       setReady(true);
       refreshIfActive();
       if (!import.meta.env.VITEST) {
-        void checkLatestRelease().then((next) => {
-          if (alive.current && next) setUpdate(next);
-        });
+        void getBridge()
+          .checkUpdate()
+          .then((next) => {
+            if (alive.current && next) setUpdate(next);
+          })
+          .catch(() => undefined);
       }
     });
 
@@ -371,11 +374,11 @@ export function TrayPopover() {
           type="button"
           className="tray-update"
           onClick={() => {
-            void getBridge().openUrl(update.url);
+            void (getBridge().showMain?.() ?? getBridge().openUrl(update.url));
           }}
         >
           <Icon name="spark" size={13} />
-          <span>发现新版本 v{update.version} · 点击查看</span>
+          <span>发现新版本 v{update.version} · 前往更新</span>
         </button>
       )}
 

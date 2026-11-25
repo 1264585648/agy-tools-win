@@ -26,7 +26,15 @@ export type Dialog =
   | { kind: 'add-account' }
   | { kind: 'about' }
   | { kind: 'close-session'; id: string }
-  | { kind: 'quit' };
+  | { kind: 'quit' }
+  | { kind: 'apply-update' };
+
+export type UpdateState =
+  | { kind: 'available'; update: ReleaseUpdate }
+  | { kind: 'downloading'; update: ReleaseUpdate }
+  | { kind: 'ready'; update: ReleaseUpdate }
+  | { kind: 'restarting'; update: ReleaseUpdate }
+  | { kind: 'error'; update: ReleaseUpdate; message: string };
 
 export type ToastTone = 'info' | 'success' | 'error';
 
@@ -51,7 +59,8 @@ interface UiState {
   /** Size of the area terminals occupy, for choosing a session's first size. */
   stage: Box | null;
   hookProblem: boolean;
-  availableUpdate: ReleaseUpdate | null;
+  updateState: UpdateState | null;
+  dismissedUpdateVersion: string | null;
   home: string;
   setBoot: (boot: Boot) => void;
   open: (dialog: Dialog) => void;
@@ -61,7 +70,8 @@ interface UiState {
   dismiss: (id: number) => void;
   setStage: (stage: Box) => void;
   setHookProblem: (problem: boolean) => void;
-  setAvailableUpdate: (update: ReleaseUpdate | null) => void;
+  setUpdateState: (updateState: UpdateState | null) => void;
+  dismissUpdate: () => void;
   setHome: (home: string) => void;
 }
 
@@ -71,7 +81,8 @@ export const useUi = create<UiState>()((set) => ({
   toasts: [],
   stage: null,
   hookProblem: false,
-  availableUpdate: null,
+  updateState: null,
+  dismissedUpdateVersion: null,
   home: '',
   setBoot: (boot) => {
     set({ boot });
@@ -98,8 +109,14 @@ export const useUi = create<UiState>()((set) => ({
   setHookProblem: (hookProblem) => {
     set({ hookProblem });
   },
-  setAvailableUpdate: (availableUpdate) => {
-    set({ availableUpdate });
+  setUpdateState: (updateState) => {
+    set({ updateState });
+  },
+  dismissUpdate: () => {
+    set((state) => ({
+      dismissedUpdateVersion: state.updateState?.update.version ?? state.dismissedUpdateVersion,
+      updateState: null,
+    }));
   },
   setHome: (home) => {
     set({ home });

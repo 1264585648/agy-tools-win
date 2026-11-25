@@ -17,6 +17,7 @@ import type {
   SessionRequest,
   SessionStatus,
 } from '../domain/types';
+import type { ReleaseUpdate } from '../domain/updateCheck';
 
 export type Unsubscribe = () => void;
 
@@ -77,6 +78,9 @@ export interface Bridge {
   quit: () => Promise<void>;
   showMain?: () => Promise<void>;
   updateTray: (summary: TraySummary) => Promise<void>;
+  checkUpdate: () => Promise<ReleaseUpdate | null>;
+  prepareUpdate: (info: ReleaseUpdate) => Promise<string>;
+  applyUpdate: () => Promise<void>;
 
   onRefresh: (handler: (event: RefreshEvent) => void) => Unsubscribe;
   onTraySync?: (handler: () => void) => Unsubscribe;

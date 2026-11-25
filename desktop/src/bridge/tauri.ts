@@ -18,6 +18,7 @@ import type {
   SessionRequest,
   SessionStatus,
 } from '../domain/types';
+import type { ReleaseUpdate } from '../domain/updateCheck';
 import type {
   AddAccountEvent,
   Bridge,
@@ -53,6 +54,9 @@ interface Commands {
   quit_app: { args: undefined; result: undefined };
   show_main: { args: undefined; result: undefined };
   update_tray: { args: { summary: TraySummary }; result: undefined };
+  check_update: { args: undefined; result: ReleaseUpdate | null };
+  prepare_update: { args: { info: ReleaseUpdate }; result: string };
+  apply_update: { args: undefined; result: undefined };
 }
 
 type CallArgs<K extends keyof Commands> = Commands[K]['args'] extends undefined
@@ -145,6 +149,9 @@ export const tauriBridge: Bridge = {
   quit: () => call('quit_app'),
   showMain: () => call('show_main'),
   updateTray: (summary) => call('update_tray', { summary }),
+  checkUpdate: () => call('check_update'),
+  prepareUpdate: (info) => call('prepare_update', { info }),
+  applyUpdate: () => call('apply_update'),
 
   onRefresh: (handler) => subscribe('refresh', handler),
   onTraySync: (handler) => subscribe('tray-sync', () => {

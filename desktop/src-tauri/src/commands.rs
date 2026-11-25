@@ -8,10 +8,12 @@
 // - sessions::NewSession, Sessions (POS: 终端会话管理)
 // - shell_env::home (POS: 登录 shell 环境)
 // - stream::Kind, Started, Streams (POS: 流式核心命令)
+// - updater::UpdateInfo, Updater (POS: 应用内更新器)
 // [OUTPUT]
 // - health / install_hook / accounts / set_rotation / remove_account: 转交核心的短命令
 // - start_refresh / start_add_account / submit_auth_code / cancel_add_account: 流式任务
 // - create_session / write_session / resize_session / close_session / running_sessions: 终端会话
+// - check_update / prepare_update / apply_update: 检查、下载并应用版本更新
 // - default_directory / quit_app: 用户主目录与退出应用
 // [POS] 窗口命令。窗口能让后端做的事：短命令转交核心，流式任务与终端会话交给各自的管理器；
 //       任何会等待进程或登录 shell 的工作都不占主线程，失败以用户能读懂的句子返回。
@@ -20,6 +22,7 @@ use crate::core;
 use crate::sessions::{NewSession, Sessions};
 use crate::shell_env;
 use crate::stream::{Kind, Started, Streams};
+use crate::updater::{self, UpdateInfo, Updater};
 use serde_json::{json, Value};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Manager, State};
@@ -167,4 +170,23 @@ pub fn show_main(app: AppHandle) {
         let _ = tray.hide();
     }
     crate::tray::show_main_window(&app);
+}
+
+#[tauri::command]
+pub async fn check_update() -> Result<Option<UpdateInfo>, String> {
+    blocking(updater::check).await
+}
+
+#[tauri::command]
+pub async fn prepare_update(app: AppHandle, info: UpdateInfo) -> Result<String, String> {
+    blocking(move || app.state::<Updater>().prepare(info)).await
+}
+
+#[tauri::command]
+pub fn apply_update(app: AppHandle) -> Result<(), String> {
+    app.state::<Updater>().spawn_apply()?;
+    app.state::<Sessions>().shutdown();
+    app.state::<Streams>().shutdown();
+    app.exit(0);
+    Ok(())
 }

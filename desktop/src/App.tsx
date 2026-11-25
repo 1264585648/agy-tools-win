@@ -40,7 +40,7 @@ import {
 } from './state/prefs';
 import { useSessions } from './state/sessions';
 import { useUi } from './state/ui';
-import { boot, connect, startQuotaTimer } from './state/wiring';
+import { boot, connect, startQuotaTimer, startUpdateTimer } from './state/wiring';
 import { setAllTerminalsFontSize, setAllTerminalsTheme, terminalOf } from './terminal/managed';
 import {
   clampTerminalFontSize,
@@ -126,7 +126,7 @@ function useBackend(): void {
     const cleanups: (() => void)[] = [];
     void loadBridge().then(async (bridge) => {
       if (stopped) return;
-      cleanups.push(connect(bridge), startQuotaTimer());
+      cleanups.push(connect(bridge), startQuotaTimer(), startUpdateTimer(bridge));
       await boot(bridge);
     });
     return () => {

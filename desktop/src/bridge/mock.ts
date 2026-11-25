@@ -22,6 +22,7 @@ import type {
   SessionRequest,
   SessionStatus,
 } from '../domain/types';
+import type { ReleaseUpdate } from '../domain/updateCheck';
 import { autoPick, familyOf } from '../domain/quota';
 import { account, quotaOf, sampleSnapshot } from './mock-data';
 import type {
@@ -39,6 +40,7 @@ export interface MockOptions {
   health?: Health;
   homeDirectory?: string;
   conversations?: RecentConversation[];
+  update?: ReleaseUpdate | null;
 }
 
 export interface MockControls {
@@ -328,6 +330,9 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
     runningSessions: () => answer(live.size),
     quit: () => answer(undefined),
     updateTray: () => answer(undefined),
+    checkUpdate: () => answer(options.update ?? null),
+    prepareUpdate: (info) => answer(info.version),
+    applyUpdate: () => answer(undefined),
 
     onRefresh: (handler) => refresh.add(handler),
     onAddAccount: (handler) => adding.add(handler),

@@ -19,7 +19,7 @@ New Session dialogs delegate account/model compatibility rules to `domain` so on
 | `AccountsDialog.tsx` | Core | Account Management modal housing the summary bar (including recent egress IP region), account card list, full refresh, and Add Account button. | ✅ |
 | `AddAccountDialog.test.tsx` | Test | Add Account OAuth onboarding tests covering login links, browser-launch fallback, cancellation, and modal stack behavior. | — |
 | `AddAccountDialog.tsx` | Core | Add Account modal guiding browser Google OAuth, displaying login URLs, submitting authorization codes, and reporting results. | ✅ |
-| `ConfirmDialogs.tsx` | Helper | Confirmation modals before closing active sessions or quitting the application. | ✅ |
+| `ConfirmDialogs.tsx` | Helper | Confirmation modals before closing active sessions, quitting the application, or restarting to apply an update while sessions run. | ✅ |
 | `DirectoryField.tsx` | Helper | Working directory input combining free text, native folder picker, and recent directory pills (locked when fixed). | ✅ |
 | `ModelField.tsx` | Core | Model selector grouped by family showing model badges (`New` / `Leaving Soon`), supporting account counts, default fallback notes, and pinned read-only state. | ✅ |
 | `NewSessionDialog.models.test.tsx` | Test | Model selector compatibility tests: candidate filtering, shared-quota notices, unsupported fallback, and unknown-catalog handling. | — |

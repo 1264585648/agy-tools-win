@@ -29,7 +29,9 @@ Components read `state` and `domain`, calling `bridge` directly only for one-sho
 | `TerminalContextMenu.tsx` | Helper | Terminal context menu providing copy, paste, select-all, find, and clear actions. | ✅ |
 | `TerminalSearchBar.tsx` | Helper | Floating search bar inside the terminal supporting match navigation and `Esc` focus return. | ✅ |
 | `TrayPopover.test.tsx` | Test | Menu bar tray popover tests covering slot display, collapsible cards, per-card refresh, verify links, and cooldown-gated auto-refresh. | — |
-| `TrayPopover.tsx` | Core | macOS menu bar tray popover displaying active Keychain slot, tiers, rotation badges, collapsible quota cards, single-account refresh, and open-window actions. | ✅ |
+| `TrayPopover.tsx` | Core | macOS menu bar tray popover displaying active Keychain slot, tiers, rotation badges, collapsible quota cards, single-account refresh, update jump action, and open-window actions. | ✅ |
+| `UpdateBanner.test.tsx` | Test | In-app updater banner tests covering one-click download, idle vs active-session restart confirmation, and failure retry fallback. | — |
+| `UpdateBanner.tsx` | Core | Top workspace banner displaying new GitHub Releases and driving one-click download, verification, and safe restart updates. | ✅ |
 | `dialogs/` | Submodule | `dialogs` — Modal dialogs for New Session, Account Management, Add Account, About, and confirmation prompts. | [_ARCH.md](dialogs/_ARCH.md) |
 | `ui/` | Submodule | `ui` — Pure presentational primitives (`Button`, `Dialog`, `Icon`, `Switch`, `QuotaBar`, `Avatar`, `TierBadge`, `Gemini4Badge`, `Toasts`). | [_ARCH.md](ui/_ARCH.md) |
 
