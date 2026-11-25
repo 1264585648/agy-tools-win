@@ -17,7 +17,7 @@
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
  * - AccountCard: 账号卡片
- * [POS] 账号卡片。一个账号的卡片：登录方式、会员类型与地区、Gemini 4 Neon/Carbon 标记、各家族额度、轮换开关、
+ * [POS] 账号卡片。一个账号的卡片：会员类型与地区受限提示、Gemini 4 Neon/Carbon 标记、各家族额度、轮换开关、
  *       重新登录与移除。
  */
 
@@ -108,7 +108,11 @@ export function AccountCard({ account, now }: { account: Account; now: number })
   const remove = useAccounts((state) => state.remove);
   const openCountryPage = useAccounts((state) => state.openCountryPage);
   const refreshQuota = useAccounts((state) => state.refreshQuota);
-  const refreshing = useAccounts((state) => state.refresh !== null);
+  const refreshState = useAccounts((state) => state.refresh);
+  const refreshBusy = refreshState !== null;
+  const refreshingThis =
+    refreshState !== null &&
+    (refreshState.targetEmail === undefined || refreshState.targetEmail === account.email);
   const openDialog = useUi((state) => state.open);
   const [confirming, setConfirming] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -126,20 +130,11 @@ export function AccountCard({ account, now }: { account: Account; now: number })
         <Avatar email={account.email} size={32} />
         <div className="account-card__who">
           <span className="account-card__email">{account.email}</span>
-          <span className="faint">
-            {account.auth_method === 'consumer' ? '个人账号' : 'Google 账号'}
+          <span className="account-card__meta">
             <TierBadge tier={account.tier} />
             {region === 'restricted' && (
               <span className={`account-card__region tone-${REGION_MARK[region].tone}`}>
                 {REGION_MARK[region].label}
-              </span>
-            )}
-            {account.region_code && (
-              <span
-                className="account-card__ip"
-                title={`当前出口 IP 所在地区（${account.region_code}），非账号所属国家`}
-              >
-                IP: {account.region_code}
               </span>
             )}
             <Gemini4Badge support={hasGemini4(account)} />
@@ -241,8 +236,12 @@ export function AccountCard({ account, now }: { account: Account; now: number })
                 <Button
                   small
                   variant="ghost"
-                  icon={<Icon name="refresh" size={13} />}
-                  disabled={refreshing}
+                  icon={
+                    <span className={refreshingThis ? 'spin' : undefined}>
+                      <Icon name="refresh" size={13} />
+                    </span>
+                  }
+                  disabled={refreshBusy}
                   onClick={() => {
                     void refreshQuota(true, account.email);
                   }}

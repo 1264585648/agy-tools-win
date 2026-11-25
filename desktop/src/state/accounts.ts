@@ -33,6 +33,7 @@ const RETRY_AFTER_YIELD_MS = 20_000;
 interface RefreshProgress {
   position: number;
   total: number;
+  targetEmail?: string;
 }
 
 interface AccountsState {
@@ -133,7 +134,12 @@ export const useAccounts = create<AccountsState>()((set, get) => {
     clearYieldRetry();
     manualRefresh = force;
     yieldedRefresh = false;
-    set({ refresh: { position: 0, total: 0 } });
+    set({
+      refresh:
+        email === undefined
+          ? { position: 0, total: 0 }
+          : { position: 0, total: 0, targetEmail: email },
+    });
     try {
       await (email === undefined
         ? getBridge().startRefresh(force)
@@ -169,7 +175,13 @@ export const useAccounts = create<AccountsState>()((set, get) => {
     handleRefresh: (event) => {
       switch (event.event) {
         case 'progress':
-          set({ refresh: { position: event.position, total: event.total } });
+          set((state) => ({
+            refresh: {
+              position: event.position,
+              total: event.total,
+              ...(state.refresh?.targetEmail ? { targetEmail: state.refresh.targetEmail } : {}),
+            },
+          }));
           void get().reload();
           break;
         case 'yielded':

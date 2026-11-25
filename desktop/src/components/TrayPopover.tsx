@@ -101,7 +101,11 @@ function PopoverAccountCard({
     stale?.suggestRelogin === true;
   const verifyUrl = health === 'unavailable' ? account.quota.verify_url : undefined;
   const needsRefresh = stale !== null || health === 'unreachable';
-  const refreshing = useAccounts((state) => state.refresh !== null);
+  const refreshState = useAccounts((state) => state.refresh);
+  const refreshBusy = refreshState !== null;
+  const refreshing =
+    refreshState !== null &&
+    (refreshState.targetEmail === undefined || refreshState.targetEmail === account.email);
   const inRotation =
     account.in_rotation && health !== 'login' && health !== 'region' && health !== 'unavailable';
 
@@ -123,7 +127,7 @@ function PopoverAccountCard({
           <button
             type="button"
             className="tray-relogin"
-            disabled={refreshing}
+            disabled={refreshBusy}
             onClick={() => {
               void useAccounts.getState().refreshQuota(true, account.email);
             }}
@@ -161,12 +165,14 @@ function PopoverAccountCard({
                 className="tray-refresh"
                 aria-label={`刷新 ${localPart(account.email)}`}
                 title="刷新此账号额度"
-                disabled={refreshing}
+                disabled={refreshBusy}
                 onClick={() => {
                   void useAccounts.getState().refreshQuota(true, account.email);
                 }}
               >
-                <Icon name="refresh" size={12} />
+                <span className={refreshing ? 'spin' : undefined}>
+                  <Icon name="refresh" size={12} />
+                </span>
               </button>
               <button
                 type="button"
@@ -296,17 +302,20 @@ export function TrayPopover() {
   const accounts = snapshot?.accounts ?? [];
   const slotEmail = snapshot?.slot_email ?? null;
   const busy = refresh !== null;
+  const allSpinning = refresh !== null && refresh.targetEmail === undefined;
   const checkedAt = Math.max(0, ...accounts.map((account) => account.quota.checked_at ?? 0));
   const freshLabel =
-    busy && refresh.total > 0
-      ? `正在刷新 ${String(refresh.position)}/${String(refresh.total)}…`
-      : busy
-        ? '正在刷新额度…'
-        : checkedAt > 0
-          ? `额度更新于 ${ageLabel(Math.max(0, now / 1000 - checkedAt))}`
-          : refreshedAt > 0
-            ? `额度更新于 ${ageLabel(Math.max(0, (now - refreshedAt) / 1000))}`
-            : '等待刷新';
+    refresh?.targetEmail !== undefined
+      ? `正在刷新 ${localPart(refresh.targetEmail)}…`
+      : busy && refresh.total > 0
+        ? `正在刷新 ${String(refresh.position)}/${String(refresh.total)}…`
+        : busy
+          ? '正在刷新额度…'
+          : checkedAt > 0
+            ? `额度更新于 ${ageLabel(Math.max(0, now / 1000 - checkedAt))}`
+            : refreshedAt > 0
+              ? `额度更新于 ${ageLabel(Math.max(0, (now - refreshedAt) / 1000))}`
+              : '等待刷新';
 
   return (
     <div className="tray-popover">
@@ -325,7 +334,7 @@ export function TrayPopover() {
             aria-label="刷新额度"
             disabled={busy}
             icon={
-              <span className={busy ? 'spin' : undefined}>
+              <span className={allSpinning ? 'spin' : undefined}>
                 <Icon name="refresh" size={14} />
               </span>
             }
