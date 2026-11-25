@@ -19,16 +19,20 @@ function iso(offsetMs: number): string {
 
 /** The models that share an account's quota, as its usage report names them. */
 export const STANDARD_MODELS: ModelGroups = {
-  gemini: ['Gemini 3.8 Flash'],
+  gemini: ['Gemini 4 Hydrogen', 'Gemini 3.8 Flash'],
   claude: ['Claude Sonnet 4.6', 'Claude Opus 4.6', 'GPT-OSS 120B'],
 };
 export const GEMINI_4_MODELS: ModelGroups = {
-  gemini: ['Gemini 4 Neon', 'Gemini 4 Hydrogen', 'Orchestrator (Neon)', 'Gemini 3.8 Flash'],
+  gemini: ['Gemini 4 Neon', 'Gemini 4 Carbon', 'Gemini 4 Hydrogen', 'Orchestrator (Neon)', 'Gemini 3.8 Flash'],
   claude: ['Claude Opus 5.5', 'Claude Sonnet 5.5', 'GPT-OSS 120B'],
 };
 
 /** What `agy models` prints for an ordinary account. */
 export const STANDARD_LIST: Model[] = [
+  { id: 'gemini-4-hydrogen-high', name: 'Gemini 4 Hydrogen (High)' },
+  { id: 'gemini-4-hydrogen-xhigh', name: 'Gemini 4 Hydrogen (XHigh)' },
+  { id: 'gemini-4-hydrogen-medium', name: 'Gemini 4 Hydrogen (Medium)' },
+  { id: 'gemini-4-hydrogen-low', name: 'Gemini 4 Hydrogen (Low)' },
   { id: 'gemini-3.8-flash-high', name: 'Gemini 3.8 Flash (High)' },
   { id: 'gemini-3.8-flash-medium', name: 'Gemini 3.8 Flash (Medium)' },
   { id: 'gemini-3.8-flash-low', name: 'Gemini 3.8 Flash (Low)' },
@@ -37,12 +41,15 @@ export const STANDARD_LIST: Model[] = [
   { id: 'gpt-oss-120b-medium', name: 'GPT-OSS 120B (Medium)' },
 ];
 
-/** ...and for one that also gets the Gemini 4 models. */
+/** ...and for one that also gets the Gemini 4 Neon & Carbon models. */
 export const GEMINI_4_LIST: Model[] = [
   { id: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' },
   { id: 'gemini-4-neon-xhigh', name: 'Gemini 4 Neon (XHigh)' },
   { id: 'gemini-4-neon-medium', name: 'Gemini 4 Neon (Medium)' },
   { id: 'gemini-4-neon-low', name: 'Gemini 4 Neon (Low)' },
+  { id: 'gemini-4-carbon-medium', name: 'Gemini 4 Carbon (Medium)' },
+  { id: 'gemini-4-carbon-high', name: 'Gemini 4 Carbon (High)' },
+  { id: 'gemini-4-carbon-low', name: 'Gemini 4 Carbon (Low)' },
   { id: 'gemini-4-argon-medium', name: 'Gemini 4 Argon (Medium)' },
   { id: 'gemini-4-argon-high', name: 'Gemini 4 Argon (High)' },
   { id: 'gemini-4-argon-low', name: 'Gemini 4 Argon (Low)' },
@@ -51,7 +58,8 @@ export const GEMINI_4_LIST: Model[] = [
   { id: 'gemini-4-hydrogen-medium', name: 'Gemini 4 Hydrogen (Medium)' },
   { id: 'gemini-4-hydrogen-low', name: 'Gemini 4 Hydrogen (Low)' },
   { id: 'gemini-pro-orchestrator-neon', name: 'Orchestrator (Neon)' },
-  { id: 'gemini-pro-orchestrator-g1-pro', name: 'Orchestrator (Argon)' },
+  { id: 'gemini-pro-orchestrator', name: 'Orchestrator (Carbon)' },
+  { id: 'gemini-pro-orchestrator-argon', name: 'Orchestrator (Argon)' },
   { id: 'gemini-3.8-flash-high', name: 'Gemini 3.8 Flash (High)' },
   { id: 'gemini-3.8-flash-medium', name: 'Gemini 3.8 Flash (Medium)' },
   { id: 'gemini-3.8-flash-low', name: 'Gemini 3.8 Flash (Low)' },

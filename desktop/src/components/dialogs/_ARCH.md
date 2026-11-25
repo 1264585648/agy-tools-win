@@ -14,7 +14,7 @@ New Session dialogs delegate account/model compatibility rules to `domain` so on
 | `AboutDialog.test.tsx` | Test | About dialog opening from sidebar footer, version/author metadata, external GitHub/X links, and closing. | — |
 | `AboutDialog.tsx` | Helper | About modal showing app version, author credits, open-source license, and clickable browser links. | ✅ |
 | `AccountCard.tsx` | Core | Account card displaying subscription tier (`Ultra`/`Pro`/`Free`), region warnings, Gemini 4 Neon/Carbon badges, dual family quotas, rotation toggle, per-card refresh, Google verification link, re-login, and removal. | ✅ |
-| `AccountChoice.tsx` | Core | Radio list for choosing Auto-rotation or a specific account in New Session, showing tiers and Gemini 4 badges and disabling incompatible accounts with reasons. | ✅ |
+| `AccountChoice.tsx` | Core | Radio list for choosing Auto-rotation or a specific account in New Session, showing dual-family quotas (dimming the inactive pool when a model family is chosen), tiers, and Gemini 4 badges and disabling incompatible accounts with reasons. | ✅ |
 | `AccountsDialog.test.tsx` | Test | Account Management modal tests covering tiers, quotas, per-account models, region IPs, rotation toggles, removal confirmation, single-card refresh, and `verify_url` actions. | — |
 | `AccountsDialog.tsx` | Core | Account Management modal housing the summary bar (including recent egress IP region), account card list, full refresh, and Add Account button. | ✅ |
 | `AddAccountDialog.test.tsx` | Test | Add Account OAuth onboarding tests covering login links, browser-launch fallback, cancellation, and modal stack behavior. | — |

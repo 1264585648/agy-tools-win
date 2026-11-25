@@ -262,7 +262,7 @@ class LaunchCommandTest(CoreCommandTest):
         self.assertEqual((old.exists(), new.exists()), (False, True))
 
 
-class RefreshCommandTest(CoreCommandTest):
+class RefreshSingleAccountCommandTest(CoreCommandTest):
     def test_refresh_email_targets_single_account_and_rejects_unknown(self) -> None:
         plan = write_plan(self.tmp, [{"exit_code": 0}])
         with mock.patch.dict(os.environ, {"FAKE_AGY_PLAN": str(plan)}):

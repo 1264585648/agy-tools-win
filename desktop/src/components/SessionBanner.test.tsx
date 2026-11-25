@@ -1,7 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Session } from '../domain/types';
+import { connectionProblemOf } from '../domain/session';
+import type { Session, SessionStatus } from '../domain/types';
 import { useAccounts } from '../state/accounts';
 import { useSessions } from '../state/sessions';
 import { useUi } from '../state/ui';
@@ -10,7 +11,7 @@ import { SessionBanner } from './SessionBanner';
 
 vi.mock('../terminal/managed', () => import('../test/fakeTerminal'));
 
-function runningSession(overrides: Partial<Session> = {}): Session {
+function runningSession(statusOverrides: Partial<SessionStatus> = {}): Session {
   return {
     id: 's-1',
     title: 'demo',
@@ -27,8 +28,8 @@ function runningSession(overrides: Partial<Session> = {}): Session {
       activity: 'idle',
       message: '',
       updated_at: Date.now() / 1000,
+      ...statusOverrides,
     },
-    ...overrides,
   };
 }
 
@@ -44,7 +45,7 @@ describe('SessionBanner connectionProblem', () => {
 
   it('offers account switch and accounts dialog on 401 auth failure', async () => {
     installBridge();
-    const session = runningSession({ connectionProblem: 'auth' });
+    const session = runningSession({ connection_problem: 'auth', connection_problem_at: 100 });
     useSessions.setState({ sessions: [session], activeId: session.id });
     const user = userEvent.setup();
 
@@ -65,7 +66,7 @@ describe('SessionBanner connectionProblem', () => {
   it('offers one-click reconnect on network failure and dismisses on ignore', async () => {
     const bridge = installBridge();
     await useAccounts.getState().load();
-    const session = runningSession({ connectionProblem: 'network' });
+    const session = runningSession({ connection_problem: 'network', connection_problem_at: 200 });
     useSessions.setState({ sessions: [session], activeId: session.id });
     const createSpy = vi.spyOn(bridge, 'createSession');
     const user = userEvent.setup();
@@ -82,6 +83,8 @@ describe('SessionBanner connectionProblem', () => {
     });
 
     await user.click(screen.getByRole('button', { name: '忽略' }));
-    expect(useSessions.getState().sessions[0]?.connectionProblem).toBeUndefined();
+    const updated = useSessions.getState().sessions[0];
+    expect(updated).toBeDefined();
+    expect(updated && connectionProblemOf(updated)).toBeNull();
   });
 });

@@ -62,7 +62,6 @@ function hintsFor({ accounts, account, choices, value, family, note, lockedName,
     if (used?.default_model) {
       hints.push(`当前默认模型：${modelName([used], used.default_model)}`);
     }
-    hints.push('选「默认模型」时，账号旁显示的是各类模型里剩余最少的一项。');
   } else {
     // What the session would use: the chosen account, or the one auto rotation starts on.
     const used =

@@ -85,6 +85,7 @@ export interface Health {
 
 export type SessionState = 'starting' | 'running' | 'switching' | 'exhausted' | 'failed';
 export type SessionActivity = 'idle' | 'busy';
+export type ConnectionProblem = 'auth' | 'network';
 
 export interface SessionStatus {
   mode: 'pinned' | 'auto';
@@ -96,6 +97,8 @@ export interface SessionStatus {
   activity?: SessionActivity;
   message: string;
   updated_at: number;
+  connection_problem?: ConnectionProblem;
+  connection_problem_at?: number;
 }
 
 export interface Session {
@@ -111,8 +114,8 @@ export interface Session {
   exitCode?: number | null;
   /** Set when a background session finishes a turn, stops, or needs attention. */
   unread?: boolean;
-  /** Set when PTY output reports an auth (401) or eligibility network failure while still alive. */
-  connectionProblem?: 'auth' | 'network';
+  /** Timestamp (`connection_problem_at`) of a connection alert the user explicitly dismissed. */
+  dismissedProblemAt?: number;
 }
 
 export interface RecentConversation {

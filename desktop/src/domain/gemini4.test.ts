@@ -13,26 +13,33 @@ function account(options: { models?: ModelGroups; available?: Model[] } = {}): A
   };
 }
 
-const STANDARD = { gemini: ['Gemini 3.8 Flash'], claude: ['Claude Sonnet 4.6', 'GPT-OSS 120B'] };
+const STANDARD = { gemini: ['Gemini 4 Hydrogen', 'Gemini 3.8 Flash'], claude: ['Claude Sonnet 4.6', 'GPT-OSS 120B'] };
 const STANDARD_LIST = [
+  { id: 'gemini-4-hydrogen-high', name: 'Gemini 4 Hydrogen (High)' },
   { id: 'gemini-3.8-flash-low', name: 'Gemini 3.8 Flash (Low)' },
   { id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6 (Thinking)' },
 ];
 const GEMINI_4_LIST = [
   { id: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' },
+  { id: 'gemini-4-carbon-medium', name: 'Gemini 4 Carbon (Medium)' },
   { id: 'gemini-pro-orchestrator-neon', name: 'Orchestrator (Neon)' },
   ...STANDARD_LIST,
 ];
 
 describe('isGemini4', () => {
-  it('recognises the Gemini 4 series by id or by name, whatever the letter case', () => {
+  it('recognises Gemini 4 Neon and Carbon by id or by name, whatever the letter case', () => {
     expect(isGemini4('gemini-4-neon-high')).toBe(true);
     expect(isGemini4('Gemini 4 Neon')).toBe(true);
-    expect(isGemini4('gemini 4 hydrogen')).toBe(true);
-    expect(isGemini4('Gemini 4')).toBe(true);
+    expect(isGemini4('gemini-4-carbon-medium')).toBe(true);
+    expect(isGemini4('Gemini 4 Carbon')).toBe(true);
   });
 
-  it('does not take other models for it', () => {
+  it('does not treat Hydrogen, Argon, or other models as Neon or Carbon', () => {
+    expect(isGemini4('gemini-4-hydrogen-high')).toBe(false);
+    expect(isGemini4('Gemini 4 Hydrogen')).toBe(false);
+    expect(isGemini4('gemini-4-argon-high')).toBe(false);
+    expect(isGemini4('Gemini 4 Argon')).toBe(false);
+    expect(isGemini4('Gemini 4')).toBe(false);
     expect(isGemini4('gemini-3.8-flash-low')).toBe(false);
     expect(isGemini4('Gemini 3.8 Flash')).toBe(false);
     expect(isGemini4('Gemini 40 Pro')).toBe(false);
@@ -55,12 +62,26 @@ describe('modelsOf', () => {
 });
 
 describe('hasGemini4', () => {
-  it('is true when the account may select a Gemini 4 model', () => {
+  it('is true when the account may select both Gemini 4 Neon and Carbon', () => {
     expect(hasGemini4(account({ available: GEMINI_4_LIST }))).toBe(true);
   });
 
-  it('is false when the account has a list of models and none of them is Gemini 4', () => {
+  it('is false when the account only has Hydrogen or lacks either Neon or Carbon', () => {
     expect(hasGemini4(account({ available: STANDARD_LIST }))).toBe(false);
+    expect(
+      hasGemini4(
+        account({
+          available: [{ id: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }, ...STANDARD_LIST],
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      hasGemini4(
+        account({
+          available: [{ id: 'gemini-4-carbon-high', name: 'Gemini 4 Carbon (High)' }, ...STANDARD_LIST],
+        }),
+      ),
+    ).toBe(false);
   });
 
   it('is unknown, not false, while the account’s models have not been listed', () => {

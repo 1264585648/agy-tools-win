@@ -284,7 +284,7 @@ describe('account changes of an auto-rotating session', () => {
     expect(sessions()).toEqual([]);
   });
 
-  it('ignores replayed errors on startup and flags connectionProblem only after prompt activity', async () => {
+  it('never misreads PTY text as connectionProblem and tracks backend status + dismissal', async () => {
     const bridge = installBridge();
     let emitBytes: ((bytes: Uint8Array) => void) | undefined;
     vi.spyOn(bridge, 'createSession').mockImplementation((_req, onOutput) => {
@@ -295,14 +295,24 @@ describe('account changes of an auto-rotating session', () => {
     const id = await useSessions.getState().start(AUTO_OPTIONS);
     const enc = new TextEncoder();
 
-    // History replay before user sends a prompt must not trigger the banner.
-    emitBytes?.(enc.encode('UNAUTHENTICATED (code 401): old history\nEligibility check failed: EOF\n'));
-    expect(sessions()[0]?.connectionProblem).toBeUndefined();
-
-    // Once the session turns busy (or user submits), new errors are detected even across chunks.
+    // Even after submitting prompts and going busy, arbitrary PTY output (user paste, code, tests)
+    // must never trigger a false-positive connectionProblem banner.
     useSessions.getState().applyStatus(id, { ...statusOn('alice@gmail.com'), activity: 'busy' });
-    emitBytes?.(enc.encode('Eligibility '));
-    emitBytes?.(enc.encode('check failed: Post "...": EOF\n'));
-    expect(sessions()[0]?.connectionProblem).toBe('network');
+    emitBytes?.(enc.encode('UNAUTHENTICATED (code 401): pasted log\nEligibility check failed: EOF\n'));
+    expect(sessions()[0]?.status?.connection_problem).toBeUndefined();
+
+    // Backend-reported connection_problem surfaces and can be dismissed per incident timestamp.
+    useSessions.getState().applyStatus(id, {
+      ...statusOn('alice@gmail.com'),
+      connection_problem: 'auth',
+      connection_problem_at: 1000,
+    });
+    expect(sessions()[0]?.status?.connection_problem).toBe('auth');
+    useSessions.getState().dismissConnectionProblem(id);
+    expect(sessions()[0]?.dismissedProblemAt).toBe(1000);
+
+    // When backend clears connection_problem on recovery, dismissedProblemAt resets cleanly.
+    useSessions.getState().applyStatus(id, statusOn('alice@gmail.com'));
+    expect(sessions()[0]?.dismissedProblemAt).toBeUndefined();
   });
 });

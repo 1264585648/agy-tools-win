@@ -87,12 +87,14 @@ describe('opening the app', () => {
     expect(screen.getByText('已启用额度用尽提醒')).toBeInTheDocument();
   });
 
-  it('marks, in the sidebar, the accounts that can use Gemini 4 and only those', async () => {
+  it('marks, in the sidebar, the accounts that can use Gemini 4 Neon and Carbon and only those', async () => {
     const { user } = launch();
 
     await user.click(await screen.findByRole('button', { name: '展开账号面板' }));
-    expect(await screen.findByRole('button', { name: /^alice.*支持 Gemini 4.*78%/ })).toBeInTheDocument();
-    expect(screen.getAllByRole('img', { name: '支持 Gemini 4' })).toHaveLength(1);
+    expect(
+      await screen.findByRole('button', { name: /^alice.*支持 Gemini 4 Neon, Gemini 4 Carbon.*78%/ }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('img', { name: '支持 Gemini 4 Neon, Gemini 4 Carbon' })).toHaveLength(1);
     expect(screen.getByRole('button', { name: /^bob\.work/ })).not.toHaveAccessibleName(/Gemini 4/);
     // What accounts may use differs, so the sidebar does not pool the models of all of them.
     expect(screen.queryByText(/共用额度的模型/)).not.toBeInTheDocument();
@@ -226,16 +228,20 @@ describe('sessions', () => {
     const id = activeId();
 
     const sidebar = within(screen.getByRole('complementary'));
-    expect(sidebar.getByRole('status', { name: '待输入' })).toBeInTheDocument();
-    expect(sidebar.queryByText('待输入')).not.toBeInTheDocument();
+    expect(sidebar.queryByRole('status', { name: '运行中' })).not.toBeInTheDocument();
 
     await play(bridge, id, '优化侧栏状态展示');
     expect(await sidebar.findByText('优化侧栏状态展示')).toBeInTheDocument();
-    expect(sidebar.getByRole('status', { name: '执行中' })).toBeInTheDocument();
-    expect(await sidebar.findByRole('status', { name: '待输入' })).toBeInTheDocument();
+    expect(sidebar.getByRole('status', { name: '运行中' })).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(sidebar.queryByRole('status', { name: '运行中' })).not.toBeInTheDocument();
+    });
 
     await play(bridge, id, '/exit');
-    expect(await sidebar.findByRole('status', { name: '已停止' })).toBeInTheDocument();
+    expect(await screen.findByText('会话已结束')).toBeInTheDocument();
+    expect(sidebar.queryByRole('status', { name: '运行中' })).not.toBeInTheDocument();
+    expect(sidebar.queryByText('已停止')).not.toBeInTheDocument();
   });
 
   it('copies the workspace path when clicking the path in the session header', async () => {

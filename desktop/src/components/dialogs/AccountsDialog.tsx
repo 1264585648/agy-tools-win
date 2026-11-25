@@ -6,6 +6,7 @@
  * - components/ui/Gemini4Badge::Gemini4Badge (POS: Gemini 4 徽标)
  * - components/ui/Icon::Icon (POS: 图标)
  * - domain/gemini4::countGemini4 (POS: Gemini 4 支持判定)
+ * - domain/region::latestEgressRegion (POS: 账号地区)
  * - state/accounts::useAccounts (POS: 账号状态)
  * - state/ui::useUi (POS: 界面状态)
  * - state/useNow::useNow (POS: 当前时间钩子)
@@ -15,6 +16,7 @@
  */
 
 import { countGemini4 } from '../../domain/gemini4';
+import { latestEgressRegion } from '../../domain/region';
 import { useAccounts } from '../../state/accounts';
 import { useUi } from '../../state/ui';
 import { useNow } from '../../state/useNow';
@@ -29,6 +31,7 @@ export function AccountsDialog({ inert }: { inert: boolean }) {
   const openDialog = useUi((state) => state.open);
   const accounts = useAccounts((state) => state.snapshot?.accounts ?? []);
   const gemini4Accounts = countGemini4(accounts);
+  const egressRegion = latestEgressRegion(accounts);
   const refreshing = useAccounts((state) => state.refresh !== null);
   const refreshQuota = useAccounts((state) => state.refreshQuota);
   const now = useNow(30_000);
@@ -64,7 +67,18 @@ export function AccountsDialog({ inert }: { inert: boolean }) {
             <p className="accounts-intro__count">
               共 {accounts.length} 个账号
               {gemini4Accounts > 0 && (
-                <Gemini4Badge support label={`${String(gemini4Accounts)} 个支持 Gemini 4`} />
+                <Gemini4Badge
+                  support
+                  label={`${String(gemini4Accounts)} 个支持 Gemini 4 Neon, Gemini 4 Carbon`}
+                />
+              )}
+              {egressRegion && (
+                <span
+                  className="accounts-intro__ip"
+                  title={`最近一次探测到的当前出口 IP 所在地区（${egressRegion}），非账号所属国家`}
+                >
+                  出口 IP: {egressRegion}
+                </span>
               )}
             </p>
           )}

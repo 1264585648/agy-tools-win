@@ -232,8 +232,8 @@
   height: 7px;
   flex: none;
   border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  background: var(--low);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--low) 18%, transparent);
 }
 .session-item__kbd {
   flex: none;
@@ -316,12 +316,7 @@
   opacity: 1;
 }
 .account-row__busy {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-  animation: session-pulse 1.6s ease-in-out infinite;
+  --wave-color: var(--accent);
 }
 .account-row__line {
   display: flex;

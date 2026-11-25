@@ -12,15 +12,19 @@ beforeEach(() => {
 });
 
 describe('the model choice of the new-session dialog', () => {
-  it('shows the quota of the model’s family, and the lowest of all for the default model', async () => {
+  it('shows both quota pools at once and dims the inactive pool once a model family is chosen', async () => {
     const { user } = await openDialog();
-    expect(radio('bob.work@gmail.com')).toHaveTextContent('12%');
-    expect(screen.getByText(/选「默认模型」时/)).toBeInTheDocument();
+    const bob = radio('bob.work@gmail.com');
+    expect(bob).toHaveTextContent('Gemini12%');
+    expect(bob).toHaveTextContent('Claude54%');
+    expect(screen.queryByText(/选「默认模型」时/)).not.toBeInTheDocument();
+    expect(bob.querySelectorAll('.choice__quota.is-dimmed')).toHaveLength(0);
 
     await user.selectOptions(screen.getByRole('combobox', { name: '模型' }), 'Claude Sonnet 4.6 (Thinking)');
 
-    expect(radio('bob.work@gmail.com')).toHaveTextContent('54%');
-    expect(screen.queryByText(/选「默认模型」时/)).not.toBeInTheDocument();
+    const dimmed = bob.querySelectorAll('.choice__quota.is-dimmed');
+    expect(dimmed).toHaveLength(1);
+    expect(dimmed[0]).toHaveTextContent('Gemini12%');
   });
 
   it('says which models share the quota of the one chosen, and nothing for the default', async () => {
@@ -36,7 +40,9 @@ describe('the model choice of the new-session dialog', () => {
     ).toBeInTheDocument();
     await choose('Gemini 3.8 Flash');
     expect(
-      screen.getByText('共用额度的模型：Gemini 4 Neon、Gemini 4 Hydrogen、Orchestrator (Neon)、Gemini 3.8 Flash'),
+      screen.getByText(
+        '共用额度的模型：Gemini 4 Neon、Gemini 4 Carbon、Gemini 4 Hydrogen、Orchestrator (Neon)、Gemini 3.8 Flash',
+      ),
     ).toBeInTheDocument();
     await choose('');
     expect(screen.queryByText(/共用额度的模型/)).not.toBeInTheDocument();
@@ -47,7 +53,7 @@ describe('the model choice of the new-session dialog', () => {
     await user.selectOptions(modelBox(), 'Gemini 3.8 Flash');
 
     await user.click(radio('bob.work@gmail.com'));
-    expect(screen.getByText('共用额度的模型：Gemini 3.8 Flash')).toBeInTheDocument();
+    expect(screen.getByText('共用额度的模型：Gemini 4 Hydrogen、Gemini 3.8 Flash')).toBeInTheDocument();
     await user.click(radio('alice@gmail.com'));
     expect(screen.getByText(/共用额度的模型：Gemini 4 Neon/)).toBeInTheDocument();
   });

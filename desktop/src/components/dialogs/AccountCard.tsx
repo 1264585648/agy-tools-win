@@ -236,11 +236,7 @@ export function AccountCard({ account, now }: { account: Account; now: number })
                 <Button
                   small
                   variant="ghost"
-                  icon={
-                    <span className={refreshingThis ? 'spin' : undefined}>
-                      <Icon name="refresh" size={13} />
-                    </span>
-                  }
+                  icon={<Icon name="refresh" size={13} spin={refreshingThis} />}
                   disabled={refreshBusy}
                   onClick={() => {
                     void refreshQuota(true, account.email);

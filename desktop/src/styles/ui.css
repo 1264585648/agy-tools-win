@@ -64,9 +64,49 @@
   animation: spin 0.8s linear infinite;
   flex: none;
 }
+.spin {
+  animation: spin 0.8s linear infinite;
+}
 @keyframes spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+/* Wave bars (active running indicator) */
+.wave-bars {
+  --wave-color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 11px;
+  height: 11px;
+  flex: none;
+}
+.wave-bars__bar {
+  width: 2px;
+  height: 11px;
+  border-radius: 1px;
+  background: var(--wave-color);
+  transform-origin: center;
+  animation: wave-bar 0.9s var(--ease) infinite;
+}
+.wave-bars__bar:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.wave-bars__bar:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes wave-bar {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
   }
 }
 
@@ -156,7 +196,7 @@
   font-size: 12px;
   white-space: nowrap;
 }
-/* Gemini 4 badge: the accent says "has it"; the muted one says "does not", without shouting. */
+/* Gemini 4 Neon/Carbon badge: the accent says "has it"; the muted one says "does not", without shouting. */
 .g4 {
   display: inline-flex;
   flex: none;
@@ -239,46 +279,11 @@
   padding: 0;
   background: transparent;
 }
-.session-state--accent {
-  --state-color: var(--accent);
-}
 .session-state--good {
   --state-color: var(--good);
 }
-.session-state--warn {
-  --state-color: var(--warn);
-}
-.session-state--low {
-  --state-color: var(--low);
-}
-.session-state--muted {
-  --state-color: var(--text-3);
-}
-.session-state__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-  flex: none;
-}
-.session-state__dot.is-pulsing {
-  animation: session-pulse 1.6s var(--ease) infinite;
-}
-.session-state .spinner {
-  width: 10px;
-  height: 10px;
-  border-width: 1.5px;
-}
-@keyframes session-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--state-color) 50%, transparent);
-    opacity: 1;
-  }
-  50% {
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--state-color) 0%, transparent);
-    opacity: 0.72;
-  }
+.session-state .wave-bars {
+  --wave-color: var(--state-color);
 }
 
 /* Toasts */

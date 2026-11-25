@@ -4,6 +4,7 @@
  * - components/ui/Gemini4Badge::Gemini4Badge (POS: Gemini 4 徽标)
  * - components/ui/QuotaBar::QuotaBar (POS: 额度条)
  * - components/ui/TierBadge::TierBadge (POS: 会员等级徽标)
+ * - components/ui/WaveBars::WaveBars (POS: 运行中律动动画)
  * - domain/format::compactResetLabel, localPart, resetLabel (POS: 文案格式化)
  * - domain/gemini4::hasGemini4, modelsOf (POS: Gemini 4 支持判定)
  * - domain/quota::AccountHealth, bucketPct, FAMILIES, FAMILY_LABEL, FAMILY_SHORT_LABEL,
@@ -40,6 +41,7 @@ import { Avatar } from './ui/Avatar';
 import { Gemini4Badge } from './ui/Gemini4Badge';
 import { QuotaBar } from './ui/QuotaBar';
 import { TierBadge } from './ui/TierBadge';
+import { WaveBars } from './ui/WaveBars';
 
 interface WindowCellProps {
   account: Account;
@@ -122,9 +124,7 @@ export function AccountRow({
         <span className="account-row__line">
           <Avatar email={account.email} size={20} />
           <span className="account-row__name">{localPart(account.email)}</span>
-          {busy && (
-            <span className="account-row__busy" title="当前正在使用中" aria-label="正在使用中" />
-          )}
+          {busy && <WaveBars className="account-row__busy" title="当前正在使用中" label="正在使用中" />}
           <TierBadge tier={account.tier} />
           <Gemini4Badge support={hasGemini4(account)} compact />
           {account.in_rotation && selectable(account) && (

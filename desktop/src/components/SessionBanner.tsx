@@ -3,7 +3,7 @@
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Icon::Icon (POS: 图标)
  * - domain/format::localPart (POS: 文案格式化)
- * - domain/session::isRotating, phaseOf (POS: 会话状态语义)
+ * - domain/session::connectionProblemOf, isRotating, phaseOf (POS: 会话状态语义)
  * - domain/types::Session (POS: 领域类型)
  * - state/commands::openAccounts, resumeSession (POS: 用户命令)
  * - state/sessions::useSessions (POS: 会话状态)
@@ -15,7 +15,7 @@
  */
 
 import { localPart } from '../domain/format';
-import { isRotating, phaseOf } from '../domain/session';
+import { connectionProblemOf, isRotating, phaseOf } from '../domain/session';
 import type { Session } from '../domain/types';
 import { openAccounts, resumeSession } from '../state/commands';
 import { useSessions } from '../state/sessions';
@@ -32,7 +32,7 @@ interface BannerContent {
 function useContent(session: Session): BannerContent | null {
   const openDialog = useUi((state) => state.open);
   const close = useSessions((state) => state.close);
-  const setConnectionProblem = useSessions((state) => state.setConnectionProblem);
+  const dismissConnectionProblem = useSessions((state) => state.dismissConnectionProblem);
   const status = session.status;
   const conversation = status?.conversation_id ?? '';
   const again = () => {
@@ -84,11 +84,12 @@ function useContent(session: Session): BannerContent | null {
         ],
       };
     default: {
-      if (!session.connectionProblem) return null;
+      const problem = connectionProblemOf(session);
+      if (!problem) return null;
       const dismiss = () => {
-        setConnectionProblem(session.id, undefined);
+        dismissConnectionProblem(session.id);
       };
-      if (session.connectionProblem === 'auth') {
+      if (problem === 'auth') {
         return {
           tone: 'warn',
           text: '当前终端登录凭证似乎已失效（401），可换个账号继续或重新登录',

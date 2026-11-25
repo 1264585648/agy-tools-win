@@ -25,11 +25,14 @@ beforeEach(() => {
 });
 
 describe('AccountsDialog', () => {
-  it('shows every account with its login type', async () => {
+  it('shows every account with its subscription tier without redundant login-type text', async () => {
     await openDialog();
 
-    expect(within(card('alice@gmail.com')).getByText('个人账号')).toBeInTheDocument();
-    expect(screen.getAllByText('个人账号')).toHaveLength(4);
+    expect(within(card('alice@gmail.com')).getByText('Ultra')).toBeInTheDocument();
+    expect(within(card('bob.work@gmail.com')).getByText('Pro')).toBeInTheDocument();
+    expect(within(card('carol@gmail.com')).getByText('Free')).toBeInTheDocument();
+    expect(screen.queryByText('个人账号')).not.toBeInTheDocument();
+    expect(screen.queryByText('Google 账号')).not.toBeInTheDocument();
   });
 
   it('shows what is left of each quota window under the right name', async () => {
@@ -108,16 +111,24 @@ describe('AccountsDialog', () => {
     expect(useUi.getState().dialogs).toEqual([{ kind: 'add-account' }]);
   });
 
-  it('shows IP region and restricted warning without noisy supported-region label', async () => {
+  it('shows egress IP region once in the dialog summary instead of repeating on every card', async () => {
     const snapshot = sampleSnapshot();
+    const [alice] = snapshot.accounts;
+    if (!alice) throw new Error('missing sample account');
+    snapshot.accounts[0] = {
+      ...alice,
+      quota: { ...alice.quota, checked_at: (alice.quota.checked_at ?? 0) + 60 },
+    };
     snapshot.accounts.push(account('erin@gmail.com', { quota: { state: 'unsupported_region' } }));
     await openDialog(snapshot);
 
-    expect(within(card('alice@gmail.com')).queryByText('地区可用')).not.toBeInTheDocument();
-    expect(within(card('alice@gmail.com')).getByText('IP: US')).toHaveAttribute(
+    expect(screen.getByText('出口 IP: US')).toHaveAttribute(
       'title',
-      '当前出口 IP 所在地区（US），非账号所属国家',
+      '最近一次探测到的当前出口 IP 所在地区（US），非账号所属国家',
     );
+    expect(within(card('alice@gmail.com')).queryByText('地区可用')).not.toBeInTheDocument();
+    expect(within(card('alice@gmail.com')).queryByText(/IP:/)).not.toBeInTheDocument();
+    expect(within(card('bob.work@gmail.com')).queryByText(/IP:/)).not.toBeInTheDocument();
     const erin = within(card('erin@gmail.com'));
     expect(erin.getByText('地区受限')).toBeInTheDocument();
     expect(erin.getByText('Google 判定该账号所在地区暂不支持 Antigravity。')).toBeInTheDocument();

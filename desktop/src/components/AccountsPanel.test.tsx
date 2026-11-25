@@ -112,7 +112,7 @@ describe('AccountsPanel', () => {
     expect(title).toBe(
       [
         'alice@gmail.com',
-        'Gemini：Gemini 4 Neon、Gemini 4 Hydrogen、Orchestrator (Neon)、Gemini 3.8 Flash',
+        'Gemini：Gemini 4 Neon、Gemini 4 Carbon、Gemini 4 Hydrogen、Orchestrator (Neon)、Gemini 3.8 Flash',
         'Claude · GPT：Claude Opus 5.5、Claude Sonnet 5.5、GPT-OSS 120B',
       ].join('\n'),
     );
@@ -265,7 +265,7 @@ describe('AccountsPanel', () => {
     expect(row('dave').querySelector('.tier-badge')).toBeNull();
   });
 
-  it('highlights the active session account and shows a busy dot only while busy', async () => {
+  it('highlights the active session account and shows a busy loading indicator only while busy', async () => {
     await showPanel();
     const id = await useSessions
       .getState()

@@ -8,8 +8,8 @@
  * - domain/format::localPart (POS: 文案格式化)
  * - domain/gemini4::hasGemini4 (POS: Gemini 4 支持判定)
  * - domain/modelChoices::canStartOn (POS: 新会话候选与模型选项)
- * - domain/quota::autoPick, HEALTH_TEXT, healthOf, remaining, rotationPool, selectable, toneOf
- *   (POS: 额度读取与自动选号)
+ * - domain/quota::autoPick, FAMILIES, FAMILY_LABEL, FAMILY_SHORT_LABEL, HEALTH_TEXT, healthOf,
+ *   remaining, rotationPool, selectable, toneOf (POS: 额度读取与自动选号)
  * - domain/types::Account, AUTO, Family (POS: 领域类型)
  * [OUTPUT]
  * - AccountChoice: 账号单选
@@ -21,7 +21,18 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { localPart } from '../../domain/format';
 import { hasGemini4 } from '../../domain/gemini4';
 import { canStartOn } from '../../domain/modelChoices';
-import { HEALTH_TEXT, autoPick, healthOf, remaining, rotationPool, selectable, toneOf } from '../../domain/quota';
+import {
+  FAMILIES,
+  FAMILY_LABEL,
+  FAMILY_SHORT_LABEL,
+  HEALTH_TEXT,
+  autoPick,
+  healthOf,
+  remaining,
+  rotationPool,
+  selectable,
+  toneOf,
+} from '../../domain/quota';
 import { AUTO } from '../../domain/types';
 import type { Account, Family } from '../../domain/types';
 import { Avatar } from '../ui/Avatar';
@@ -145,8 +156,6 @@ export function AccountChoice({
       </Radio>
       {accounts.map((account) => {
         const health = healthOf(account);
-        const pct = remaining(account.quota, family, now);
-        const tone = toneOf(pct);
         const usable = health === 'ok' || health === 'unreachable' || health === 'pending';
         const enabled = canStartOn(account, model, modelLocked);
         return (
@@ -169,9 +178,23 @@ export function AccountChoice({
               {selectable(account) && !enabled ? (
                 <span className="choice__sub choice__sub--warn">不支持这个会话的模型</span>
               ) : health === 'ok' || health === 'unreachable' ? (
-                <span className="choice__quota">
-                  <QuotaBar pct={pct} tone={tone} label={`${account.email} 的额度`} />
-                  <span className={`tone-${tone}`}>{pct === null ? '—' : `${String(pct)}%`}</span>
+                <span className="choice__quotas">
+                  {FAMILIES.map((pool) => {
+                    const pct = remaining(account.quota, pool, now);
+                    const tone = toneOf(pct);
+                    const dimmed = family !== null && family !== pool;
+                    return (
+                      <span key={pool} className={`choice__quota${dimmed ? ' is-dimmed' : ''}`}>
+                        <span className="choice__pool">{FAMILY_SHORT_LABEL[pool]}</span>
+                        <QuotaBar
+                          pct={pct}
+                          tone={tone}
+                          label={`${account.email} 的 ${FAMILY_LABEL[pool]} 额度`}
+                        />
+                        <span className={`tone-${tone}`}>{pct === null ? '—' : `${String(pct)}%`}</span>
+                      </span>
+                    );
+                  })}
                 </span>
               ) : (
                 !usable && <span className="choice__sub choice__sub--warn">{HEALTH_TEXT[health]}</span>

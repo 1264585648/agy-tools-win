@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  connectionProblemOf,
   currentAccount,
-  detectConnectionProblem,
   displayStateOf,
   modeLabel,
   phaseOf,
@@ -37,22 +37,47 @@ describe('phaseOf', () => {
 });
 
 describe('displayStateOf and statePresentation', () => {
-  it('distinguishes busy execution from idle waiting while running, and shows clear labels', () => {
+  it('tracks internal busy/idle states while presenting only running and stopped', () => {
     expect(displayStateOf(session())).toBe('starting');
-    expect(statePresentation(session()).label).toBe('启动中');
+    expect(statePresentation(session())).toMatchObject({
+      state: 'stopped',
+      label: '已停止',
+      tone: 'muted',
+      running: false,
+    });
 
     const busy = session({ status: status('running', '', { activity: 'busy' }) });
     expect(displayStateOf(busy)).toBe('busy');
-    expect(statePresentation(busy)).toMatchObject({ label: '执行中', tone: 'good', pulsing: true });
+    expect(statePresentation(busy)).toMatchObject({
+      state: 'running',
+      label: '运行中',
+      tone: 'good',
+      running: true,
+    });
 
     const idle = session({ status: status('running', '', { activity: 'idle' }) });
     expect(displayStateOf(idle)).toBe('idle');
-    expect(statePresentation(idle)).toMatchObject({ label: '待输入', tone: 'good', pulsing: false });
+    expect(statePresentation(idle)).toMatchObject({
+      state: 'stopped',
+      label: '已停止',
+      tone: 'muted',
+      running: false,
+    });
 
-    expect(statePresentation(session({ status: status('switching') })).label).toBe('换号中');
-    expect(statePresentation(session({ status: status('exhausted') })).label).toBe('额度耗尽');
-    expect(statePresentation(session({ status: status('failed') })).label).toBe('已失败');
-    expect(statePresentation(session({ status: status('running'), exitCode: 0 })).label).toBe('已停止');
+    expect(statePresentation(session({ status: status('switching') })).running).toBe(true);
+    expect(statePresentation(session({ status: status('exhausted') })).running).toBe(false);
+    expect(statePresentation(session({ status: status('failed') }))).toMatchObject({
+      state: 'stopped',
+      label: '已停止',
+      tone: 'muted',
+      running: false,
+    });
+    expect(statePresentation(session({ status: status('running'), exitCode: 0 }))).toMatchObject({
+      state: 'stopped',
+      label: '已停止',
+      tone: 'muted',
+      running: false,
+    });
   });
 });
 
@@ -84,12 +109,23 @@ describe('modeLabel', () => {
   });
 });
 
-describe('detectConnectionProblem', () => {
-  it('detects 401 auth errors and Eligibility Check network errors even with ANSI codes', () => {
-    expect(detectConnectionProblem('\x1b[31mUNAUTHENTICATED (code 401)\x1b[0m: Request had invalid')).toBe('auth');
-    expect(
-      detectConnectionProblem('⚠ Eligibility Check\n  ⎿  Eligibility check failed: Post "https://...": EOF'),
-    ).toBe('network');
-    expect(detectConnectionProblem('Normal assistant output')).toBeNull();
+describe('connectionProblemOf', () => {
+  it('returns active backend connection_problem until that specific incident is dismissed', () => {
+    expect(connectionProblemOf(session())).toBeNull();
+
+    const active = session({
+      status: { ...status('running'), connection_problem: 'auth', connection_problem_at: 100 },
+    });
+    expect(connectionProblemOf(active)).toBe('auth');
+
+    expect(connectionProblemOf({ ...active, dismissedProblemAt: 100 })).toBeNull();
+
+    // A newer incident timestamp surfaces again even if an older one was dismissed.
+    const newer = {
+      ...active,
+      dismissedProblemAt: 100,
+      status: { ...status('running'), connection_problem: 'network' as const, connection_problem_at: 200 },
+    };
+    expect(connectionProblemOf(newer)).toBe('network');
   });
 });

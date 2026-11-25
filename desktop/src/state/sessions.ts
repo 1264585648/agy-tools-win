@@ -22,7 +22,6 @@ import { getBridge } from '../bridge';
 import { folderName, localPart } from '../domain/format';
 import {
   currentAccount,
-  detectConnectionProblem,
   displayStateOf,
   isRotating,
   phaseOf,
@@ -58,7 +57,7 @@ interface SessionsState {
   cycle: (step: 1 | -1) => void;
   /** Ends the session if it is still running and removes it. */
   close: (id: string) => void;
-  setConnectionProblem: (id: string, problem: 'auth' | 'network' | undefined) => void;
+  dismissConnectionProblem: (id: string) => void;
   applyStatus: (id: string, status: SessionStatus) => void;
   applyExit: (id: string, code: number | null) => void;
   restoreSaved: () => void;
@@ -113,21 +112,10 @@ export const useSessions = create<SessionsState>()((set, get) => {
       const grid = estimateGrid(useUi.getState().stage, fontSize);
       // The terminal exists before the session does, so no early output is lost.
       const session = { id: '' };
-      const decoder = new TextDecoder();
-      let tail = '';
-      let hasSubmittedPrompt = false;
       const terminal = new ManagedTerminal(
         grid,
         {
           send: (data) => {
-            if (data.includes('\r') || data.includes('\n')) {
-              hasSubmittedPrompt = true;
-              tail = '';
-              if (session.id !== '') {
-                const current = get().sessions.find((item) => item.id === session.id);
-                if (current?.connectionProblem) get().setConnectionProblem(session.id, undefined);
-              }
-            }
             bridge.writeSession(session.id, data);
           },
           resize: (cols, rows) => {
@@ -145,17 +133,6 @@ export const useSessions = create<SessionsState>()((set, get) => {
       try {
         id = await bridge.createSession({ ...options, resume: options.resume ?? '', ...grid }, (bytes) => {
           terminal.write(bytes);
-          if (session.id === '') return;
-          const current = get().sessions.find((item) => item.id === session.id);
-          const active = hasSubmittedPrompt || current?.status?.activity === 'busy';
-          if (!active) return;
-          const chunk = decoder.decode(bytes, { stream: true });
-          tail = (tail + chunk).slice(-512);
-          const problem = detectConnectionProblem(tail);
-          if (problem) {
-            tail = '';
-            get().setConnectionProblem(session.id, problem);
-          }
         });
       } catch (error) {
         terminal.dispose();
@@ -241,6 +218,7 @@ export const useSessions = create<SessionsState>()((set, get) => {
         status,
         title: nextTitle,
         unread: current.unread || needsAttention,
+        ...(status.connection_problem ? {} : { dismissedProblemAt: undefined }),
       }));
       persistSessions(get().sessions);
       const before = currentAccount(session);
@@ -263,8 +241,11 @@ export const useSessions = create<SessionsState>()((set, get) => {
       }));
     },
 
-    setConnectionProblem: (id, connectionProblem) => {
-      patch(id, (session) => ({ ...session, connectionProblem }));
+    dismissConnectionProblem: (id) => {
+      patch(id, (session) => ({
+        ...session,
+        dismissedProblemAt: session.status?.connection_problem_at ?? 0,
+      }));
     },
 
     restoreSaved: () => {

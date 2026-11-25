@@ -33,9 +33,10 @@ export type IconName = keyof typeof PATHS;
 interface IconProps {
   name: IconName;
   size?: number;
+  spin?: boolean;
 }
 
-export function Icon({ name, size = 16 }: IconProps) {
+export function Icon({ name, size = 16, spin = false }: IconProps) {
   return (
     <svg
       width={size}
@@ -46,6 +47,7 @@ export function Icon({ name, size = 16 }: IconProps) {
       strokeWidth="1.5"
       strokeLinecap="round"
       strokeLinejoin="round"
+      className={spin ? 'spin' : undefined}
       aria-hidden="true"
     >
       <path d={PATHS[name]} />

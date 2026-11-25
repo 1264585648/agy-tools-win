@@ -170,9 +170,7 @@ function PopoverAccountCard({
                   void useAccounts.getState().refreshQuota(true, account.email);
                 }}
               >
-                <span className={refreshing ? 'spin' : undefined}>
-                  <Icon name="refresh" size={12} />
-                </span>
+                <Icon name="refresh" size={12} spin={refreshing} />
               </button>
               <button
                 type="button"
@@ -333,11 +331,7 @@ export function TrayPopover() {
             title="刷新全部额度"
             aria-label="刷新额度"
             disabled={busy}
-            icon={
-              <span className={allSpinning ? 'spin' : undefined}>
-                <Icon name="refresh" size={14} />
-              </span>
-            }
+            icon={<Icon name="refresh" size={14} spin={allSpinning} />}
             onClick={() => {
               void useAccounts.getState().refreshQuota(true);
             }}

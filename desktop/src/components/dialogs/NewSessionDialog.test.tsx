@@ -92,11 +92,11 @@ describe('NewSessionDialog', () => {
     expect(radio('bob.work@gmail.com')).toBeChecked();
   });
 
-  it('tells which accounts can use Gemini 4 where one is picked, and claims nothing it does not know', async () => {
+  it('tells which accounts can use Gemini 4 Neon and Carbon where one is picked, and claims nothing it does not know', async () => {
     await openDialog();
 
-    expect(radio('alice@gmail.com')).toHaveTextContent('支持 Gemini 4');
-    expect(radio('bob.work@gmail.com')).toHaveTextContent('无 Gemini 4');
+    expect(radio('alice@gmail.com')).toHaveTextContent('支持 Gemini 4 Neon, Gemini 4 Carbon');
+    expect(radio('bob.work@gmail.com')).toHaveTextContent('无 Gemini 4 Neon, Gemini 4 Carbon');
     expect(radio('dave@gmail.com')).not.toHaveTextContent('Gemini 4');
   });
 
