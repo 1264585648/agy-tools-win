@@ -11,8 +11,6 @@ A macOS multi-account desktop manager and quota monitor for the official Antigra
 
 ![Active Terminal Session with Auto-Rotation & Account Switcher](assets/preview-session.png)
 
-![Real CLI Session via agy-auto](assets/preview-cli.png)
-
 ![Account Management with Ultra / Pro / Free Tiers & Quotas](assets/preview-accounts.png)
 
 ![macOS Menu Bar Tray Popover](assets/preview-tray.png)
