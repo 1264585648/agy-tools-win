@@ -43,7 +43,7 @@ interface AccountsState {
   refreshedAt: number;
   load: () => Promise<void>;
   reload: () => Promise<void>;
-  refreshQuota: (force?: boolean) => Promise<void>;
+  refreshQuota: (force?: boolean, email?: string) => Promise<void>;
   handleRefresh: (event: RefreshEvent) => void;
   setRotation: (email: string, enabled: boolean) => Promise<void>;
   remove: (email: string) => Promise<void>;
@@ -119,7 +119,7 @@ export const useAccounts = create<AccountsState>()((set, get) => {
     syncTrayWith(snapshot);
   };
 
-  const runRefresh = async (force: boolean, bypassCooldown: boolean) => {
+  const runRefresh = async (force: boolean, bypassCooldown: boolean, email?: string) => {
     const { refresh, snapshot, refreshedAt } = get();
     if (refresh) return;
     if (!force) {
@@ -135,7 +135,9 @@ export const useAccounts = create<AccountsState>()((set, get) => {
     yieldedRefresh = false;
     set({ refresh: { position: 0, total: 0 } });
     try {
-      await getBridge().startRefresh(force);
+      await (email === undefined
+        ? getBridge().startRefresh(force)
+        : getBridge().startRefresh(force, email));
     } catch (error) {
       manualRefresh = false;
       yieldedRefresh = false;
@@ -162,7 +164,7 @@ export const useAccounts = create<AccountsState>()((set, get) => {
       }
     },
 
-    refreshQuota: (force = false) => runRefresh(force, false),
+    refreshQuota: (force = false, email) => runRefresh(force, false, email),
 
     handleRefresh: (event) => {
       switch (event.event) {

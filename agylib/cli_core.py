@@ -181,6 +181,13 @@ def _remove(args: argparse.Namespace, env: Environment) -> int:
 
 
 def _refresh(args: argparse.Namespace, env: Environment) -> int:
+    all_accounts = load_accounts(env.accounts_file)
+    target_email = (getattr(args, "email", "") or "").strip()
+    if target_email and target_email not in all_accounts:
+        _emit({"error": f"账号 {target_email} 不在账号列表中"})
+        return 1
+    targets = [target_email] if target_email else all_accounts
+
     def progress(step: Progress) -> None:
         _emit(
             {
@@ -194,7 +201,8 @@ def _refresh(args: argparse.Namespace, env: Environment) -> int:
     try:
         refresh_stale(
             env.store,
-            load_accounts(env.accounts_file),
+            targets,
+            retain_accounts=all_accounts,
             force=args.force,
             background=True,
             on_progress=progress,
@@ -303,6 +311,7 @@ def _parser() -> argparse.ArgumentParser:
 
     refresh = commands.add_parser("refresh")
     refresh.add_argument("--force", action="store_true")
+    refresh.add_argument("--email", default="", help="refresh only this account")
     refresh.set_defaults(run=_refresh)
 
     rotation = commands.add_parser("rotation")

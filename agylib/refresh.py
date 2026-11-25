@@ -186,6 +186,7 @@ class _Run:
         catalog: ModelCatalog,
         accounts: Sequence[str],
         *,
+        retain_accounts: Sequence[str] | None = None,
         asked_at: float,
         force: bool,
         background: bool,
@@ -196,7 +197,7 @@ class _Run:
         self._store = store
         self._cache = cache
         self._catalog = catalog
-        self._accounts = accounts
+        self._accounts = retain_accounts if retain_accounts is not None else accounts
         self._asked_at = asked_at
         self._force = force
         self._background = background
@@ -282,6 +283,7 @@ def refresh_stale(
     store: AccountStore,
     accounts: Sequence[str],
     *,
+    retain_accounts: Sequence[str] | None = None,
     force: bool = False,
     requested_at: float | None = None,
     on_progress: ProgressCallback | None = None,
@@ -294,6 +296,8 @@ def refresh_stale(
     """Probe the accounts whose cached answer is out of date; returns the updated cache.
 
     Accounts whose model list is missing or a day old are asked for it during the same probe.
+    When probing a subset of accounts, pass `retain_accounts` with the full roster so cached
+    entries for other accounts are preserved.
 
     `requested_at` is when the caller decided a refresh was needed (default: now). Whatever
     another process probed since then counts as done. A `background` run raises
@@ -306,6 +310,7 @@ def refresh_stale(
         cache,
         ModelCatalog.load(catalog_path),
         accounts,
+        retain_accounts=retain_accounts,
         asked_at=asked_at,
         force=force,
         background=background,

@@ -358,6 +358,24 @@ class RefreshTest(RefreshHarness):
         self._refresh()
         self.assertEqual(self.probed, [])
 
+    def test_single_account_refresh_preserves_other_cached_accounts_and_models(self) -> None:
+        self._refresh()
+        self.now += 10
+
+        with mock.patch.object(refresh, "query_usage", return_value=GOOD) as query:
+            cache = refresh.refresh_stale(
+                self.store,
+                [B],
+                retain_accounts=[A, B, C],
+                force=True,
+                cache_path=self.cache_path,
+                catalog_path=self.catalog_path,
+                clock=lambda: self.now,
+            )
+        self.assertEqual(query.call_count, 1)
+        for email in (A, B, C):
+            self.assertIsNotNone(cache.get(email))
+
 
 if __name__ == "__main__":
     unittest.main()

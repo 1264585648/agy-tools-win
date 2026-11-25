@@ -98,6 +98,6 @@ describe('TrayPopover', () => {
     if (!firstRefresh) throw new Error('missing refresh button');
     expect(screen.getAllByRole('button', { name: '去重登' }).length).toBeGreaterThanOrEqual(2);
     await user.click(firstRefresh);
-    expect(startRefresh).toHaveBeenCalledWith(true);
+    expect(startRefresh).toHaveBeenCalledWith(true, first.email);
   });
 });

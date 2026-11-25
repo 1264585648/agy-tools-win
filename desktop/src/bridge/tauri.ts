@@ -38,7 +38,7 @@ interface Commands {
   set_rotation: { args: { email: string; enabled: boolean }; result: undefined };
   remove_account: { args: { email: string }; result: undefined };
   default_directory: { args: undefined; result: string };
-  start_refresh: { args: { force: boolean }; result: undefined };
+  start_refresh: { args: { force: boolean; email: string | null }; result: undefined };
   start_add_account: { args: undefined; result: undefined };
   submit_auth_code: { args: { code: string }; result: undefined };
   cancel_add_account: { args: undefined; result: undefined };
@@ -120,7 +120,7 @@ export const tauriBridge: Bridge = {
   },
   openUrl: (url) => openUrl(url),
 
-  startRefresh: (force) => call('start_refresh', { force }),
+  startRefresh: (force, email) => call('start_refresh', { force, email: email ?? null }),
   startAddAccount: () => call('start_add_account'),
   submitAuthCode: (code) => call('submit_auth_code', { code }),
   cancelAddAccount: () => call('cancel_add_account'),

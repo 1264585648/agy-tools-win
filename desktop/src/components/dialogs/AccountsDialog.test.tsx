@@ -244,7 +244,7 @@ describe('AccountsDialog', () => {
     expect(alice.getByText(/登录校验反复失败，请重新登录/)).toBeInTheDocument();
     expect(alice.getByRole('button', { name: '重新登录' })).toBeInTheDocument();
     await user.click(alice.getByRole('button', { name: '刷新' }));
-    expect(refresh).toHaveBeenCalledWith(true);
+    expect(refresh).toHaveBeenCalledWith(true, 'alice@gmail.com');
   });
 
   it('offers refresh and re-login on first auth_failed and refresh on timeout', async () => {

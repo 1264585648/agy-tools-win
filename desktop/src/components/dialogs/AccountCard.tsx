@@ -241,7 +241,7 @@ export function AccountCard({ account, now }: { account: Account; now: number })
                     icon={<Icon name="refresh" size={13} />}
                     disabled={refreshing}
                     onClick={() => {
-                      void refreshQuota(true);
+                      void refreshQuota(true, account.email);
                     }}
                   >
                     刷新

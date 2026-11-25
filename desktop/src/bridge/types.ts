@@ -62,7 +62,7 @@ export interface Bridge {
   openUrl: (url: string) => Promise<void>;
 
   /** Progress arrives through `onRefresh`; the promise settles once the run has started. */
-  startRefresh: (force: boolean) => Promise<void>;
+  startRefresh: (force: boolean, email?: string) => Promise<void>;
   /** Progress arrives through `onAddAccount`. */
   startAddAccount: () => Promise<void>;
   submitAuthCode: (code: string) => Promise<void>;

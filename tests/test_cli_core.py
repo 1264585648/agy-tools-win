@@ -262,5 +262,24 @@ class LaunchCommandTest(CoreCommandTest):
         self.assertEqual((old.exists(), new.exists()), (False, True))
 
 
+class RefreshCommandTest(CoreCommandTest):
+    def test_refresh_email_targets_single_account_and_rejects_unknown(self) -> None:
+        plan = write_plan(self.tmp, [{"exit_code": 0}])
+        with mock.patch.dict(os.environ, {"FAKE_AGY_PLAN": str(plan)}):
+            code, out, _ = self.run_command("refresh", "--force", "--email", B)
+        self.assertEqual(code, 0)
+        events = self.lines(out)
+        progress = [e for e in events if e.get("event") == "progress"]
+        self.assertTrue(progress)
+        self.assertTrue(
+            all(e == {"event": "progress", "position": 1, "total": 1, "email": B} for e in progress)
+        )
+        self.assertEqual(events[-1], {"event": "done"})
+
+        bad_code, bad_out, _ = self.run_command("refresh", "--force", "--email", "nobody@x.com")
+        self.assertEqual(bad_code, 1)
+        self.assertEqual(self.lines(bad_out), [{"error": "账号 nobody@x.com 不在账号列表中"}])
+
+
 if __name__ == "__main__":
     unittest.main()

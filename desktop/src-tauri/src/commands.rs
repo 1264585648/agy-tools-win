@@ -71,15 +71,23 @@ pub async fn default_directory() -> Result<String, String> {
 }
 
 #[tauri::command]
-pub async fn start_refresh(app: AppHandle, force: bool) -> Result<(), String> {
+pub async fn start_refresh(
+    app: AppHandle,
+    force: bool,
+    email: Option<String>,
+) -> Result<(), String> {
     blocking(move || {
-        let args: &[&str] = if force {
-            &["refresh", "--force"]
-        } else {
-            &["refresh"]
-        };
+        let mut args: Vec<String> = vec!["refresh".to_string()];
+        if force {
+            args.push("--force".to_string());
+        }
+        if let Some(target) = email.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+            args.push("--email".to_string());
+            args.push(target);
+        }
+        let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
         app.state::<Streams>()
-            .start(&app, Kind::Refresh, args)
+            .start(&app, Kind::Refresh, &arg_refs)
             .map(|_| ())
     })
     .await

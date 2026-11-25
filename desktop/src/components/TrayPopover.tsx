@@ -113,7 +113,7 @@ function PopoverAccountCard({
             className="tray-relogin"
             disabled={refreshing}
             onClick={() => {
-              void useAccounts.getState().refreshQuota(true);
+              void useAccounts.getState().refreshQuota(true, account.email);
             }}
           >
             刷新

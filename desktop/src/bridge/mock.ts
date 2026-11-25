@@ -222,11 +222,14 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
     pickDirectory: () => answer(`${home}/projects/picked-folder`),
     openUrl: () => answer(undefined),
 
-    startRefresh: () => {
+    startRefresh: (_force, email) => {
       if (refreshing) return answer(undefined);
       refreshing = true;
-      const total = snapshot.accounts.length;
-      snapshot.accounts.forEach((item, index) => {
+      const targets = email
+        ? snapshot.accounts.filter((item) => item.email === email)
+        : snapshot.accounts;
+      const total = targets.length;
+      targets.forEach((item, index) => {
         later(120 * (index + 1), () => {
           refresh.emit({ event: 'progress', position: index + 1, total, email: item.email });
         });
