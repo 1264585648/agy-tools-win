@@ -1,26 +1,26 @@
-# bin — 命令行入口
+# bin — CLI Entrypoints
 
-> 整体架构：[ARCHITECTURE.md](../ARCHITECTURE.md) · 上级模块：[agy-tools 仓库根](../_ARCH.md)
+> Overall Architecture: [ARCHITECTURE.md](../ARCHITECTURE.md) · Parent Module: [agy-tools Root](../_ARCH.md)
 
-## 架构概述
+## Overview
 
-把仓库根放进 sys.path 后转交 agylib 的命令行入口；桌面应用也打包其中的 agy-core。
-两个 sh 脚本是 agy 的钩子；guard 钩子在每次模型调用前运行，所以只做最少的事。
+Thin executable wrappers that add the repository root to `sys.path` and delegate to `agylib` entrypoints; `agy-core` is also bundled directly into the desktop application package.
+The two `.sh` hook scripts run directly inside `agy` lifecycle hooks (`PreInvocation` runs before every model call and stays minimal).
 
-## 文件清单
+## File Inventory
 
-| 文件 | 地位 | 职责 | I/O/P |
+| File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `agy-auto` | 核心 | agy-auto 启动脚本。用户在终端运行的入口：转交 agylib.cli_auto；带 --guard 时只走 guard，避免为每次模型调用导入监管器。 | ✅ |
-| `agy-auto-guard` | 核心 | PreInvocation 钩子脚本。已受监管或有意放行的会话直接回答 {}，其余转交 agy-auto --guard 做一次性提示。 | ✅ |
-| `agy-auto-hook` | 核心 | Stop 钩子脚本。把事件载荷交给启动该 agy 的监管器，并始终回答 {}，不改变 agy 自身行为。 | ✅ |
-| `agy-core` | 核心 | agy-core 启动脚本。桌面应用调用的核心入口：先检查 Python 版本，再转交 agylib.cli_core。 | ✅ |
-| `agy-use` | 辅助 | agy-use 启动脚本。转交 agylib.cli_account.use_main，切换当前登录的 agy 账号。 | ✅ |
-| `agy-who` | 辅助 | agy-who 启动脚本。转交 agylib.cli_account.who_main，打印当前登录的 agy 账号。 | ✅ |
-| `agyq` | 辅助 | agyq 启动脚本。转交 agylib.cli_quota.main，显示所有账号的额度概览。 | ✅ |
+| `agy-auto` | Core | `agy-auto` CLI wrapper delegating to `agylib.cli_auto`; fast-paths `--guard` so pre-invocation checks avoid importing the supervisor. | ✅ |
+| `agy-auto-guard` | Core | `PreInvocation` hook script: answers `{}` immediately for supervised or dismissed sessions, otherwise runs `agy-auto --guard` once. | ✅ |
+| `agy-auto-hook` | Core | `Stop` hook script forwarding stop payloads to the supervising `AGY_AUTO_EVENTS` file while always replying `{}`. | ✅ |
+| `agy-core` | Core | `agy-core` CLI wrapper used by the desktop app: checks Python ≥ 3.10 before importing `agylib.cli_core`. | ✅ |
+| `agy-use` | Helper | `agy-use` wrapper delegating to `agylib.cli_account.use_main` to switch the active `agy` account login. | ✅ |
+| `agy-who` | Helper | `agy-who` wrapper delegating to `agylib.cli_account.who_main` to print the current active `agy` account. | ✅ |
+| `agyq` | Helper | `agyq` wrapper delegating to `agylib.cli_quota.main` to render single or multi-account quota overviews. | ✅ |
 
-## 模块依赖
+## Module Dependencies
 
-- 依赖：[`agylib`](../agylib/_ARCH.md)
-- 被依赖：无
-- 外部库：无，只用 Python 标准库
+- Depends on: [`agylib`](../agylib/_ARCH.md)
+- Used by: None
+- External libraries: None (Python standard library only)

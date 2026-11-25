@@ -1,30 +1,31 @@
-# ui — 通用控件
+# ui — Shared UI Primitives
 
-> 整体架构：[ARCHITECTURE.md](../../../../ARCHITECTURE.md) · 上级模块：[components — 界面](../_ARCH.md)
+> Overall Architecture: [ARCHITECTURE.md](../../../../ARCHITECTURE.md) · Parent Module: [components — UI Components](../_ARCH.md)
 
-## 架构概述
+## Overview
 
-不含业务规则的通用控件：按钮、对话框外壳、图标、开关、额度条、头像、徽标与提示。
+Business-agnostic UI building blocks shared across views and dialogs: buttons, modal frames, icons, switches, quota bars, avatars, badges, and toast notifications.
 
-## 文件清单
+## File Inventory
 
-| 文件 | 地位 | 职责 | I/O/P |
+| File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `Avatar.tsx` | 辅助 | 账号头像。账号邮箱的首字母，底色取自该账号的固定颜色。 | ✅ |
-| `BrandMark.tsx` | 辅助 | 应用品牌徽标。与桌面图标同源的「黑曜石轨道星芒」矢量标志，用于空状态引导等品牌展示位。 | ✅ |
-| `Button.tsx` | 辅助 | 按钮。统一样式的按钮。 | ✅ |
-| `Dialog.test.tsx` | 测试 | 对话框外壳：焦点的进入与归还、Tab 循环、点击外部关闭，以及必须先完成时不可关闭。 | — |
-| `Dialog.tsx` | 辅助 | 对话框外壳。统一的对话框外壳：标题、页脚、Esc 与点击外部关闭、叠放时下层不可操作。 | ✅ |
-| `Gemini4Badge.tsx` | 辅助 | Gemini 4 徽标。账号是否支持 Gemini 4 的标记，所有账号出现处外观一致；未知时不显示。 | ✅ |
-| `Icon.tsx` | 辅助 | 图标。界面用到的全部图标。 | ✅ |
-| `QuotaBar.tsx` | 辅助 | 额度条。按剩余百分比与状态着色的额度条。 | ✅ |
-| `Spinner.tsx` | 辅助 | 加载指示。加载中的转圈。 | ✅ |
-| `Switch.tsx` | 辅助 | 开关。带无障碍标签的开关。 | ✅ |
-| `TierBadge.tsx` | 辅助 | 会员等级徽标。账号订阅等级（Ultra / Pro / Free）的统一标记，所有账号出现处外观一致；未知时不显示。 | ✅ |
-| `Toasts.tsx` | 辅助 | 轻提示列表。显示界面状态里的轻提示，点击即可关闭。 | ✅ |
+| `Avatar.tsx` | Helper | Account avatar circle displaying initial letter over the account's assigned deterministic color. | ✅ |
+| `BrandMark.tsx` | Helper | Vector brand emblem matching the app icon for empty workspace and onboarding screens. | ✅ |
+| `Button.tsx` | Helper | Styled button primitive supporting primary/ghost/small variants and leading icons. | ✅ |
+| `Dialog.test.tsx` | Test | Modal container tests verifying focus trap, Tab cycling, backdrop dismissal, and required-flow locking. | — |
+| `Dialog.tsx` | Helper | Standard modal shell with title bar, footer actions, Escape/backdrop handling, and focus management across stacked modals. | ✅ |
+| `Gemini4Badge.tsx` | Helper | Unified badge indicating Gemini 4 Neon and Gemini 4 Carbon availability across cards and pickers (hidden when unknown). | ✅ |
+| `Icon.tsx` | Helper | Inline SVG icon set used throughout the UI. | ✅ |
+| `QuotaBar.tsx` | Helper | Color-coded remaining quota progress bar styled by threshold and health state. | ✅ |
+| `Spinner.tsx` | Helper | Compact spinning loading indicator. | ✅ |
+| `Switch.tsx` | Helper | Accessible toggle switch component. | ✅ |
+| `TierBadge.tsx` | Helper | Unified subscription badge rendering `Ultra`, `Pro`, or `Free` consistently wherever accounts appear (hidden when unknown). | ✅ |
+| `Toasts.tsx` | Helper | Dismissible toast notification stack driven by UI store state. | ✅ |
+| `WaveBars.tsx` | Helper | Three-bar staggered equalizer animation marking actively executing sessions and accounts. | ✅ |
 
-## 模块依赖
+## Module Dependencies
 
-- 依赖：[`desktop/src/domain`](../../domain/_ARCH.md)、[`desktop/src/state`](../../state/_ARCH.md)
-- 被依赖：[`desktop/src`](../../_ARCH.md)、[`desktop/src/components`](../_ARCH.md)、[`desktop/src/components/dialogs`](../dialogs/_ARCH.md)
-- 外部库：`react`
+- Depends on: [`desktop/src/domain`](../../domain/_ARCH.md), [`desktop/src/state`](../../state/_ARCH.md)
+- Used by: [`desktop/src`](../../_ARCH.md), [`desktop/src/components`](../_ARCH.md), [`desktop/src/components/dialogs`](../dialogs/_ARCH.md)
+- External libraries: `react`

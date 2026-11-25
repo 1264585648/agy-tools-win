@@ -1,24 +1,24 @@
-# bridge — 后端桥
+# bridge — Backend Bridge
 
-> 整体架构：[ARCHITECTURE.md](../../../ARCHITECTURE.md) · 上级模块：[desktop/src — 前端](../_ARCH.md)
+> Overall Architecture: [ARCHITECTURE.md](../../../ARCHITECTURE.md) · Parent Module: [desktop/src — Frontend](../_ARCH.md)
 
-## 架构概述
+## Overview
 
-前端对后端的唯一出口：接口（types）、Tauri 实现（tauri）与浏览器里的模拟实现（mock、mock-data）。
-index 只加载一个：Tauri 窗口里用真实桥，否则用模拟桥。
+Single backend gateway for the frontend: TypeScript contract (`types`), real Tauri implementation (`tauri`), and browser simulation (`mock`, `mock-data`).
+`index.ts` selects one active bridge: Tauri in the desktop app, or the mock bridge in a standalone browser.
 
-## 文件清单
+## File Inventory
 
-| 文件 | 地位 | 职责 | I/O/P |
+| File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `index.ts` | 核心 | 后端桥入口。只加载一个后端桥：Tauri 窗口里用真实桥，普通浏览器里用模拟桥。 | ✅ |
-| `mock-data.ts` | 辅助 | 模拟桥样例数据。模拟桥使用的账号、额度与模型清单样例，形状与核心的回答一致。 | ✅ |
-| `mock.ts` | 辅助 | 模拟后端桥。在普通浏览器里预览界面、也供测试使用的模拟后端：账号、额度刷新、添加账号与会话（输入 /exhaust、/fail、/exit 演示结局）。 | ✅ |
-| `tauri.ts` | 核心 | Tauri 后端桥。把桥接口映射到 Tauri 的命令与事件，失败统一成用户能读懂的句子。 | ✅ |
-| `types.ts` | 核心 | 后端桥接口。前端对后端的全部要求：命令、流式事件与订阅；真实桥与模拟桥都实现它。 | ✅ |
+| `index.ts` | Core | Bridge selector returning the real Tauri bridge inside Tauri windows and the simulated bridge in browsers. | ✅ |
+| `mock-data.ts` | Helper | Sample snapshot, account, quota, and model catalog fixtures matching the Python core schema for mock previews and tests. | ✅ |
+| `mock.ts` | Helper | Simulated backend supporting account quotas, refresh events, account onboarding, and scripted interactive sessions (`/exhaust`, `/fail`, `/exit`). | ✅ |
+| `tauri.ts` | Core | Tauri bridge mapping interface methods to Tauri commands/events and normalizing failures into readable user messages. | ✅ |
+| `types.ts` | Core | Complete `Bridge` contract covering commands, streaming events, and subscriptions implemented by both Tauri and mock bridges. | ✅ |
 
-## 模块依赖
+## Module Dependencies
 
-- 依赖：[`desktop/src/domain`](../domain/_ARCH.md)
-- 被依赖：[`desktop/src`](../_ARCH.md)、[`desktop/src/components`](../components/_ARCH.md)、[`desktop/src/components/dialogs`](../components/dialogs/_ARCH.md)、[`desktop/src/state`](../state/_ARCH.md)、[`desktop/src/test`](../test/_ARCH.md)
-- 外部库：`@tauri-apps/api`、`@tauri-apps/plugin-dialog`、`@tauri-apps/plugin-opener`
+- Depends on: [`desktop/src/domain`](../domain/_ARCH.md)
+- Used by: [`desktop/src`](../_ARCH.md), [`desktop/src/components`](../components/_ARCH.md), [`desktop/src/components/dialogs`](../components/dialogs/_ARCH.md), [`desktop/src/state`](../state/_ARCH.md), [`desktop/src/test`](../test/_ARCH.md)
+- External libraries: `@tauri-apps/api`, `@tauri-apps/plugin-dialog`, `@tauri-apps/plugin-opener`

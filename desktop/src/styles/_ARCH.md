@@ -1,23 +1,26 @@
-# styles — 样式
+# styles — Global Stylesheets
 
-> 整体架构：[ARCHITECTURE.md](../../../ARCHITECTURE.md) · 上级模块：[desktop/src — 前端](../_ARCH.md)
+> Overall Architecture: [ARCHITECTURE.md](../../../ARCHITECTURE.md) · Parent Module: [desktop/src — Frontend](../_ARCH.md)
 
-## 架构概述
+## Overview
 
-全局 CSS，由 main.tsx 按顺序引入：先设计变量与基础，再通用控件，最后各区域。
+Ordered global CSS stylesheets imported in sequence by `main.tsx`: design tokens and base rules first, shared UI primitives second, and feature-specific layouts last.
 
-## 文件清单
+## File Inventory
 
-| 文件 | 地位 | 职责 | I/O/P |
+| File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `accounts.css` | 辅助 | 账号卡片与账号管理对话框样式。 | — |
-| `base.css` | 辅助 | 全局基础样式与整体布局。 | — |
-| `dialog.css` | 辅助 | 对话框外壳与表单字段样式。 | — |
-| `dialogs.css` | 辅助 | 各对话框内容样式：启动画面、账号选择等。 | — |
-| `sidebar.css` | 辅助 | 侧栏样式：会话列表与账号概览。 | — |
-| `stage.css` | 辅助 | 舞台样式：空状态、提示条与终端区域。 | — |
-| `tokens.css` | 辅助 | 设计变量：颜色、边框与文字色，深色为基础，浅色外观按系统设置覆盖。 | — |
-| `ui.css` | 辅助 | 通用控件样式：按钮、转圈、开关、额度条与头像。 | — |
+| `accounts.css` | Helper | Account cards, badge pills, and Account Management dialog styles. | — |
+| `base.css` | Helper | Global base typography, reset rules, and top-level flex layout. | — |
+| `dialog.css` | Helper | Shared modal dialog container, backdrop, header/footer, and form field styles. | — |
+| `dialogs.css` | Helper | Dialog-specific styling for boot splash, New Session picker, and Account Choice cards. | — |
+| `sidebar.css` | Helper | Left sidebar, session list rows, and bottom account summary panel styles. | — |
+| `stage.css` | Helper | Main workspace stage, empty guide, banners, and terminal container styles. | — |
+| `tokens.css` | Helper | CSS custom properties defining dark base palette and system-aware light-mode overrides. | — |
+| `tray.css` | Helper | Compact menu bar tray popover window layout, cards, badges, and action pills. | — |
+| `ui.css` | Helper | Reusable UI primitive styles for buttons, spinners, switches, quota bars, and avatars. | — |
 
-## 模块依赖
+## Module Dependencies
 
+- Depends on: None
+- Used by: [`desktop/src`](../_ARCH.md) (`main.tsx`)

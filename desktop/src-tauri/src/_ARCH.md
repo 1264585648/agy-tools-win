@@ -1,30 +1,30 @@
-# src — Rust 源码
+# src — Rust Shell Source
 
-> 整体架构：[ARCHITECTURE.md](../../../ARCHITECTURE.md) · 上级模块：[desktop/src-tauri — Rust 外壳](../_ARCH.md)
+> Overall Architecture: [ARCHITECTURE.md](../../../ARCHITECTURE.md) · Parent Module: [desktop/src-tauri — Rust Shell](../_ARCH.md)
 
-## 架构概述
+## Overview
 
-commands 是窗口能调用的全部命令；它把短命令交给 core，流式任务交给 stream，终端会话交给 sessions。
-proc、pty、shell_env、status 是这些模块共用的底层。
+`commands` exposes all Tauri RPC entrypoints for the frontend, routing short JSON queries to `core`, long-running JSONL commands to `stream`, and interactive PTY terminals to `sessions`.
+`proc`, `pty`, `shell_env`, and `status` provide shared low-level infrastructure.
 
-## 文件清单
+## File Inventory
 
-| 文件 | 地位 | 职责 | I/O/P |
+| File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `commands.rs` | 核心 | 窗口命令。窗口能让后端做的事：短命令（含健康检查、账号、历史对话等）转交核心，流式任务与终端会话交给各自的管理器；任何会等待进程或登录 shell 的工作都不占主线程，失败以用户能读懂的句子返回。 | ✅ |
-| `core.rs` | 核心 | Python 核心调用。找到 agy-core（应用包内，开发版回退到源码目录），以用户的登录 shell 环境运行短命令并取回 JSON。 | ✅ |
-| `lib.rs` | 核心 | 应用装配。注册插件、窗口命令与菜单；还有会话在运行时，关窗或退出先请窗口确认；退出时收尾会话与流式任务，启动时清理过期的状态文件。 | ✅ |
-| `main.rs` | 辅助 | 进程入口。调用库的 run 启动应用；发布版不弹出控制台窗口。 | ✅ |
-| `menu.rs` | 辅助 | 原生菜单栏。构建应用（含「关于」元数据）、会话、编辑、视图、窗口菜单；窗口关心的菜单项由 lib.rs 以 menu 事件转发。 | ✅ |
-| `proc.rs` | 辅助 | 带期限的子进程。运行子进程直到结束或超时（超时即杀掉），收集标准输出与错误输出，不等待仍握着管道的后台进程。 | ✅ |
-| `pty.rs` | 核心 | 伪终端子进程。在伪终端里按给定环境、目录与尺寸启动子进程，交出读写两端与调整大小所需的句柄。 | ✅ |
-| `sessions.rs` | 核心 | 终端会话管理。每个会话一个伪终端，里面运行 agy-core launch；终端字节经原始通道送到窗口，状态变化与会话结束以事件通知；结束会话先请核心停止 agy，不行再杀进程组。 | ✅ |
-| `shell_env.rs` | 核心 | 登录 shell 环境。取得用户登录 shell 的环境（补全 PATH 与 UTF-8 locale）并只解析一次，核心与终端都以它启动。 | ✅ |
-| `status.rs` | 核心 | 会话状态文件。每个会话的核心进程维护一个状态文件；这里定位它、发现其变化，并清理过期的文件。 | ✅ |
-| `stream.rs` | 核心 | 流式核心命令。运行边执行边逐行汇报进度的核心命令（刷新额度、添加账号），每行 JSON 转发给窗口，进程结束后再发一条 exit 事件；添加账号还能接收窗口的输入。 | ✅ |
+| `commands.rs` | Core | Tauri command handlers delegating short queries (`health`, `accounts`, `conversations`, `set_rotation`, `remove_account`), streaming jobs, and PTY sessions off the main thread with human-readable error strings. | ✅ |
+| `core.rs` | Core | Python core executor resolving `agy-core` (app bundle resources or dev tree) and running short JSON subcommands under the user's login shell environment. | ✅ |
+| `lib.rs` | Core | App builder registering plugins, commands, native menu & tray icon, quit confirmation while sessions are live, teardown cleanup, and stale status file pruning. | ✅ |
+| `main.rs` | Helper | Binary entrypoint invoking `lib::run` with Windows console suppression in release builds. | ✅ |
+| `menu.rs` | Helper | Native macOS menu bar builder (App About metadata, Session, Edit, View, Window menus) forwarding selections via `lib.rs` menu events. | ✅ |
+| `proc.rs` | Helper | Bounded-timeout process runner collecting stdout/stderr cleanly without hanging on orphaned background pipe holders. | ✅ |
+| `pty.rs` | Core | Cross-platform PTY spawner opening pseudo-terminal pairs with explicit environment, cwd, initial dimensions, read/write streams, and resize handles. | ✅ |
+| `sessions.rs` | Core | Active session manager pairing one PTY running `agy-core launch` per session, forwarding raw terminal bytes via Tauri channels, watching status files, and gracefully stopping `agy` or process trees. | ✅ |
+| `shell_env.rs` | Core | Login shell environment resolver capturing user `PATH` and UTF-8 locale once for consistent CLI execution. | ✅ |
+| `status.rs` | Core | Watches per-session `SessionStatus` JSON files emitted by the core, emits changes to the UI, and prunes expired state files. | ✅ |
+| `stream.rs` | Core | Streaming task manager running `agy-core refresh` and `agy-core add-account`, emitting JSONL lines and final `exit` events, and piping auth codes to stdin. | ✅ |
 
-## 模块依赖
+## Module Dependencies
 
-- 依赖：无
-- 被依赖：无
-- 外部库：`libc`、`portable_pty`、`serde`、`serde_json`、`tauri`
+- Depends on: None
+- Used by: None
+- External libraries: `libc`, `portable_pty`, `serde`, `serde_json`, `tauri`

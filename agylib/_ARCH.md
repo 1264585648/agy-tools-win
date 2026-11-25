@@ -1,62 +1,61 @@
-# agylib — Python 核心
+# agylib — Python Core
 
-> 整体架构：[ARCHITECTURE.md](../ARCHITECTURE.md) · 上级模块：[agy-tools 仓库根](../_ARCH.md)
+> Overall Architecture: [ARCHITECTURE.md](../ARCHITECTURE.md) · Parent Module: [agy-tools Root](../_ARCH.md)
 
-## 架构概述
+## Overview
 
-只用标准库：账号槽位与额度、每账号模型清单、会话监管与换号、钩子与命令行。
-命令行（bin）与桌面应用都经它工作；桌面应用只通过 agy-core 的 JSON 与逐行事件使用它。
-跨模块方案见下方两份技术方案文档。
+Pure Python standard-library core managing Keychain slots and quotas, per-account model catalogs, session supervision and account switching, hooks, and CLI commands.
+Both terminal entrypoints (`bin`) and the desktop app run on top of it; the desktop app communicates exclusively through `agy-core` JSON outputs and line-delimited JSON events.
+Cross-module designs are documented in the two architecture guides below:
+[MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_SYSTEM.md) (Per-Account Model Catalog) and [ACCOUNT_ROTATION_SYSTEM.md](ACCOUNT_ROTATION_SYSTEM.md) (Account Rotation).
 
-详细设计请参考 [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_SYSTEM.md)（每账号模型清单）、[ACCOUNT_ROTATION_SYSTEM.md](ACCOUNT_ROTATION_SYSTEM.md)（账号轮换）。
+## File Inventory
 
-## 文件清单
-
-| 文件 | 地位 | 职责 | I/O/P |
+| File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `ACCOUNT_ROTATION_SYSTEM.md` | 文档 | 账号轮换方案：额度耗尽的判定、换号的选择与槽位切换、固定账号与自动轮换的区别。 | — |
-| `MODEL_CATALOG_SYSTEM.md` | 文档 | 每账号模型清单方案：清单的来源、缓存、刷新节奏，以及轮换、启动与续接如何据此选号。 | — |
-| `__init__.py` | 辅助 | 包入口。导入时检查 Python 版本，过旧则明确说出原因。 | ✅ |
-| `accounts.py` | 核心 | 钥匙串槽位与账号仓库。agy 当前登录所在的钥匙串槽位、各账号的登录备份、账号列表与自动轮换名单；换号期间持有跨进程槽位锁。 | ✅ |
-| `add_account.py` | 核心 | 添加账号流程。借 agy 自带的 Google 登录往清空的槽位里登录，取得新账号后写入备份与账号列表。 | ✅ |
-| `agy_process.py` | 核心 | agy 子进程。启动 agy 并为它备好事件文件，请它退出，并回收它留下的辅助进程。 | ✅ |
-| `argv.py` | 核心 | 命令行参数判定。判断哪些 agy 调用可由监管器接管，并生成续接会话所需的参数。 | ✅ |
-| `backoff.py` | 核心 | 失败退避。额度探测与模型清单获取共用同一条曲线：一次失败说明不了账号本身，所以先快重试；持续失败就越等越久，不让一个出问题的账号在每次刷新时都占用钥匙串槽位。 | ✅ |
-| `catalog.py` | 核心 | 每账号模型清单。记录每个账号可选的模型（agy models 的结果）、取得时间与失败退避，并落盘缓存。 | ✅ |
-| `cli_account.py` | 辅助 | 账号查看与切换命令。agy-who / agy-use：显示和切换当前登录的 agy 账号。 | ✅ |
-| `cli_auto.py` | 核心 | agy-auto 入口。决定是否监管 agy 会话，并处理钩子安装、自检与状态查看等子命令。 | ✅ |
-| `cli_core.py` | 核心 | agy-core 命令行。桌面应用驱动一切所用的命令行：短命令输出一个 JSON，长任务逐行输出事件，launch 在终端里监管一个会话。 | ✅ |
-| `cli_quota.py` | 辅助 | 额度概览命令。agyq：显示所有账号（缓存）或当前账号的额度，必要时先刷新。 | ✅ |
-| `cloud_relay.py` | 核心 | Cloud Code 旁路采集。在 agy 探测期间用本机回环中继透传请求，零额外请求地提取账号会员类型、地区码与模型标签。 | ✅ |
-| `conversation_meta.py` | 核心 | 对话元数据。从 agy 启动日志与本地只读摘要库读取会话的对话 id、标题与执行状态。 | ✅ |
-| `errors.py` | 辅助 | 面向用户的错误。带用户可读文案与技术细节的异常基类。 | ✅ |
-| `events.py` | 核心 | Stop 事件解析。解析 agy 钩子送来的 Stop 事件并判定是否额度耗尽，按行增量读取事件文件。 | ✅ |
-| `fakecloud.py` | 辅助 | Cloud Code 假服务。本机回环服务：转发 agy 的请求，只对模型调用返回额度耗尽错误，供钩子自检使用。 | ✅ |
-| `guard.py` | 核心 | 未监管会话提示。为没有 agy-auto 监管的 agy 会话做一次性警告，且绝不拖慢 agy。 | ✅ |
-| `hooks.py` | 核心 | agy 钩子配置。安装、移除并检查 agy-auto 使用的 Stop 钩子与 guard 钩子。 | ✅ |
-| `inventory.py` | 核心 | 账号清单快照。汇总桌面应用要展示的账号信息：登录、是否参与轮换、额度与可选模型。 | ✅ |
-| `journal.py` | 辅助 | 切换日志与提醒。记录自动切换的决定，需要用户处理时发桌面通知；两者都不能拖垮会话。 | ✅ |
-| `launch.py` | 核心 | 会话启动。按所选账号（或自动选择）启动 agy，以 agy 自己的日志确认登录的账号，确认后才归还槽位。 | ✅ |
-| `paths.py` | 辅助 | 文件路径常量。所有 agy 工具共用的文件与目录位置。 | ✅ |
-| `probe.py` | 核心 | agy 探测运行。在槽位登录的账号下运行 agy 取额度或模型清单：隔离配置目录、拦截浏览器登录、可中途让出，并判定结束方式。 | ✅ |
-| `proctree.py` | 辅助 | 进程树工具。取进程的后代并回收，确保停止 agy 不留下它的辅助进程。 | ✅ |
-| `quota.py` | 核心 | 额度模型与解析。额度的数据结构，以及 agy /usage 报告的解析器。 | ✅ |
-| `refresh.py` | 核心 | 额度与清单刷新。逐账号在同一次槽位切换里探测额度并按需取模型清单，结果即时落盘，过程可被让出。 | ✅ |
-| `render.py` | 辅助 | 终端渲染。额度视图（单账号与全账号矩阵）的终端渲染。 | ✅ |
-| `roster.py` | 辅助 | 账号名单编辑。编辑账号列表与自动轮换名单，文件整体原子替换。 | ✅ |
-| `selection.py` | 核心 | 换号选择。额度用完时决定会话切到哪个账号：按所需模型过滤候选，跳过已拒绝账号，按家族额度排序。 | ✅ |
-| `selftest.py` | 辅助 | 钩子契约自检。用真实 agy 对假 Cloud Code 服务验证钩子契约是否仍然成立。 | ✅ |
-| `session_status.py` | 核心 | 会话状态文件。把一个会话的实时状态写成小 JSON 文件，供桌面应用监视。 | ✅ |
-| `status.py` | 辅助 | 监管状态查看。agy-auto --status：区分进程表里受监管与未受监管的 agy 会话。 | ✅ |
-| `supervisor.py` | 核心 | 会话监管器。在监管下运行 agy，额度用完时换账号续接；确认起始账号，区分固定账号与自动轮换，止损并为交互场景让出槽位。 | ✅ |
-| `supervisor_messages.py` | 辅助 | 监管提示文案。额度用完时监管器对用户说的话。 | ✅ |
-| `supervisor_settings.py` | 辅助 | 监管时间参数。受监管会话使用的各项时间参数。 | ✅ |
-| `terminal.py` | 辅助 | 终端复位。agy 子进程被杀或崩溃后复位 tty 模式。 | ✅ |
-| `termination.py` | 辅助 | 终止信号处理。让 SIGTERM 与 SIGHUP 触发 finally，避免槽位停在被借用的登录上。 | ✅ |
-| `usage_cache.py` | 核心 | 额度缓存。每个账号的额度缓存：每次探测的结果、按结果分档的新鲜度，以及某次失败时显示什么。 | ✅ |
+| `ACCOUNT_ROTATION_SYSTEM.md` | Doc | Account rotation architecture: exhaustion detection, selection, slot swapping, and pinned vs. automatic modes. | — |
+| `MODEL_CATALOG_SYSTEM.md` | Doc | Per-account model catalog design: data sources, cache cadence, and selection rules across launch, handoff, and UI. | — |
+| `__init__.py` | Helper | Package entrypoint; validates Python minimum version on import with a clear error message. | ✅ |
+| `accounts.py` | Core | Keychain slot and account store: active `agy` slot, per-account login backups, roster/pool loading, and cross-process slot lock. | ✅ |
+| `add_account.py` | Core | Account onboarding flow: clears a temporary slot to drive `agy`'s built-in Google OAuth login and saves backup + roster entries. | ✅ |
+| `agy_process.py` | Core | `agy` subprocess wrapper: starts `agy` with event files, stops gracefully, and reaps child helper processes. | ✅ |
+| `argv.py` | Core | CLI argument inspection and construction of `--conversation` / `--model` resume arguments. | ✅ |
+| `backoff.py` | Core | Failure backoff curve shared across quota probing and catalog fetching to limit Keychain slot lock contention. | ✅ |
+| `catalog.py` | Core | Per-account model catalog persistence, fetch timestamps, and consecutive failure tracking (`agy models`). | ✅ |
+| `cli_account.py` | Helper | CLI account commands: `agy-who` and `agy-use` to print or switch the active `agy` login. | ✅ |
+| `cli_auto.py` | Core | `agy-auto` CLI entrypoint: decides supervision eligibility and handles hook installation, `--selftest`, and `--status`. | ✅ |
+| `cli_core.py` | Core | `agy-core` CLI entrypoint backing the desktop app: single-JSON short commands, streaming JSONL tasks, and supervised `launch`. | ✅ |
+| `cli_quota.py` | Helper | `agyq` quota overview CLI displaying single or multi-account cached/live quota matrices. | ✅ |
+| `cloud_relay.py` | Core | Read-only local loopback relay during `agy` probes, passively extracting subscription tier, region code, and model tags. | ✅ |
+| `conversation_meta.py` | Core | Conversation metadata reader extracting conversation IDs, titles, run status, and structured 401/network errors from `agy` logs and summaries. | ✅ |
+| `errors.py` | Helper | User-facing error base class separating readable UI/CLI copy from internal log details. | ✅ |
+| `events.py` | Core | Stop hook event parser classifying quota exhaustion and auth/network failures via incremental line tailing. | ✅ |
+| `fakecloud.py` | Helper | Local stub Cloud Code server returning quota exhaustion on model calls for hook contract self-testing. | ✅ |
+| `guard.py` | Core | Unsupervised session warning emitter ensuring minimal startup latency and non-blocking execution. | ✅ |
+| `hooks.py` | Core | Installs, checks, and uninstalls `agy-auto`'s `Stop` and `PreInvocation` entries in `~/.gemini/config/hooks.json`. | ✅ |
+| `inventory.py` | Core | Builds desktop account inventory snapshots combining login presence, rotation state, tier, region, quotas, and model catalogs. | ✅ |
+| `journal.py` | Helper | Best-effort rotation audit logger and macOS desktop notification dispatcher. | ✅ |
+| `launch.py` | Core | Session startup orchestrator selecting initial account, verifying authenticated email from logs, and restoring the Keychain slot. | ✅ |
+| `paths.py` | Helper | Canonical filesystem paths for caches, locks, rosters, logs, and binaries shared across tools. | ✅ |
+| `probe.py` | Core | Isolated `agy` probing runner capturing quotas/models, intercepting browser OAuth prompts, and supporting background yielding. | ✅ |
+| `proctree.py` | Helper | Process tree inspection and cleanup ensuring stopped `agy` runs leave no orphan helper processes. | ✅ |
+| `quota.py` | Core | Quota domain structures and parser for `agy /usage` reports. | ✅ |
+| `refresh.py` | Core | Sequential quota & model refresh coordinator flushing per-account updates immediately and yielding on slot contention. | ✅ |
+| `render.py` | Helper | Terminal renderer producing color/plain single-account and multi-account quota matrix views. | ✅ |
+| `roster.py` | Helper | Atomic roster and manual-only list editors (`accounts.txt` / `manual_only.txt`). | ✅ |
+| `selection.py` | Core | Account selection engine filtering capable candidates, skipping refused accounts, and ranking by family quota. | ✅ |
+| `selftest.py` | Helper | End-to-end hook contract verifier running real `agy` against `fakecloud`. | ✅ |
+| `session_status.py` | Core | Atomic JSON writer tracking per-session phase, model, account, and status messages for the desktop app. | ✅ |
+| `status.py` | Helper | Process inspector behind `agy-auto --status` distinguishing supervised and plain `agy` processes. | ✅ |
+| `supervisor.py` | Core | Session supervisor driving execution, quota exhaustion handoffs, pinned vs. auto policies, circuit breaking, and slot restoration. | ✅ |
+| `supervisor_messages.py` | Helper | User-facing terminal/status notices emitted when quota is exhausted or switching occurs. | ✅ |
+| `supervisor_settings.py` | Helper | Timing thresholds and retry parameters for supervised sessions. | ✅ |
+| `terminal.py` | Helper | Terminal TTY restoration helpers guarding against crashed `agy` runs leaving raw mode active. | ✅ |
+| `termination.py` | Helper | Signal handlers turning `SIGTERM` / `SIGHUP` into clean unwinds so borrowed Keychain slots are never left behind. | ✅ |
+| `usage_cache.py` | Core | Persistent quota cache tracking tiered freshness TTLs, consecutive failure backoffs, and stale fallback views. | ✅ |
 
-## 模块依赖
+## Module Dependencies
 
-- 依赖：无
-- 被依赖：[`bin`](../bin/_ARCH.md)、[`tests`](../tests/_ARCH.md)
-- 外部库：无，只用 Python 标准库
+- Depends on: None
+- Used by: [`bin`](../bin/_ARCH.md), [`tests`](../tests/_ARCH.md)
+- External libraries: None (Python standard library only)

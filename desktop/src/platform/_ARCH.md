@@ -1,19 +1,19 @@
-# platform — 平台适配
+# platform — Platform Adapters
 
-> 整体架构：[ARCHITECTURE.md](../../../ARCHITECTURE.md) · 上级模块：[desktop/src — 前端](../_ARCH.md)
+> Overall Architecture: [ARCHITECTURE.md](../../../ARCHITECTURE.md) · Parent Module: [desktop/src — Frontend](../_ARCH.md)
 
-## 架构概述
+## Overview
 
-弥补运行环境的缺陷：macOS 触控板上颠倒的按下与抬起。
+Workarounds for host WebView/platform quirks, specifically out-of-order `mouseup`/`mousedown` tap events on macOS trackpads.
 
-## 文件清单
+## File Inventory
 
-| 文件 | 地位 | 职责 | I/O/P |
+| File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `swappedClicks.test.ts` | 测试 | 颠倒的按下与抬起补发点击，其余事件不受影响。 | — |
-| `swappedClicks.ts` | 辅助 | 触控板点击修复。macOS 触控板上极快的轻点有时以「先抬起后按下」到达页面，不会成为点击；这里补发应有的点击。 | ✅ |
+| `swappedClicks.test.ts` | Test | Verifies synthetic click synthesis on swapped mouseup/mousedown sequences without affecting normal clicks. | — |
+| `swappedClicks.ts` | Helper | Trackpad tap fix translating ultra-fast macOS WebView taps where `mouseup` arrives before `mousedown` into proper click events. | ✅ |
 
-## 模块依赖
+## Module Dependencies
 
-- 依赖：无
-- 被依赖：[`desktop/src`](../_ARCH.md)
+- Depends on: None
+- Used by: [`desktop/src`](../_ARCH.md)

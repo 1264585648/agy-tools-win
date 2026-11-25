@@ -1,21 +1,21 @@
-# tests — Rust 集成测试
+# tests — Rust Integration Tests
 
-> 整体架构：[ARCHITECTURE.md](../../../ARCHITECTURE.md) · 上级模块：[desktop/src-tauri — Rust 外壳](../_ARCH.md)
+> Overall Architecture: [ARCHITECTURE.md](../../../ARCHITECTURE.md) · Parent Module: [desktop/src-tauri — Rust Shell](../_ARCH.md)
 
-## 架构概述
+## Overview
 
-把窗口权限与窗口设置当数据检查，防止配置看似通过构建、运行时却失效。
+Data-level integration tests validating Tauri capability permissions and window settings so runtime regressions don't slip past compilation.
 
-## 文件清单
+## File Inventory
 
-| 文件 | 地位 | 职责 | I/O/P |
+| File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `capabilities.rs` | 测试 | 主窗口的权限（以数据形式检查）：打开链接必须带 URL 范围。 | — |
-| `window.rs` | 测试 | 主窗口的设置（以数据形式检查）：首次点击要能传到页面。 | — |
+| `capabilities.rs` | Test | Parses `capabilities/default.json` to ensure URL opener scopes and window capabilities remain properly constrained. | — |
+| `window.rs` | Test | Parses `tauri.conf.json` to ensure window properties (such as `acceptFirstMouse` / focus-click behavior) match expectations. | — |
 
-## 模块依赖
+## Module Dependencies
 
-- 依赖：无
-- 被依赖：无
-- 外部库：`serde_json`
-- 其他：把 `capabilities/default.json` 与 `tauri.conf.json` 当数据读取，不依赖 src 中的代码。
+- Depends on: None
+- Used by: None
+- External libraries: `serde_json`
+- Notes: Inspects `capabilities/default.json` and `tauri.conf.json` directly as JSON data without coupling to Rust `src` internals.

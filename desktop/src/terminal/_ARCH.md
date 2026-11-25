@@ -1,23 +1,23 @@
-# terminal — 终端
+# terminal — Managed Terminal
 
-> 整体架构：[ARCHITECTURE.md](../../../ARCHITECTURE.md) · 上级模块：[desktop/src — 前端](../_ARCH.md)
+> Overall Architecture: [ARCHITECTURE.md](../../../ARCHITECTURE.md) · Parent Module: [desktop/src — Frontend](../_ARCH.md)
 
-## 架构概述
+## Overview
 
-xterm 终端：每个会话一个托管实例放在 React 之外，外观与尺寸估算与之配套。
+xterm.js integration layer holding one `ManagedTerminal` instance per session outside React's component tree, paired with geometry estimation, theme presets, and buffer search.
 
-## 文件清单
+## File Inventory
 
-| 文件 | 地位 | 职责 | I/O/P |
+| File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `geometry.ts` | 辅助 | 终端尺寸估算。在首次布局之前按字号估算终端的字符行列，让会话以接近正确的尺寸启动。 | ✅ |
-| `managed.test.ts` | 测试 | 托管终端、缓冲区检索与终端注册表。 | — |
-| `managed.ts` | 核心 | 托管终端。每个会话一个 xterm 实例并放在 React 之外，使视图出现前的输出与后台会话的滚动内容都不丢失，并提供搜索、字号、主题与滚动控制。 | ✅ |
-| `search.ts` | 辅助 | 终端搜索。基于 xterm 活动缓冲区做大小写不敏感检索，精确换算中英文混排的单元格列宽。 | ✅ |
-| `theme.ts` | 辅助 | 终端外观。终端的字体、行高、字号范围与深浅双色配色方案。 | ✅ |
+| `geometry.ts` | Helper | Pre-layout grid estimation computing initial column/row bounds from pixel stage size and font size. | ✅ |
+| `managed.test.ts` | Test | Unit tests for terminal registry, search matches, scrolling, and theme/size lifecycle. | — |
+| `managed.ts` | Core | `ManagedTerminal` registry keeping xterm instances alive off-DOM so pre-mount output and background scrollback are preserved alongside search, zoom, theme, and scroll controls. | ✅ |
+| `search.ts` | Helper | Case-insensitive active xterm buffer search accurately handling mixed ASCII and wide CJK cell widths. | ✅ |
+| `theme.ts` | Helper | Terminal font stacks, line heights, font-size bounds, and synchronized dark/light color themes. | ✅ |
 
-## 模块依赖
+## Module Dependencies
 
-- 依赖：无
-- 被依赖：[`desktop/src/components`](../components/_ARCH.md)、[`desktop/src/state`](../state/_ARCH.md)、[`desktop/src/test`](../test/_ARCH.md)
-- 外部库：`@xterm/addon-fit`、`@xterm/addon-web-links`、`@xterm/xterm`
+- Depends on: None
+- Used by: [`desktop/src/components`](../components/_ARCH.md), [`desktop/src/state`](../state/_ARCH.md), [`desktop/src/test`](../test/_ARCH.md)
+- External libraries: `@xterm/addon-fit`, `@xterm/addon-web-links`, `@xterm/xterm`
