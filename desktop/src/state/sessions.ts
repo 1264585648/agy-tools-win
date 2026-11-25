@@ -208,6 +208,7 @@ export const useSessions = create<SessionsState>()((set, get) => {
       const prevDisplay = displayStateOf(session);
       const nextDisplay = displayStateOf({ ...session, status });
       const background = id !== get().activeId;
+      const continuing = nextDisplay === 'busy' || nextDisplay === 'switching';
       const needsAttention =
         background &&
         ((prevDisplay === 'busy' && nextDisplay === 'idle') ||
@@ -217,7 +218,7 @@ export const useSessions = create<SessionsState>()((set, get) => {
         ...current,
         status,
         title: nextTitle,
-        unread: current.unread || needsAttention,
+        unread: continuing ? false : current.unread || needsAttention,
         ...(status.connection_problem ? {} : { dismissedProblemAt: undefined }),
       }));
       persistSessions(get().sessions);

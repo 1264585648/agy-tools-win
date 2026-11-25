@@ -249,6 +249,14 @@ describe('account changes of an auto-rotating session', () => {
     useSessions.getState().applyStatus(first, { ...statusOn('alice@gmail.com'), activity: 'idle' });
     expect(sessions()[0]?.unread).toBe(true);
 
+    // Resuming execution in background (e.g. after a sub-command) clears the stale unread dot.
+    useSessions.getState().applyStatus(first, { ...statusOn('alice@gmail.com'), activity: 'busy' });
+    expect(sessions()[0]?.unread).toBe(false);
+
+    // Truly finishing again restores the unread dot until the user focuses it.
+    useSessions.getState().applyStatus(first, { ...statusOn('alice@gmail.com'), activity: 'idle' });
+    expect(sessions()[0]?.unread).toBe(true);
+
     useSessions.getState().activate(first);
     expect(sessions()[0]?.unread).toBe(false);
 
