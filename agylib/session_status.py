@@ -18,6 +18,14 @@ from typing import Literal
 SessionState = Literal["starting", "running", "switching", "exhausted", "failed"]
 SessionMode = Literal["pinned", "auto"]
 SessionActivity = Literal["idle", "busy"]
+ConnectionProblem = Literal["auth", "network"]
+
+
+class _UnsetType:
+    pass
+
+
+_UNSET = _UnsetType()
 
 
 @dataclass
@@ -33,6 +41,8 @@ class SessionStatus:
     title: str = ""
     activity: SessionActivity = "idle"
     message: str = ""
+    connection_problem: ConnectionProblem | None = None
+    connection_problem_at: float = 0.0
 
     def set(
         self,
@@ -56,6 +66,9 @@ class SessionStatus:
             self.activity = activity
         elif state != "running":
             self.activity = "idle"
+        if state != "running":
+            self.connection_problem = None
+            self.connection_problem_at = 0.0
         self._write()
 
     def update_conversation(
@@ -64,6 +77,8 @@ class SessionStatus:
         conversation_id: str | None = None,
         title: str | None = None,
         activity: SessionActivity | None = None,
+        connection_problem: ConnectionProblem | _UnsetType | None = _UNSET,
+        connection_problem_at: float | None = None,
     ) -> None:
         """Update conversation metadata and write only if a tracked field changed."""
         changed = False
@@ -76,11 +91,24 @@ class SessionStatus:
         if activity is not None and activity != self.activity:
             self.activity = activity
             changed = True
+        if not isinstance(connection_problem, _UnsetType):
+            next_at = (
+                (connection_problem_at if connection_problem_at is not None else time.time())
+                if connection_problem is not None
+                else 0.0
+            )
+            if (
+                connection_problem != self.connection_problem
+                or next_at != self.connection_problem_at
+            ):
+                self.connection_problem = connection_problem
+                self.connection_problem_at = next_at
+                changed = True
         if changed:
             self._write()
 
     def _write(self) -> None:
-        payload = {
+        payload: dict[str, object] = {
             "mode": self.mode,
             "model": self.model,
             "account": self.account,
@@ -91,6 +119,9 @@ class SessionStatus:
             "message": self.message,
             "updated_at": time.time(),
         }
+        if self.connection_problem is not None:
+            payload["connection_problem"] = self.connection_problem
+            payload["connection_problem_at"] = self.connection_problem_at
         # A status that cannot be written must not take the session down with it.
         with contextlib.suppress(OSError):
             self.path.parent.mkdir(parents=True, exist_ok=True)

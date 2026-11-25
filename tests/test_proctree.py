@@ -36,8 +36,18 @@ def wait_until(condition: Callable[[], bool], seconds: float = 5.0) -> bool:
 
 
 class ProcessTestCase(unittest.TestCase):
-    def spawn(self, command: list[str]) -> subprocess.Popen[str]:
-        proc = subprocess.Popen(command, stdout=subprocess.PIPE, text=True)
+    def spawn(
+        self,
+        command: list[str],
+        *,
+        start_new_session: bool = False,
+    ) -> subprocess.Popen[str]:
+        proc = subprocess.Popen(
+            command,
+            stdout=subprocess.PIPE,
+            text=True,
+            start_new_session=start_new_session,
+        )
         self.addCleanup(self._discard, proc)
         return proc
 
@@ -69,6 +79,20 @@ class DescendantsTest(ProcessTestCase):
     def test_a_missing_ps_means_no_descendants(self) -> None:
         with mock.patch("agylib.proctree.subprocess.run", side_effect=FileNotFoundError("ps")):
             self.assertEqual(proctree.descendants(os.getpid()), [])
+
+    def test_detached_children_ignores_same_pgid_and_tracks_live_sessions(self) -> None:
+        same_group = self.spawn(IDLE)
+        detached = self.spawn(IDLE, start_new_session=True)
+
+        found = proctree.detached_children(os.getpid())
+        self.assertIn(detached.pid, found)
+        self.assertNotIn(same_group.pid, found)
+        self.assertEqual(proctree.live_pids([detached.pid, 2**30]), {detached.pid})
+
+        detached.terminate()
+        detached.wait()
+        self.assertNotIn(detached.pid, proctree.detached_children(os.getpid()))
+        self.assertEqual(proctree.live_pids([detached.pid]), set())
 
 
 class ReapTest(ProcessTestCase):

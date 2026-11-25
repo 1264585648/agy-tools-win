@@ -20,11 +20,31 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+from agylib.events import ConnectionProblem
 from agylib.session_status import SessionActivity
 
 _ACTIVE_CONVERSATION = re.compile(r"(?:Created|Streaming) conversation ([0-9a-fA-F-]+)\b")
 _APP_DATA_DIR = re.compile(r"CLI app data directory:\s*(.+)")
-_RUNNING_STATUS = "CASCADE_RUN_STATUS_RUNNING"
+# Only match agy's Go glog error lines (E...) so user input (I... input_loop.go) is never misread.
+_GO_ERROR_LINE = re.compile(r"^E\d{4}\s+\d{2}:\d{2}:\d{2}\.\d+\s+\d+\s+\S+\.go:\d+\]\s*(.+)")
+_LOG_AUTH_401 = re.compile(
+    r"(?:Unauthenticated,\s*HTTP\s*401|UNAUTHENTICATED\s*\(code\s*401\))",
+    re.IGNORECASE,
+)
+_LOG_ELIGIBILITY_NET = re.compile(
+    r"(?:Eligibility check failed|failed to get load code assist response:\s*(?:Post|Get)\b)",
+    re.IGNORECASE,
+)
+_LOG_STREAM_SUCCESS = re.compile(
+    r"^I\d{4}\s+\d{2}:\d{2}:\d{2}\.\d+\s+\d+\s+http_helpers\.go:\d+\]\s+URL:\s+\S+:streamGenerateContent\b.*\bResponseID:\s*\S+",
+)
+_LOG_TURN_START = re.compile(
+    r"^I\d{4}\s+\d{2}:\d{2}:\d{2}\.\d+\s+\d+\s+"
+    r"(?:conversation_manager\.go:\d+\]\s+Forwarding user message to conversation\b|"
+    r"server\.go:\d+\]\s+Sending user message to conversation\b|"
+    r"http_helpers\.go:\d+\]\s+URL:\s+\S+:streamGenerateContent\b)",
+)
+_RUNNING_STATUSES = frozenset({"CASCADE_RUN_STATUS_RUNNING", "CASCADE_RUN_STATUS_BUSY"})
 _SQLITE_TIMEOUT_SECONDS = 0.05
 _SUMMARIES_DB = "conversation_summaries.db"
 
@@ -68,13 +88,28 @@ def app_data_dir_from_transcript(transcript_path: str) -> Path | None:
 
 
 class ConversationLogTail:
-    """Incrementally reads an agy `--log-file` for the session's active conversation."""
+    """Incrementally reads an agy `--log-file` for conversation id and structured runtime errors."""
 
     def __init__(self, path: Path) -> None:
         self._path = path
         self._offset = 0
         self._inode: int | None = None
         self.app_data_dir: Path | None = None
+        self._connection_problem: ConnectionProblem | None = None
+        self._problem_changed = False
+        self._turn_started = False
+
+    def take_problem_update(self) -> tuple[bool, ConnectionProblem | None]:
+        """Return `(changed, problem)` observed since the previous call."""
+        changed = self._problem_changed
+        self._problem_changed = False
+        return (changed, self._connection_problem)
+
+    def take_turn_started(self) -> bool:
+        """Return whether a user turn or model stream began since the previous call."""
+        started = self._turn_started
+        self._turn_started = False
+        return started
 
     def poll(self) -> str | None:
         """Return the latest conversation id reported since the previous poll, if any."""
@@ -82,6 +117,10 @@ class ConversationLogTail:
             st = self._path.stat()
             if (self._inode is not None and st.st_ino != self._inode) or st.st_size < self._offset:
                 self._offset = 0
+                self._turn_started = False
+                if self._connection_problem is not None:
+                    self._connection_problem = None
+                    self._problem_changed = True
             self._inode = st.st_ino
             with self._path.open("rb") as handle:
                 handle.seek(self._offset)
@@ -103,6 +142,19 @@ class ConversationLogTail:
             conv_match = _ACTIVE_CONVERSATION.search(line)
             if conv_match:
                 latest = conv_match.group(1)
+            if _LOG_TURN_START.match(line):
+                self._turn_started = True
+            if err_match := _GO_ERROR_LINE.match(line):
+                msg = err_match.group(1)
+                if _LOG_AUTH_401.search(msg):
+                    self._connection_problem = "auth"
+                    self._problem_changed = True
+                elif _LOG_ELIGIBILITY_NET.search(msg):
+                    self._connection_problem = "network"
+                    self._problem_changed = True
+            elif self._connection_problem is not None and _LOG_STREAM_SUCCESS.match(line):
+                self._connection_problem = None
+                self._problem_changed = True
         return latest
 
 
@@ -216,28 +268,40 @@ class SummaryReader:
         stamp = (db_path, db_stamp, wal_stamp, conversation_id)
         if stamp == self._cached_stamp:
             return self._cached_meta
-        meta = self._query(db_path, conversation_id)
+        ok, meta = self._query(db_path, conversation_id)
+        if not ok:
+            if self._cached_stamp is not None and self._cached_stamp[3] == conversation_id:
+                return self._cached_meta
+            return None
         self._cached_stamp = stamp
         self._cached_meta = meta
         return meta
 
-    def _query(self, db_path: Path, conversation_id: str) -> ConversationMeta | None:
+    def _query(
+        self, db_path: Path, conversation_id: str
+    ) -> tuple[bool, ConversationMeta | None]:
         uri = f"{db_path.resolve().as_uri()}?mode=ro"
         with contextlib.suppress(sqlite3.Error, OSError):
             with contextlib.closing(
                 sqlite3.connect(uri, uri=True, timeout=_SQLITE_TIMEOUT_SECONDS)
             ) as conn:
+                columns = {
+                    str(col[1])
+                    for col in conn.execute("PRAGMA table_info(conversation_summaries)").fetchall()
+                }
+                if "conversation_id" not in columns:
+                    return (True, None)
+                idle_col = "not_fully_idle" if "not_fully_idle" in columns else "0"
                 row = conn.execute(
-                    "SELECT title, preview, status FROM conversation_summaries "
+                    f"SELECT title, preview, status, {idle_col} FROM conversation_summaries "
                     "WHERE conversation_id = ? LIMIT 1",
                     (conversation_id,),
                 ).fetchone()
             if row is None:
-                return None
-            raw_title, raw_preview, raw_status = row
+                return (True, None)
+            raw_title, raw_preview, raw_status, raw_not_fully_idle = row
             title = normalize_title(str(raw_title or "")) or normalize_title(str(raw_preview or ""))
-            activity: SessionActivity = (
-                "busy" if str(raw_status or "") == _RUNNING_STATUS else "idle"
-            )
-            return ConversationMeta(title=title, activity=activity)
-        return None
+            is_busy = str(raw_status or "") in _RUNNING_STATUSES or bool(raw_not_fully_idle)
+            activity: SessionActivity = "busy" if is_busy else "idle"
+            return (True, ConversationMeta(title=title, activity=activity))
+        return (False, None)

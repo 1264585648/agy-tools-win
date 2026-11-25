@@ -38,7 +38,7 @@ Cross-module designs are documented in the two architecture guides below:
 | `launch.py` | Core | Session startup orchestrator selecting initial account, verifying authenticated email from logs, and restoring the Keychain slot. | ✅ |
 | `paths.py` | Helper | Canonical filesystem paths for caches, locks, rosters, logs, and binaries shared across tools. | ✅ |
 | `probe.py` | Core | Isolated `agy` probing runner capturing quotas/models, intercepting browser OAuth prompts, and supporting background yielding. | ✅ |
-| `proctree.py` | Helper | Process tree inspection and cleanup ensuring stopped `agy` runs leave no orphan helper processes. | ✅ |
+| `proctree.py` | Helper | Process tree inspection and cleanup ensuring stopped `agy` runs leave no orphan helper processes and detecting live detached background script children. | ✅ |
 | `quota.py` | Core | Quota domain structures and parser for `agy /usage` reports. | ✅ |
 | `refresh.py` | Core | Sequential quota & model refresh coordinator flushing per-account updates immediately and yielding on slot contention. | ✅ |
 | `render.py` | Helper | Terminal renderer producing color/plain single-account and multi-account quota matrix views. | ✅ |
@@ -59,3 +59,11 @@ Cross-module designs are documented in the two architecture guides below:
 - Depends on: None
 - Used by: [`bin`](../bin/_ARCH.md), [`tests`](../tests/_ARCH.md)
 - External libraries: None (Python standard library only)
+
+## Session Activity Truth Model & Bug Registry
+
+Live session activity (`busy` vs `idle` in `session_status.py`) must combine three orthogonal signals because `agy`'s SQLite summary cache (`conversation_summaries.db`) is eventually consistent:
+
+1. **Startup / Resume Isolation**: Persisted `status = CASCADE_RUN_STATUS_RUNNING` and `not_fully_idle = 1` rows from crashed or killed runs remain stale on disk. Startup UI phase `starting` must stay `stopped` in `statePresentation`, and `Supervisor` rejects initial DB `RUNNING`/`not_fully_idle=1` until this launch sees a real turn start.
+2. **Instant Turn Start Without DB Blocking**: `ConversationLogTail` matches `Forwarding user message to conversation`, `Sending user message to conversation`, and `:streamGenerateContent` (avoiding local `/help` commands and idle `GetConversationDetail (active=false)`), immediately lighting `busy` even when SQLite lags on `IDLE`, emits `CASCADE_RUN_STATUS_BUSY`, or hits transient read locks.
+3. **Detached Background Scripts (`fullyIdle: false`)**: When `agy` pauses a model turn with `StopEvent(fullyIdle: false)` while a long script continues in the background, `agy` can reset SQLite `not_fully_idle` back to `0` before the script finishes. `Supervisor` baselines startup detached children (`proctree.detached_children`) and tracks new `PPID == agy.pid && PGID != agy_pgid` children spawned before `fullyIdle: false` (`proctree.live_pids`), excluding MCP servers that share `agy`'s process group.

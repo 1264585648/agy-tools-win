@@ -5,7 +5,15 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from agylib.events import EventTail, StopEvent, Verdict, classify, parse_event, reset_hint
+from agylib.events import (
+    EventTail,
+    StopEvent,
+    Verdict,
+    classify,
+    connection_problem_of,
+    parse_event,
+    reset_hint,
+)
 from tests.support import FIXTURES
 
 # A Stop payload captured from the real agy hook (see tests/fixtures).
@@ -47,12 +55,14 @@ class ParseTest(unittest.TestCase):
                     "conversationId": "c1",
                     "lastUserInput": "检查左侧栏",
                     "transcriptPath": "/tmp/cli/brain/c1/.system_generated/logs/transcript.jsonl",
+                    "fullyIdle": False,
                 }
             )
         )
         assert event is not None
         self.assertEqual(event.last_user_input, "检查左侧栏")
         self.assertIn("/brain/c1/", event.transcript_path)
+        self.assertFalse(event.fully_idle)
 
 
 class ClassifyTest(unittest.TestCase):
@@ -89,6 +99,14 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(reset_hint("... Resets in 2h5m."), "2h5m")
         self.assertEqual(reset_hint("Resets in 45s"), "45s")
         self.assertIsNone(reset_hint("no hint"))
+
+    def test_connection_problem_of_only_matches_error_turns(self) -> None:
+        auth_err = "UNAUTHENTICATED (code 401): Request had invalid authentication credentials"
+        net_err = 'Eligibility check failed: Post "https://...": EOF'
+        self.assertEqual(connection_problem_of(_event(error=auth_err)), "auth")
+        self.assertEqual(connection_problem_of(_event(error=net_err)), "network")
+        self.assertIsNone(connection_problem_of(_event("NO_TOOL_CALL", auth_err)))
+        self.assertIsNone(connection_problem_of(_event(error="unexpected EOF")))
 
 
 class EventTailTest(unittest.TestCase):

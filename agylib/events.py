@@ -16,12 +16,23 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
+
+ConnectionProblem = Literal["auth", "network"]
 
 # The only per-account quota failure seen in agy's logs; anything else that merely
 # mentions quota is reported as SUSPECT so message drift is noticed, never acted on.
 _QUOTA = re.compile(r"RESOURCE_EXHAUSTED \(code 429\):\s*Individual quota reached", re.IGNORECASE)
 _SUSPECT = re.compile(r"RESOURCE_EXHAUSTED|\b429\b|quota", re.IGNORECASE)
 _RESET = re.compile(r"Resets in ([0-9hms]+)")
+_AUTH_401 = re.compile(
+    r"(?:UNAUTHENTICATED\s*\(code\s*401\)|Unauthenticated,\s*HTTP\s*401)",
+    re.IGNORECASE,
+)
+_NETWORK_ELIGIBILITY = re.compile(
+    r"(?:Eligibility check failed|failed to get load code assist response)",
+    re.IGNORECASE,
+)
 
 
 class Verdict(enum.Enum):
@@ -38,6 +49,7 @@ class StopEvent:
     error: str
     last_user_input: str = ""
     transcript_path: str = ""
+    fully_idle: bool = True
 
 
 def parse_event(line: str) -> StopEvent | None:
@@ -53,6 +65,7 @@ def parse_event(line: str) -> StopEvent | None:
         value = payload.get(key)
         return value if isinstance(value, str) else ""
 
+    raw_fully_idle = payload.get("fullyIdle")
     return StopEvent(
         conversation_id=text("conversationId"),
         model_name=text("modelName"),
@@ -60,6 +73,7 @@ def parse_event(line: str) -> StopEvent | None:
         error=text("error"),
         last_user_input=text("lastUserInput"),
         transcript_path=text("transcriptPath"),
+        fully_idle=raw_fully_idle if isinstance(raw_fully_idle, bool) else True,
     )
 
 
@@ -77,6 +91,17 @@ def reset_hint(error: str) -> str | None:
     """The "33m32s" in "Resets in 33m32s", if present."""
     match = _RESET.search(error)
     return match.group(1) if match else None
+
+
+def connection_problem_of(event: StopEvent) -> ConnectionProblem | None:
+    """Auth or eligibility-network failure carried by an ERROR Stop event, if any."""
+    if event.termination_reason != "ERROR":
+        return None
+    if _AUTH_401.search(event.error):
+        return "auth"
+    if _NETWORK_ELIGIBILITY.search(event.error):
+        return "network"
+    return None
 
 
 class EventTail:

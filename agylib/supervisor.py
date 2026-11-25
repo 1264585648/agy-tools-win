@@ -38,6 +38,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from types import FrameType
 
+from agylib import proctree
 from agylib.accounts import AccountError, AccountStore
 from agylib.agy_process import AgyProcess
 from agylib.argv import resume_args
@@ -48,7 +49,7 @@ from agylib.conversation_meta import (
     app_data_dir_from_transcript,
     normalize_title,
 )
-from agylib.events import StopEvent, Verdict, classify
+from agylib.events import ConnectionProblem, StopEvent, Verdict, classify, connection_problem_of
 from agylib.journal import Journal
 from agylib.launch import Anchor, LaunchError, put_back, wait_authenticated
 from agylib.selection import Choice, Family, need_of
@@ -116,6 +117,14 @@ class Supervisor:
         self._fallback_title = ""
         self._log_tail = ConversationLogTail(anchor.log_file) if anchor is not None else None
         self._summaries = SummaryReader(app_data_dir)
+        self._connection_problem: ConnectionProblem | None = None
+        self._connection_problem_at = 0.0
+        self._turn_active = False
+        self._turn_from_log = False
+        self._waiting_background = False
+        self._startup_detached_pids: set[int] = set()
+        self._background_pids: set[int] = set()
+        self._observed_db_activity: dict[str, SessionActivity] = {}
 
     def run(self, args: Sequence[str]) -> int:
         """Supervise one agy session; returns agy's own exit status."""
@@ -165,6 +174,7 @@ class Supervisor:
         if self._anchor is None:
             self._account = self.settled_account()
             self._agy.spawn(args)
+            self._snapshot_startup_detached()
         else:
             self._start_anchored(args, self._anchor)
         while True:
@@ -188,6 +198,7 @@ class Supervisor:
                     timeout=self._settings.auth_timeout_seconds,
                     stop=lambda: self._stopping,
                 )
+                self._snapshot_startup_detached()
             finally:
                 put_back(self._store, original, self._settings.credential_grace_seconds)
         self._account = anchor.email
@@ -218,23 +229,80 @@ class Supervisor:
         if data_dir is not None:
             self._summaries.set_app_data_dir(data_dir)
 
-    def _sync_conversation(self, *, write: bool) -> None:
+    def _reset_turn_tracking(self, *, expect_turn: bool = False) -> None:
+        self._turn_active = expect_turn
+        self._turn_from_log = False
+        self._waiting_background = False
+        self._startup_detached_pids.clear()
+        self._background_pids.clear()
+        self._observed_db_activity.clear()
+
+    def _snapshot_startup_detached(self) -> None:
+        launch = self._agy.current()
+        if launch.child.poll() is None:
+            self._startup_detached_pids = proctree.detached_children(launch.child.pid)
+
+    def _refresh_background_pids(self) -> None:
+        if self._background_pids:
+            self._background_pids = proctree.live_pids(self._background_pids)
+
+    def _resolve_activity(
+        self, conversation_id: str, db_activity: SessionActivity | None
+    ) -> SessionActivity:
+        if self._status is None or self._status.state != "running":
+            return "idle"
+        self._refresh_background_pids()
+        prev = self._observed_db_activity.get(conversation_id)
+        if db_activity is not None:
+            self._observed_db_activity[conversation_id] = db_activity
+        db_busy = db_activity == "busy"
+        if self._turn_from_log or self._background_pids:
+            self._turn_active = True
+            return "busy"
+        if db_busy:
+            if prev == "idle":
+                self._turn_active = True
+            return "busy" if self._turn_active else "idle"
+        if self._waiting_background or (db_activity is not None and prev == "busy"):
+            self._turn_active = False
+            self._waiting_background = False
+        return "busy" if self._turn_active else "idle"
+
+    def _poll_log(self) -> None:
+        if self._log_tail is None:
+            return
+        logged = self._log_tail.poll()
+        if self._log_tail.app_data_dir is not None:
+            self._summaries.set_app_data_dir(self._log_tail.app_data_dir)
+        if logged is not None:
+            self._set_conversation(logged)
+        if self._log_tail.take_turn_started():
+            self._turn_active = True
+            self._turn_from_log = True
+            self._waiting_background = False
+            self._background_pids.clear()
+        changed, log_problem = self._log_tail.take_problem_update()
+        if changed:
+            self._connection_problem = log_problem
+            self._connection_problem_at = time.time() if log_problem is not None else 0.0
+
+    def _sync_conversation(self, *, write: bool, poll_log: bool = True) -> None:
         if self._status is None:
             return
-        if self._log_tail is not None:
-            logged = self._log_tail.poll()
-            if self._log_tail.app_data_dir is not None:
-                self._summaries.set_app_data_dir(self._log_tail.app_data_dir)
-            if logged is not None:
-                self._set_conversation(logged)
+        if poll_log:
+            self._poll_log()
         meta = self._summaries.read(self._conversation_id)
         title = (meta.title if meta is not None else "") or self._fallback_title
-        activity: SessionActivity = (
-            meta.activity if meta is not None and self._status.state == "running" else "idle"
+        activity = self._resolve_activity(
+            self._conversation_id, meta.activity if meta is not None else None
         )
         if write:
             self._status.update_conversation(
-                conversation_id=self._conversation_id, title=title, activity=activity
+                conversation_id=self._conversation_id,
+                title=title,
+                activity=activity,
+                connection_problem=self._connection_problem,
+                connection_problem_at=self._connection_problem_at,
             )
         else:
             self._status.conversation_id = self._conversation_id
@@ -252,18 +320,47 @@ class Supervisor:
                 return None
             except subprocess.TimeoutExpired:
                 pass
+            # Poll log before Stop events so a normal Stop turn clears an earlier transient error.
+            self._poll_log()
             for event in launch.tail.poll():
                 self._observe_event(event)
+                if event.fully_idle or event.termination_reason == "ERROR":
+                    # Stop means the turn ended cleanly (or errored): prevent WAL lag holding busy.
+                    self._turn_active = False
+                    self._turn_from_log = False
+                    self._waiting_background = False
+                    self._background_pids.clear()
+                    if conv_id := (event.conversation_id or self._conversation_id):
+                        self._observed_db_activity[conv_id] = "busy"
+                else:
+                    # Background script/subagent is still active (`fullyIdle: false`): keep busy
+                    # while detached child scripts spawned since launch or DB `not_fully_idle`
+                    # remain alive.
+                    self._turn_from_log = False
+                    self._waiting_background = True
+                    if launch.child.poll() is None:
+                        self._background_pids = (
+                            proctree.detached_children(launch.child.pid)
+                            - self._startup_detached_pids
+                        )
                 verdict = classify(event)
                 if verdict is Verdict.QUOTA:
-                    self._sync_conversation(write=False)
+                    self._sync_conversation(write=False, poll_log=False)
                     return event
                 if verdict is Verdict.SUSPECT:
                     self._warn_suspect(event)
-                elif verdict is Verdict.IGNORE and self._exhausted():
-                    # The agent got through a turn: whatever ran out has recovered.
-                    self._report("running")
-            self._sync_conversation(write=True)
+                elif verdict is Verdict.IGNORE:
+                    if problem := connection_problem_of(event):
+                        self._connection_problem = problem
+                        self._connection_problem_at = time.time()
+                    else:
+                        if event.termination_reason != "ERROR":
+                            self._connection_problem = None
+                            self._connection_problem_at = 0.0
+                        if self._exhausted():
+                            # The agent got through a turn: whatever ran out has recovered.
+                            self._report("running")
+            self._sync_conversation(write=True, poll_log=False)
         return None
 
     def _exhausted(self) -> bool:
@@ -338,6 +435,10 @@ class Supervisor:
                         return
                     self._announce(switched(exhausted, choice, event))
                     self._account = choice.email
+                    self._log_tail = None
+                    self._connection_problem = None
+                    self._connection_problem_at = 0.0
+                    self._reset_turn_tracking(expect_turn=True)
                     self._report("running", account=choice.email)
                     resumed = resume_args(
                         args,
@@ -347,6 +448,7 @@ class Supervisor:
                     )
                     self._agy.spawn(resumed)
                     self._relaunched_at = time.monotonic()
+                    self._snapshot_startup_detached()
                     time.sleep(self._settings.credential_grace_seconds)
             finally:
                 if not moved and original is not None:

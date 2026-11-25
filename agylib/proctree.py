@@ -7,8 +7,8 @@ it and reaps whichever outlive it.
 
 [INPUT] 无项目内依赖
 [OUTPUT]
-- descendants / reap: 列出并回收后代进程
-[POS] 进程树工具。取进程的后代并回收，确保停止 agy 不留下它的辅助进程。
+- descendants / detached_children / live_pids / reap: 列出、检测独立进程组并回收后代进程
+[POS] 进程树工具。取进程的后代并回收，确保停止 agy 不留辅助进程，并识别后台脚本子进程。
 """
 
 from __future__ import annotations
@@ -43,6 +43,49 @@ def descendants(root: int) -> list[int]:
         frontier = [child for parent in frontier for child in children.get(parent, [])]
         found.extend(frontier)
     return found[::-1]
+
+
+def _live_ps_rows() -> list[tuple[int, int, int]]:
+    """Return `(pid, ppid, pgid)` rows for live non-zombie processes from `ps`."""
+    try:
+        table = subprocess.run(
+            ["ps", "-axo", "pid=,ppid=,pgid=,stat="],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=1.0,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    rows: list[tuple[int, int, int]] = []
+    for line in table.splitlines():
+        fields = line.split()
+        if len(fields) < 4 or not all(field.isdigit() for field in fields[:3]):
+            continue
+        if not fields[3].startswith("Z"):
+            rows.append((int(fields[0]), int(fields[1]), int(fields[2])))
+    return rows
+
+
+def detached_children(parent: int) -> set[int]:
+    """Live non-zombie direct children of `parent` running in their own process group."""
+    try:
+        parent_pgid = os.getpgid(parent)
+    except OSError:
+        return set()
+    return {
+        pid
+        for pid, ppid, pgid in _live_ps_rows()
+        if ppid == parent and pgid != parent_pgid
+    }
+
+
+def live_pids(pids: Iterable[int]) -> set[int]:
+    """Subset of `pids` that still exist and are not zombies (`Z`)."""
+    wanted = {pid for pid in pids if pid > 0}
+    if not wanted:
+        return set()
+    return {pid for pid, _, _ in _live_ps_rows() if pid in wanted}
 
 
 def _alive(pid: int) -> bool:

@@ -31,10 +31,27 @@ class Event(TypedDict, total=False):
     error: str
     conversation_id: str
     model_name: str  # default: a Gemini 3.8 Flash id
+    fully_idle: bool
+
+
+class LogLine(TypedDict):
+    """A log line appended to `--log-file` at a scheduled time offset."""
+
+    after: float
+    line: str
+
+
+class DetachedHelper(TypedDict):
+    """A background command spawned in its own session, like agy's `run_command`."""
+
+    after: float
+    duration: float
 
 
 class Step(TypedDict, total=False):
     events: list[Event]
+    log_lines: list[LogLine]
+    detached_helpers: list[DetachedHelper]
     exit_after: float  # seconds after launch; absent means run until signalled
     exit_code: int  # status used with exit_after
     ignore_term: bool  # only SIGKILL stops it
@@ -139,13 +156,15 @@ def log_file_of(argv: list[str]) -> Path | None:
 
 
 def deliver(event: Event) -> None:
-    payload = {
+    payload: dict[str, object] = {
         "hookEventName": "Stop",
         "conversationId": event.get("conversation_id", DEFAULT_CONVERSATION),
         "modelName": event.get("model_name", "gemini-3.8-flash-high"),
         "terminationReason": event.get("reason", "ERROR"),
         "error": event.get("error", ""),
     }
+    if "fully_idle" in event:
+        payload["fullyIdle"] = event["fully_idle"]
     with Path(os.environ["AGY_AUTO_EVENTS"]).open("a", encoding="utf-8") as sink:
         sink.write(json.dumps(payload) + "\n")
 
@@ -193,9 +212,38 @@ def main() -> None:
     if "remove_wrapper" in step:
         Path(step["remove_wrapper"]).unlink()
 
-    for event in sorted(step.get("events", []), key=lambda e: e["after"]):
-        time.sleep(max(0.0, started + event["after"] - time.monotonic()))
-        deliver(event)
+    events_to_run = sorted(step.get("events", []), key=lambda item: item["after"])
+    logs_to_run = (
+        sorted(step.get("log_lines", []), key=lambda item: item["after"])
+        if log_file is not None
+        else []
+    )
+    helpers_to_run = sorted(step.get("detached_helpers", []), key=lambda item: item["after"])
+    actions: list[tuple[float, int, Event | LogLine | DetachedHelper]] = [
+        (item["after"], 0, item) for item in logs_to_run
+    ]
+    actions.extend((item["after"], 1, item) for item in helpers_to_run)
+    actions.extend((item["after"], 2, item) for item in events_to_run)
+    detached_procs: list[subprocess.Popen[bytes]] = []
+    for after, kind, payload in sorted(actions, key=lambda entry: (entry[0], entry[1])):
+        time.sleep(max(0.0, started + after - time.monotonic()))
+        if kind == 0 and log_file is not None:
+            log_item: LogLine = payload  # type: ignore[assignment]
+            with log_file.open("a", encoding="utf-8") as handle:
+                handle.write(f"{log_item['line']}\n")
+        elif kind == 1:
+            helper_item: DetachedHelper = payload  # type: ignore[assignment]
+            detached_procs.append(
+                subprocess.Popen(
+                    [sys.executable, "-c", f"import time; time.sleep({helper_item['duration']})"],
+                    start_new_session=True,
+                )
+            )
+        elif kind == 2:
+            deliver(payload)  # type: ignore[arg-type]
+
+    for proc in detached_procs:
+        proc.wait()
 
     if "exit_after" in step:
         time.sleep(max(0.0, started + step["exit_after"] - time.monotonic()))
