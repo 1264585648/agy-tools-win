@@ -52,7 +52,7 @@ For internal architecture, module layout, and data flows, see [ARCHITECTURE.md](
 
 ## Disclaimer
 
-This project simply wraps and unifies the management of the official `agy` CLI, in full compliance with official usage guidelines.
+This project simply wraps and unifies the management of the official `agy` CLI—including fetching quota information directly through the official CLI—in full compliance with official usage guidelines.
 
 ## License
 
