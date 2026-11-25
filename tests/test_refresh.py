@@ -376,6 +376,21 @@ class RefreshTest(RefreshHarness):
         for email in (A, B, C):
             self.assertIsNotNone(cache.get(email))
 
+    def test_ineligible_quota_preserves_google_verification_url(self) -> None:
+        url = "https://accounts.google.com/v3/signin/continue?plt=abc&authuser"
+        res = AgyResult(
+            outcome="exited",
+            code=1,
+            stdout="",
+            stderr=(
+                "Eligibility check failed: Your current account is not eligible for Antigravity. "
+                f"Verify your account to continue.\n{url}\n"
+            ),
+        )
+        quota = refresh.quota_from_result(res)
+        self.assertEqual(quota.status, "ineligible")
+        self.assertEqual(quota.message, url)
+
 
 if __name__ == "__main__":
     unittest.main()

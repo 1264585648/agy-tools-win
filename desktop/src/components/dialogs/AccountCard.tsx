@@ -17,11 +17,12 @@
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
  * - AccountCard: 账号卡片
- * [POS] 账号卡片。一个账号的卡片：登录方式、会员类型与地区、Gemini 4 标记、各家族额度、轮换开关、
+ * [POS] 账号卡片。一个账号的卡片：登录方式、会员类型与地区、Gemini 4 Neon/Carbon 标记、各家族额度、轮换开关、
  *       重新登录与移除。
  */
 
 import { Fragment, useState } from 'react';
+import { getBridge } from '../../bridge';
 import { resetLabel, localPart } from '../../domain/format';
 import { hasGemini4, isGemini4, modelsOf } from '../../domain/gemini4';
 import {
@@ -73,7 +74,7 @@ function QuotaRow({
   );
 }
 
-/** The account's own models of a family; the Gemini 4 ones stand out. Always one grid row. */
+/** The account's own models of a family; Gemini 4 Neon and Carbon stand out. Always one grid row. */
 function Models({ names }: { names: readonly string[] }) {
   return (
     <span className="quotas__members">
@@ -115,6 +116,7 @@ export function AccountCard({ account, now }: { account: Account; now: number })
   const region = regionOf(account);
   const showQuota = health === 'ok';
   const stale = staleReason(account.quota);
+  const verifyUrl = health === 'unavailable' ? account.quota.verify_url : undefined;
   const geminiLeft = showQuota ? remaining(account.quota, 'gemini', now) : null;
   const claudeLeft = showQuota ? remaining(account.quota, 'claude', now) : null;
 
@@ -189,7 +191,9 @@ export function AccountCard({ account, now }: { account: Account; now: number })
                 ? RESTRICTED_NOTE
                 : health === 'unreachable'
                   ? '网络或代理不可用，无法连接 Google'
-                  : HEALTH_TEXT[health]}
+                  : verifyUrl
+                    ? 'Google 要求先完成账号验证后才能使用，请点击下方「去验证」'
+                    : HEALTH_TEXT[health]}
             </p>
           )}
           {stale && (
@@ -234,17 +238,27 @@ export function AccountCard({ account, now }: { account: Account; now: number })
                 >
                   查看所属国家
                 </Button>
-                {(stale !== null || health === 'unreachable') && (
+                <Button
+                  small
+                  variant="ghost"
+                  icon={<Icon name="refresh" size={13} />}
+                  disabled={refreshing}
+                  onClick={() => {
+                    void refreshQuota(true, account.email);
+                  }}
+                >
+                  刷新
+                </Button>
+                {verifyUrl && (
                   <Button
                     small
-                    variant="ghost"
-                    icon={<Icon name="refresh" size={13} />}
-                    disabled={refreshing}
+                    variant="primary"
+                    icon={<Icon name="external" size={13} />}
                     onClick={() => {
-                      void refreshQuota(true, account.email);
+                      void getBridge().openUrl(verifyUrl);
                     }}
                   >
-                    刷新
+                    去验证
                   </Button>
                 )}
                 {(health === 'login' ||

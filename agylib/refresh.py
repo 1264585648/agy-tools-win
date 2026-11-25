@@ -42,6 +42,8 @@ from agylib.usage_cache import UsageCache, needs_probe
 _REACHED_GOOGLE = frozenset({"ok", "ineligible", "unsupported_region"})
 # How Google's refusal for an unserved location reads in agy's error output.
 _REGION_REFUSAL = re.compile(r"not (?:currently )?available in your location")
+# Google account verification link sometimes returned with "not eligible".
+_VERIFY_URL = re.compile(r"https://accounts\.google\.com/[^\s\"'\\]+")
 
 
 class Progress(NamedTuple):
@@ -91,8 +93,13 @@ def quota_from_result(result: AgyResult) -> AccountQuota:
             "unsupported_region", tier_id=tier_id, tier_name=tier_name, region_code=region_code
         )
     if "not eligible" in lowered:
+        verify_match = _VERIFY_URL.search(result.stderr)
         return AccountQuota(
-            "ineligible", tier_id=tier_id, tier_name=tier_name, region_code=region_code
+            "ineligible",
+            message=verify_match.group(0) if verify_match else "",
+            tier_id=tier_id,
+            tier_name=tier_name,
+            region_code=region_code,
         )
     return AccountQuota(
         "error",

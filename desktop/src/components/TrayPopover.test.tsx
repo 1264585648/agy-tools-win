@@ -23,7 +23,7 @@ describe('TrayPopover', () => {
     expect(screen.getAllByText('Pro')).toHaveLength(2);
     expect(screen.queryByText('地区可用')).not.toBeInTheDocument();
     expect(screen.queryByText(/IP:/)).not.toBeInTheDocument();
-    expect(screen.getByText('支持 Gemini 4')).toBeInTheDocument();
+    expect(screen.getByText('支持 Gemini 4 Neon, Gemini 4 Carbon')).toBeInTheDocument();
     expect(screen.getByText('78%')).toBeInTheDocument();
     expect(screen.getByText('92%')).toBeInTheDocument();
     expect(screen.getByText('需要重新登录')).toBeInTheDocument();
@@ -99,5 +99,34 @@ describe('TrayPopover', () => {
     expect(screen.getAllByRole('button', { name: '去重登' }).length).toBeGreaterThanOrEqual(2);
     await user.click(firstRefresh);
     expect(startRefresh).toHaveBeenCalledWith(true, first.email);
+  });
+
+  it('offers per-account header refresh and verify button when verify_url is present', async () => {
+    const snapshot = sampleSnapshot();
+    const verifyUrl = 'https://accounts.google.com/v3/signin/continue?plt=xyz';
+    const [first] = snapshot.accounts;
+    if (!first) throw new Error('missing sample account');
+    snapshot.accounts[0] = {
+      ...first,
+      quota: { state: 'ineligible', verify_url: verifyUrl },
+    };
+    const bridge = installBridge({ snapshot });
+    const startRefresh = vi.spyOn(bridge, 'startRefresh');
+    const openUrl = vi.spyOn(bridge, 'openUrl');
+    const user = userEvent.setup();
+
+    render(<TrayPopover />);
+    await waitFor(() => {
+      expect(screen.getByText('需先完成 Google 账号验证')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: '去验证' }));
+    expect(openUrl).toHaveBeenCalledWith(verifyUrl);
+
+    const second = snapshot.accounts[1];
+    if (!second) throw new Error('missing second sample account');
+    const secondLocal = second.email.split('@')[0] ?? second.email;
+    await user.click(screen.getByRole('button', { name: `刷新 ${secondLocal}` }));
+    expect(startRefresh).toHaveBeenCalledWith(true, second.email);
   });
 });

@@ -60,41 +60,42 @@ describe('AccountsDialog', () => {
     expect(bob.queryByText(/5\.5/)).not.toBeInTheDocument();
   });
 
-  it('makes the Gemini 4 models of an account stand out from its other models', async () => {
+  it('makes Gemini 4 Neon and Carbon stand out from other models', async () => {
     await openDialog();
 
     const alice = within(card('alice@gmail.com'));
     expect(alice.getByText('Gemini 4 Neon')).toHaveClass('quotas__model--next');
-    expect(alice.getByText('Gemini 4 Hydrogen')).toHaveClass('quotas__model--next');
+    expect(alice.getByText('Gemini 4 Carbon')).toHaveClass('quotas__model--next');
+    expect(alice.getByText('Gemini 4 Hydrogen')).not.toHaveClass('quotas__model--next');
     expect(alice.getByText('Gemini 3.8 Flash')).not.toHaveClass('quotas__model--next');
     expect(alice.getByText('Orchestrator (Neon)')).not.toHaveClass('quotas__model--next');
   });
 
-  it('says on each card whether the account can use Gemini 4, and claims nothing it does not know', async () => {
+  it('says on each card whether the account can use Gemini 4 Neon and Carbon, and claims nothing it does not know', async () => {
     const snapshot = sampleSnapshot();
     snapshot.accounts.push(account('erin@gmail.com', { quota: { state: 'unsupported_region' } }));
     await openDialog(snapshot);
 
-    expect(within(card('alice@gmail.com')).getByText('支持 Gemini 4')).toBeInTheDocument();
-    expect(within(card('bob.work@gmail.com')).getByText('无 Gemini 4')).toBeInTheDocument();
-    expect(within(card('carol@gmail.com')).getByText('无 Gemini 4')).toBeInTheDocument();
-    expect(within(card('dave@gmail.com')).queryByText(/Gemini 4/)).not.toBeInTheDocument();
-    expect(within(card('erin@gmail.com')).queryByText(/Gemini 4/)).not.toBeInTheDocument();
+    expect(within(card('alice@gmail.com')).getByText('支持 Gemini 4 Neon, Gemini 4 Carbon')).toBeInTheDocument();
+    expect(within(card('bob.work@gmail.com')).getByText('无 Gemini 4 Neon, Gemini 4 Carbon')).toBeInTheDocument();
+    expect(within(card('carol@gmail.com')).getByText('无 Gemini 4 Neon, Gemini 4 Carbon')).toBeInTheDocument();
+    expect(within(card('dave@gmail.com')).queryByText(/Gemini 4 Neon/)).not.toBeInTheDocument();
+    expect(within(card('erin@gmail.com')).queryByText(/Gemini 4 Neon/)).not.toBeInTheDocument();
   });
 
-  it('counts the accounts and how many of them can use Gemini 4', async () => {
+  it('counts the accounts and how many of them can use Gemini 4 Neon and Carbon', async () => {
     await openDialog();
 
     expect(screen.getByText('共 4 个账号')).toBeInTheDocument();
-    expect(screen.getByText('1 个支持 Gemini 4')).toBeInTheDocument();
+    expect(screen.getByText('1 个支持 Gemini 4 Neon, Gemini 4 Carbon')).toBeInTheDocument();
   });
 
-  it('counts the accounts without a Gemini 4 tally when none of them can use it', async () => {
+  it('counts the accounts without a Gemini 4 Neon/Carbon tally when none of them can use it', async () => {
     const standard = account('bob@gmail.com');
     await openDialog({ slot_email: null, accounts: [standard] });
 
     expect(screen.getByText('共 1 个账号')).toBeInTheDocument();
-    expect(screen.queryByText(/个支持 Gemini 4/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/个支持 Gemini 4 Neon, Gemini 4 Carbon/)).not.toBeInTheDocument();
   });
 
   it('says what is wrong with an account that cannot be used, and offers to sign in again', async () => {
@@ -269,6 +270,26 @@ describe('AccountsDialog', () => {
     const bob = within(card(second.email));
     expect(bob.getByText(/代理或网络连接超时/)).toBeInTheDocument();
     expect(bob.getByRole('button', { name: '刷新' })).toBeInTheDocument();
+  });
+
+  it('always offers per-card refresh and shows verify button when ineligible has verify_url', async () => {
+    const snapshot = sampleSnapshot();
+    const verifyUrl = 'https://accounts.google.com/v3/signin/continue?plt=xyz';
+    snapshot.accounts.push(
+      account('verify@gmail.com', {
+        quota: { state: 'ineligible', verify_url: verifyUrl },
+      }),
+    );
+    const { bridge, user } = await openDialog(snapshot);
+    const openUrl = vi.spyOn(bridge, 'openUrl');
+
+    // Healthy account still has its own per-card refresh button.
+    expect(within(card('alice@gmail.com')).getByRole('button', { name: '刷新' })).toBeInTheDocument();
+
+    const verifyCard = within(card('verify@gmail.com'));
+    expect(verifyCard.getByText(/Google 要求先完成账号验证/)).toBeInTheDocument();
+    await user.click(verifyCard.getByRole('button', { name: '去验证' }));
+    expect(openUrl).toHaveBeenCalledWith(verifyUrl);
   });
 
   it('closes with the done button', async () => {

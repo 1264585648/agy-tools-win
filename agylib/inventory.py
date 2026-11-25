@@ -53,6 +53,8 @@ def _quota(cache: UsageCache, email: str, now: float) -> JsonObject:
     if view.quota.members:
         # What this account may use differs from account to account, so it is never pooled.
         data["models"] = {family: list(names) for family, names in view.quota.members.items()}
+    if view.quota.status == "ineligible" and view.quota.message.startswith("https://"):
+        data["verify_url"] = view.quota.message
     if view.stale_for is not None and view.failure is not None:
         # The newest probe failed; the numbers above are the last good ones.
         data["stale_for"] = view.stale_for

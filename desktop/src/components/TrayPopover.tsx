@@ -99,14 +99,26 @@ function PopoverAccountCard({
     health === 'unreachable' ||
     account.quota.failure === 'auth_failed' ||
     stale?.suggestRelogin === true;
+  const verifyUrl = health === 'unavailable' ? account.quota.verify_url : undefined;
   const needsRefresh = stale !== null || health === 'unreachable';
   const refreshing = useAccounts((state) => state.refresh !== null);
   const inRotation =
     account.in_rotation && health !== 'login' && health !== 'region' && health !== 'unavailable';
 
   const noteActions =
-    needsRefresh || needsRelogin ? (
+    needsRefresh || needsRelogin || verifyUrl ? (
       <div className="tray-note__actions">
+        {verifyUrl && (
+          <button
+            type="button"
+            className="tray-relogin"
+            onClick={() => {
+              void getBridge().openUrl(verifyUrl);
+            }}
+          >
+            去验证
+          </button>
+        )}
         {needsRefresh && (
           <button
             type="button"
@@ -143,20 +155,34 @@ function PopoverAccountCard({
               {localPart(account.email)}
             </span>
             {isSlot && <span className="tray-pill tray-pill--active">当前槽位</span>}
-            <button
-              type="button"
-              className="tray-collapse"
-              aria-label={collapsed ? `展开 ${localPart(account.email)}` : `收起 ${localPart(account.email)}`}
-              aria-expanded={!collapsed}
-              title={collapsed ? '展开详情' : '收起详情'}
-              onClick={() => {
-                setCollapsed((prev) => !prev);
-              }}
-            >
-              <span className={`account-card__chevron${collapsed ? ' is-collapsed' : ''}`}>
-                <Icon name="chevron" size={12} />
-              </span>
-            </button>
+            <div className="tray-card__top-actions">
+              <button
+                type="button"
+                className="tray-refresh"
+                aria-label={`刷新 ${localPart(account.email)}`}
+                title="刷新此账号额度"
+                disabled={refreshing}
+                onClick={() => {
+                  void useAccounts.getState().refreshQuota(true, account.email);
+                }}
+              >
+                <Icon name="refresh" size={12} />
+              </button>
+              <button
+                type="button"
+                className="tray-collapse"
+                aria-label={collapsed ? `展开 ${localPart(account.email)}` : `收起 ${localPart(account.email)}`}
+                aria-expanded={!collapsed}
+                title={collapsed ? '展开详情' : '收起详情'}
+                onClick={() => {
+                  setCollapsed((prev) => !prev);
+                }}
+              >
+                <span className={`account-card__chevron${collapsed ? ' is-collapsed' : ''}`}>
+                  <Icon name="chevron" size={12} />
+                </span>
+              </button>
+            </div>
           </div>
           <div className="tray-card__badges">
             <TierBadge tier={account.tier} />
@@ -200,7 +226,7 @@ function PopoverAccountCard({
         ) : (
           <div className={`tray-card__note ${health === 'pending' ? '' : 'tray-card__note--warn'}`}>
             <Icon name={health === 'pending' ? 'refresh' : 'alert'} size={13} />
-            <span>{HEALTH_TEXT[health]}</span>
+            <span>{verifyUrl ? '需先完成 Google 账号验证' : HEALTH_TEXT[health]}</span>
             {noteActions}
           </div>
         ))}

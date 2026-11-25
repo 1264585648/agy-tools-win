@@ -154,7 +154,15 @@ html.is-tray body {
   background: var(--bg-hover);
   border: 1px solid var(--border);
 }
-.tray-collapse {
+.tray-card__top-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.tray-collapse,
+.tray-refresh {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -166,12 +174,16 @@ html.is-tray body {
   background: transparent;
   color: var(--text-3);
   cursor: pointer;
-  margin-left: auto;
   transition:
     background var(--fast) var(--ease),
     color var(--fast) var(--ease);
 }
-.tray-collapse:hover {
+.tray-refresh:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.tray-collapse:hover,
+.tray-refresh:hover:not(:disabled) {
   background: var(--bg-hover);
   color: var(--text);
 }

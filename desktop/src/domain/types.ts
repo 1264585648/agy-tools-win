@@ -44,6 +44,8 @@ export interface Quota {
   stale_for?: number;
   failure?: QuotaState;
   failures?: number;
+  /** Verification URL returned by Google when an account is ineligible pending verification. */
+  verify_url?: string;
 }
 
 export interface TierInfo {
