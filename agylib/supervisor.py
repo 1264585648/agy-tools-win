@@ -13,8 +13,6 @@ an exhausted quota is reported, never worked around.
 - agylib.agy_process::AgyProcess (POS: agy 子进程)
 - agylib.argv::resume_args (POS: 命令行参数判定)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
-- agylib.conversation_meta::app_data_dir_from_transcript, ConversationLogTail, normalize_title,
-  SummaryReader (POS: 对话元数据)
 - agylib.events::classify, StopEvent, Verdict (POS: Stop 事件解析)
 - agylib.journal::Journal (POS: 切换日志与提醒)
 - agylib.launch::Anchor, LaunchError, put_back, wait_authenticated (POS: 会话启动)
@@ -22,6 +20,7 @@ an exhausted quota is reported, never worked around.
 - agylib.session_status::SessionState, SessionStatus (POS: 会话状态文件)
 - agylib.supervisor_messages::pinned_exhausted, short, switched (POS: 监管提示文案)
 - agylib.supervisor_settings::Settings (POS: 监管时间参数)
+- agylib.turn_tracker::TurnTracker (POS: 会话活动追踪器)
 [OUTPUT]
 - Supervisor: 监管一个 agy 会话直到它结束
 [POS] 会话监管器。在监管下运行 agy，额度用完时换账号续接；确认起始账号，区分固定账号与自动轮换，
@@ -38,24 +37,18 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from types import FrameType
 
-from agylib import proctree
 from agylib.accounts import AccountError, AccountStore
-from agylib.agy_process import AgyProcess
+from agylib.agy_process import AgyProcess, Launch
 from agylib.argv import resume_args
 from agylib.catalog import ModelCatalog
-from agylib.conversation_meta import (
-    ConversationLogTail,
-    SummaryReader,
-    app_data_dir_from_transcript,
-    normalize_title,
-)
-from agylib.events import ConnectionProblem, StopEvent, Verdict, classify, connection_problem_of
+from agylib.events import StopEvent, Verdict, classify
 from agylib.journal import Journal
 from agylib.launch import Anchor, LaunchError, put_back, wait_authenticated
 from agylib.selection import Choice, Family, need_of
-from agylib.session_status import SessionActivity, SessionState, SessionStatus
+from agylib.session_status import SessionState, SessionStatus
 from agylib.supervisor_messages import pinned_exhausted, short, switched
 from agylib.supervisor_settings import Settings
+from agylib.turn_tracker import TurnTracker
 
 Picker = Callable[[AccountStore, Sequence[str], str, Family | None], Choice | None]
 
@@ -113,18 +106,11 @@ class Supervisor:
         self._cooldown_until = 0.0
         self._notes: list[str] = []
         self._suspects: set[str] = set()
-        self._conversation_id = initial_conversation_id
-        self._fallback_title = ""
-        self._log_tail = ConversationLogTail(anchor.log_file) if anchor is not None else None
-        self._summaries = SummaryReader(app_data_dir)
-        self._connection_problem: ConnectionProblem | None = None
-        self._connection_problem_at = 0.0
-        self._turn_active = False
-        self._turn_from_log = False
-        self._waiting_background = False
-        self._startup_detached_pids: set[int] = set()
-        self._background_pids: set[int] = set()
-        self._observed_db_activity: dict[str, SessionActivity] = {}
+        self._tracker = TurnTracker(
+            log_file=anchor.log_file if anchor is not None else None,
+            app_data_dir=app_data_dir,
+            initial_conversation_id=initial_conversation_id,
+        )
 
     def run(self, args: Sequence[str]) -> int:
         """Supervise one agy session; returns agy's own exit status."""
@@ -133,11 +119,8 @@ class Supervisor:
         try:
             return self._run(list(args))
         except OSError as exc:
-            hint = (
-                f" 手动续接: agy --conversation={self._conversation_id}"
-                if self._conversation_id
-                else ""
-            )
+            conv_id = self._tracker.conversation_id
+            hint = f" 手动续接: agy --conversation={conv_id}" if conv_id else ""
             self._journal.record(f"无法启动 agy: {exc}")
             self._say(f"agy-auto: 无法启动 agy: {exc}.{hint}")
             self._report("failed", "没能启动 agy，请重试；一直失败的话，请确认它还装在原来的位置")
@@ -174,7 +157,7 @@ class Supervisor:
         if self._anchor is None:
             self._account = self.settled_account()
             self._agy.spawn(args)
-            self._snapshot_startup_detached()
+            self._tracker.snapshot_startup_detached(self._agy.current())
         else:
             self._start_anchored(args, self._anchor)
         while True:
@@ -198,11 +181,11 @@ class Supervisor:
                     timeout=self._settings.auth_timeout_seconds,
                     stop=lambda: self._stopping,
                 )
-                self._snapshot_startup_detached()
+                self._tracker.snapshot_startup_detached(self._agy.current())
             finally:
                 put_back(self._store, original, self._settings.credential_grace_seconds)
         self._account = anchor.email
-        self._sync_conversation(write=False)
+        self._tracker.sync(self._status, write=False)
         self._report("running")
 
     def _report(
@@ -213,103 +196,31 @@ class Supervisor:
                 state,
                 message,
                 account=account,
-                conversation_id=self._conversation_id or None,
+                conversation_id=self._tracker.conversation_id or None,
             )
-
-    def _set_conversation(self, conversation_id: str) -> None:
-        if conversation_id and conversation_id != self._conversation_id:
-            self._conversation_id = conversation_id
-            self._fallback_title = ""
-
-    def _observe_event(self, event: StopEvent) -> None:
-        self._set_conversation(event.conversation_id)
-        if event.last_user_input and not self._fallback_title:
-            self._fallback_title = normalize_title(event.last_user_input)
-        data_dir = app_data_dir_from_transcript(event.transcript_path)
-        if data_dir is not None:
-            self._summaries.set_app_data_dir(data_dir)
-
-    def _reset_turn_tracking(self, *, expect_turn: bool = False) -> None:
-        self._turn_active = expect_turn
-        self._turn_from_log = False
-        self._waiting_background = False
-        self._startup_detached_pids.clear()
-        self._background_pids.clear()
-        self._observed_db_activity.clear()
-
-    def _snapshot_startup_detached(self) -> None:
-        launch = self._agy.current()
-        if launch.child.poll() is None:
-            self._startup_detached_pids = proctree.detached_children(launch.child.pid)
-
-    def _refresh_background_pids(self) -> None:
-        if self._background_pids:
-            self._background_pids = proctree.live_pids(self._background_pids)
-
-    def _resolve_activity(
-        self, conversation_id: str, db_activity: SessionActivity | None
-    ) -> SessionActivity:
-        if self._status is None or self._status.state != "running":
-            return "idle"
-        self._refresh_background_pids()
-        prev = self._observed_db_activity.get(conversation_id)
-        if db_activity is not None:
-            self._observed_db_activity[conversation_id] = db_activity
-        db_busy = db_activity == "busy"
-        if self._turn_from_log or self._background_pids:
-            self._turn_active = True
-            return "busy"
-        if db_busy:
-            if prev == "idle":
-                self._turn_active = True
-            return "busy" if self._turn_active else "idle"
-        if self._waiting_background or (db_activity is not None and prev == "busy"):
-            self._turn_active = False
-            self._waiting_background = False
-        return "busy" if self._turn_active else "idle"
-
-    def _poll_log(self) -> None:
-        if self._log_tail is None:
-            return
-        logged = self._log_tail.poll()
-        if self._log_tail.app_data_dir is not None:
-            self._summaries.set_app_data_dir(self._log_tail.app_data_dir)
-        if logged is not None:
-            self._set_conversation(logged)
-        if self._log_tail.take_turn_started():
-            self._turn_active = True
-            self._turn_from_log = True
-            self._waiting_background = False
-            self._background_pids.clear()
-        changed, log_problem = self._log_tail.take_problem_update()
-        if changed:
-            self._connection_problem = log_problem
-            self._connection_problem_at = time.time() if log_problem is not None else 0.0
-
-    def _sync_conversation(self, *, write: bool, poll_log: bool = True) -> None:
-        if self._status is None:
-            return
-        if poll_log:
-            self._poll_log()
-        meta = self._summaries.read(self._conversation_id)
-        title = (meta.title if meta is not None else "") or self._fallback_title
-        activity = self._resolve_activity(
-            self._conversation_id, meta.activity if meta is not None else None
-        )
-        if write:
-            self._status.update_conversation(
-                conversation_id=self._conversation_id,
-                title=title,
-                activity=activity,
-                connection_problem=self._connection_problem,
-                connection_problem_at=self._connection_problem_at,
-            )
-        else:
-            self._status.conversation_id = self._conversation_id
-            self._status.title = title
-            self._status.activity = activity
 
     # -- watching ---------------------------------------------------------------------
+
+    def _drain_updates(self, launch: Launch) -> StopEvent | None:
+        # Poll log before Stop events so a normal Stop turn clears an earlier transient error.
+        self._tracker.poll_log()
+        for event in launch.tail.poll():
+            self._tracker.observe_stop(event, launch)
+            verdict = classify(event)
+            if verdict is Verdict.QUOTA and launch.child.poll() is None:
+                self._tracker.sync(self._status, write=False, poll_log=False)
+                return event
+            if verdict is Verdict.SUSPECT:
+                self._warn_suspect(event)
+            elif (
+                verdict is Verdict.IGNORE
+                and self._tracker.observe_ignored_stop(event)
+                and self._exhausted()
+            ):
+                # The agent got through a turn: whatever ran out has recovered.
+                self._report("running")
+        self._tracker.sync(self._status, write=True, poll_log=False)
+        return None
 
     def _watch(self) -> StopEvent | None:
         """Block until agy exits (None) or reports an exhausted quota (the event)."""
@@ -317,50 +228,11 @@ class Supervisor:
         while not self._stopping:
             try:
                 launch.child.wait(timeout=self._settings.poll_interval_seconds)
+                self._drain_updates(launch)
                 return None
             except subprocess.TimeoutExpired:
-                pass
-            # Poll log before Stop events so a normal Stop turn clears an earlier transient error.
-            self._poll_log()
-            for event in launch.tail.poll():
-                self._observe_event(event)
-                if event.fully_idle or event.termination_reason == "ERROR":
-                    # Stop means the turn ended cleanly (or errored): prevent WAL lag holding busy.
-                    self._turn_active = False
-                    self._turn_from_log = False
-                    self._waiting_background = False
-                    self._background_pids.clear()
-                    if conv_id := (event.conversation_id or self._conversation_id):
-                        self._observed_db_activity[conv_id] = "busy"
-                else:
-                    # Background script/subagent is still active (`fullyIdle: false`): keep busy
-                    # while detached child scripts spawned since launch or DB `not_fully_idle`
-                    # remain alive.
-                    self._turn_from_log = False
-                    self._waiting_background = True
-                    if launch.child.poll() is None:
-                        self._background_pids = (
-                            proctree.detached_children(launch.child.pid)
-                            - self._startup_detached_pids
-                        )
-                verdict = classify(event)
-                if verdict is Verdict.QUOTA:
-                    self._sync_conversation(write=False, poll_log=False)
-                    return event
-                if verdict is Verdict.SUSPECT:
-                    self._warn_suspect(event)
-                elif verdict is Verdict.IGNORE:
-                    if problem := connection_problem_of(event):
-                        self._connection_problem = problem
-                        self._connection_problem_at = time.time()
-                    else:
-                        if event.termination_reason != "ERROR":
-                            self._connection_problem = None
-                            self._connection_problem_at = 0.0
-                        if self._exhausted():
-                            # The agent got through a turn: whatever ran out has recovered.
-                            self._report("running")
-            self._sync_conversation(write=True, poll_log=False)
+                if (incident := self._drain_updates(launch)) is not None:
+                    return incident
         return None
 
     def _exhausted(self) -> bool:
@@ -376,8 +248,7 @@ class Supervisor:
     # -- switching --------------------------------------------------------------------
 
     def _handle_quota(self, event: StopEvent, args: Sequence[str]) -> None:
-        if event.conversation_id:
-            self._conversation_id = event.conversation_id
+        self._tracker.set_conversation(event.conversation_id)
         if time.monotonic() < self._cooldown_until:
             self._journal.record(f"{short(self._account)} 额度耗尽（冷却中，未处理）")
             self._report("exhausted", self._status.message if self._status else "")
@@ -435,10 +306,7 @@ class Supervisor:
                         return
                     self._announce(switched(exhausted, choice, event))
                     self._account = choice.email
-                    self._log_tail = None
-                    self._connection_problem = None
-                    self._connection_problem_at = 0.0
-                    self._reset_turn_tracking(expect_turn=True)
+                    self._tracker.reset_for_switch(event.conversation_id)
                     self._report("running", account=choice.email)
                     resumed = resume_args(
                         args,
@@ -448,7 +316,7 @@ class Supervisor:
                     )
                     self._agy.spawn(resumed)
                     self._relaunched_at = time.monotonic()
-                    self._snapshot_startup_detached()
+                    self._tracker.snapshot_startup_detached(self._agy.current())
                     time.sleep(self._settings.credential_grace_seconds)
             finally:
                 if not moved and original is not None:

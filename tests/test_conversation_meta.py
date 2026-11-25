@@ -489,7 +489,7 @@ class SupervisorMetaSyncTest(unittest.TestCase):
                                 "fully_idle": False,
                             }
                         ],
-                        "exit_after": 0.75,
+                        "exit_after": 1.05,
                     }
                 ],
             )

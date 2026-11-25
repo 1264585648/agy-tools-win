@@ -52,6 +52,7 @@ Cross-module designs are documented in the two architecture guides below:
 | `supervisor_settings.py` | Helper | Timing thresholds and retry parameters for supervised sessions. | ✅ |
 | `terminal.py` | Helper | Terminal TTY restoration helpers guarding against crashed `agy` runs leaving raw mode active. | ✅ |
 | `termination.py` | Helper | Signal handlers turning `SIGTERM` / `SIGHUP` into clean unwinds so borrowed Keychain slots are never left behind. | ✅ |
+| `turn_tracker.py` | Core | Tracks conversation ID, title, turn busy/idle state, detached background scripts, and connection diagnostics for supervised sessions. | ✅ |
 | `usage_cache.py` | Core | Persistent quota cache tracking tiered freshness TTLs, consecutive failure backoffs, and stale fallback views. | ✅ |
 
 ## Module Dependencies
