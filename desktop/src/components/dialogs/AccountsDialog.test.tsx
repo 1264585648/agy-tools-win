@@ -225,7 +225,7 @@ describe('AccountsDialog', () => {
     expect(screen.getByText(/还没有账号/)).toBeInTheDocument();
   });
 
-  it('highlights repeated auth_failed stale data and offers re-login right on the card', async () => {
+  it('highlights repeated auth_failed stale data and offers refresh and re-login right on the card', async () => {
     const snapshot = sampleSnapshot();
     const [base] = snapshot.accounts;
     if (!base) throw new Error('missing sample account');
@@ -237,11 +237,38 @@ describe('AccountsDialog', () => {
         failures: 3,
       },
     };
-    await openDialog(snapshot);
+    const { bridge, user } = await openDialog(snapshot);
+    const refresh = vi.spyOn(bridge, 'startRefresh');
 
     const alice = within(card('alice@gmail.com'));
-    expect(alice.getByText(/刷新反复失败，请检查网络或重新登录/)).toBeInTheDocument();
+    expect(alice.getByText(/登录校验反复失败，请重新登录/)).toBeInTheDocument();
     expect(alice.getByRole('button', { name: '重新登录' })).toBeInTheDocument();
+    await user.click(alice.getByRole('button', { name: '刷新' }));
+    expect(refresh).toHaveBeenCalledWith(true);
+  });
+
+  it('offers refresh and re-login on first auth_failed and refresh on timeout', async () => {
+    const snapshot = sampleSnapshot();
+    const [first, second] = snapshot.accounts;
+    if (!first || !second) throw new Error('missing sample accounts');
+    snapshot.accounts[0] = {
+      ...first,
+      quota: { ...first.quota, failure: 'auth_failed', failures: 1 },
+    };
+    snapshot.accounts[1] = {
+      ...second,
+      quota: { ...second.quota, failure: 'timeout', failures: 1 },
+    };
+    await openDialog(snapshot);
+
+    const alice = within(card(first.email));
+    expect(alice.getByText(/最近一次登录校验未通过/)).toBeInTheDocument();
+    expect(alice.getByRole('button', { name: '刷新' })).toBeInTheDocument();
+    expect(alice.getByRole('button', { name: '重新登录' })).toBeInTheDocument();
+
+    const bob = within(card(second.email));
+    expect(bob.getByText(/代理或网络连接超时/)).toBeInTheDocument();
+    expect(bob.getByRole('button', { name: '刷新' })).toBeInTheDocument();
   });
 
   it('closes with the done button', async () => {

@@ -161,7 +161,7 @@ describe('AccountsPanel', () => {
     await showPanel({ slot_email: null, accounts: [withQuota('erin@gmail.com', quota)] });
 
     const erin = within(row('erin'));
-    expect(erin.getByText('网络异常')).toBeInTheDocument();
+    expect(erin.getByText('连接超时')).toBeInTheDocument();
     expect(erin.getByRole('progressbar', { name: 'erin 的 Gemini 5 小时额度' })).toHaveAttribute(
       'aria-valuenow',
       '30',
@@ -176,15 +176,15 @@ describe('AccountsPanel', () => {
     };
     await showPanel({ slot_email: null, accounts: [withQuota('erin@gmail.com', quota)] });
 
-    expect(within(row('erin')).getByText('建议重登')).toBeInTheDocument();
+    expect(within(row('erin')).getByText('需重新登录')).toBeInTheDocument();
   });
 
   it('says nothing about age when the numbers are current', async () => {
     await showPanel();
 
     expect(screen.queryByText('数据较旧')).not.toBeInTheDocument();
-    expect(screen.queryByText('网络异常')).not.toBeInTheDocument();
-    expect(screen.queryByText('建议重登')).not.toBeInTheDocument();
+    expect(screen.queryByText('连接超时')).not.toBeInTheDocument();
+    expect(screen.queryByText('需重新登录')).not.toBeInTheDocument();
   });
 
   it('says when the quota was last updated', async () => {

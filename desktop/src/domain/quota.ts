@@ -153,21 +153,21 @@ export function staleReason(quota: Quota): StaleReason | null {
   if (quota.failure === 'auth_failed') {
     if ((quota.failures ?? 0) >= 2) {
       return {
-        badge: '建议重登',
-        detail: '刷新反复失败，请检查网络或重新登录（当前显示为之前的数据）。',
+        badge: '需重新登录',
+        detail: '登录校验反复失败，请重新登录（当前显示为上次缓存数据）。',
         suggestRelogin: true,
       };
     }
     return {
-      badge: '刷新受阻',
-      detail: '最近一次登录刷新失败，稍后自动重试（当前显示为之前的数据）。',
+      badge: '登录待验证',
+      detail: '最近一次登录校验未通过，可点击刷新重试或重新登录（当前显示为上次缓存数据）。',
       suggestRelogin: false,
     };
   }
   if (quota.failure === 'timeout' || quota.failure === 'error') {
     return {
-      badge: '网络异常',
-      detail: '网络或代理异常，当前显示的是上次缓存的数据。',
+      badge: '连接超时',
+      detail: '代理或网络连接超时，可点击刷新重试（当前显示为上次缓存数据）。',
       suggestRelogin: false,
     };
   }

@@ -106,6 +106,8 @@ export function AccountCard({ account, now }: { account: Account; now: number })
   const setRotation = useAccounts((state) => state.setRotation);
   const remove = useAccounts((state) => state.remove);
   const openCountryPage = useAccounts((state) => state.openCountryPage);
+  const refreshQuota = useAccounts((state) => state.refreshQuota);
+  const refreshing = useAccounts((state) => state.refresh !== null);
   const openDialog = useUi((state) => state.open);
   const [confirming, setConfirming] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -232,10 +234,30 @@ export function AccountCard({ account, now }: { account: Account; now: number })
                 >
                   查看所属国家
                 </Button>
-                {(health === 'login' || health === 'unreachable' || stale?.suggestRelogin) && (
+                {(stale !== null || health === 'unreachable') && (
                   <Button
                     small
-                    variant={health === 'login' || stale?.suggestRelogin ? 'primary' : undefined}
+                    variant="ghost"
+                    icon={<Icon name="refresh" size={13} />}
+                    disabled={refreshing}
+                    onClick={() => {
+                      void refreshQuota(true);
+                    }}
+                  >
+                    刷新
+                  </Button>
+                )}
+                {(health === 'login' ||
+                  health === 'unreachable' ||
+                  account.quota.failure === 'auth_failed' ||
+                  stale?.suggestRelogin) && (
+                  <Button
+                    small
+                    variant={
+                      health === 'login' || account.quota.failure === 'auth_failed' || stale?.suggestRelogin
+                        ? 'primary'
+                        : undefined
+                    }
                     onClick={() => {
                       openDialog({ kind: 'add-account' });
                     }}

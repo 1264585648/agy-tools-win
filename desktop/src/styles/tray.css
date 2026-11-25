@@ -260,8 +260,14 @@ html.is-tray body {
   color: var(--warn);
   background: color-mix(in srgb, var(--warn) 14%, transparent);
 }
-.tray-relogin {
+.tray-note__actions {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.tray-relogin {
   padding: 2px 7px;
   border: 1px solid currentColor;
   border-radius: 999px;

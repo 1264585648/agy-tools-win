@@ -76,4 +76,28 @@ describe('TrayPopover', () => {
       expect(staleStart).toHaveBeenCalledWith(false);
     });
   });
+
+  it('shows refresh and relogin buttons on stale auth_failed accounts', async () => {
+    const snapshot = sampleSnapshot();
+    const [first] = snapshot.accounts;
+    if (!first) throw new Error('missing sample account');
+    snapshot.accounts[0] = {
+      ...first,
+      quota: { ...first.quota, failure: 'auth_failed', failures: 1 },
+    };
+    const bridge = installBridge({ snapshot });
+    const startRefresh = vi.spyOn(bridge, 'startRefresh');
+    const user = userEvent.setup();
+
+    render(<TrayPopover />);
+    await waitFor(() => {
+      expect(screen.getByText('登录待验证')).toBeInTheDocument();
+    });
+
+    const [firstRefresh] = screen.getAllByRole('button', { name: '刷新' });
+    if (!firstRefresh) throw new Error('missing refresh button');
+    expect(screen.getAllByRole('button', { name: '去重登' }).length).toBeGreaterThanOrEqual(2);
+    await user.click(firstRefresh);
+    expect(startRefresh).toHaveBeenCalledWith(true);
+  });
 });

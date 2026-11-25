@@ -94,9 +94,44 @@ function PopoverAccountCard({
   const showQuota = health === 'ok' || (health === 'unreachable' && account.quota.buckets !== undefined);
   const geminiLeft = showQuota ? remaining(account.quota, 'gemini', now) : null;
   const claudeLeft = showQuota ? remaining(account.quota, 'claude', now) : null;
-  const needsRelogin = health === 'login' || stale?.suggestRelogin === true;
+  const needsRelogin =
+    health === 'login' ||
+    health === 'unreachable' ||
+    account.quota.failure === 'auth_failed' ||
+    stale?.suggestRelogin === true;
+  const needsRefresh = stale !== null || health === 'unreachable';
+  const refreshing = useAccounts((state) => state.refresh !== null);
   const inRotation =
     account.in_rotation && health !== 'login' && health !== 'region' && health !== 'unavailable';
+
+  const noteActions =
+    needsRefresh || needsRelogin ? (
+      <div className="tray-note__actions">
+        {needsRefresh && (
+          <button
+            type="button"
+            className="tray-relogin"
+            disabled={refreshing}
+            onClick={() => {
+              void useAccounts.getState().refreshQuota(true);
+            }}
+          >
+            刷新
+          </button>
+        )}
+        {needsRelogin && (
+          <button
+            type="button"
+            className="tray-relogin"
+            onClick={() => {
+              void (getBridge().showMain?.() ?? Promise.resolve());
+            }}
+          >
+            去重登
+          </button>
+        )}
+      </div>
+    ) : null;
 
   return (
     <div className={`tray-card ${isSlot ? 'tray-card--active' : ''}`}>
@@ -158,17 +193,7 @@ function PopoverAccountCard({
               <div className={`tray-card__note ${stale.suggestRelogin ? 'tray-card__note--warn' : ''}`}>
                 <Icon name="alert" size={13} />
                 <span>{stale.detail}</span>
-                {needsRelogin && (
-                  <button
-                    type="button"
-                    className="tray-relogin"
-                    onClick={() => {
-                      void (getBridge().showMain?.() ?? Promise.resolve());
-                    }}
-                  >
-                    去重登
-                  </button>
-                )}
+                {noteActions}
               </div>
             )}
           </>
@@ -176,17 +201,7 @@ function PopoverAccountCard({
           <div className={`tray-card__note ${health === 'pending' ? '' : 'tray-card__note--warn'}`}>
             <Icon name={health === 'pending' ? 'refresh' : 'alert'} size={13} />
             <span>{HEALTH_TEXT[health]}</span>
-            {needsRelogin && (
-              <button
-                type="button"
-                className="tray-relogin"
-                onClick={() => {
-                  void (getBridge().showMain?.() ?? Promise.resolve());
-                }}
-              >
-                去重登
-              </button>
-            )}
+            {noteActions}
           </div>
         ))}
     </div>
