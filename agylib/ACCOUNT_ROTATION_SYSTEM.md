@@ -65,9 +65,9 @@ flowchart TB
 - 会话模型的家族由 `selection.family_of` 判定：含 gemini 属于 `gemini`，含 claude 或 gpt 属于 `claude`，其余未知（`None`）。
 - 缓存按账号保存每次探测的结果，有效期按结果分档（`usage_cache._lifetime`）：
   - 额度与无登录：30 分钟（`CACHE_TTL_SECONDS`）。额度只在账号被使用时变化，换号时又会实时探测，缓存旧一点只影响界面上数字的新旧。
-  - 拒绝（`ineligible`、`unsupported_region`，即 `REFUSED_STATUSES`）：24 小时（`REFUSAL_TTL_SECONDS`）。拒绝跟着账号走（所在地区、资格），不随网络变化；改过账号地区后用强制刷新立即重新探测。
+  - 拒绝（`ineligible`、`unsupported_region`，即 `REFUSED_STATUSES`）：24 小时（`REFUSAL_TTL_SECONDS`）。拒绝跟着账号走（所在地区、资格），不随网络变化；改过账号地区或完成验证后用强制刷新立即重新探测。若 `ineligible` 的错误输出包含 Google 账号验证链接，刷新时会提取并保存在 `AccountQuota.message`，经 `inventory` 的 `verify_url` 传给桌面端直接打开验证。
   - 失败：连续失败 1 次后 60 秒（`backoff.RETRY_AFTER_SECONDS`）重试，每多连续失败 1 次间隔翻倍，上限 30 分钟（`backoff.MAX_RETRY_AFTER_SECONDS`）；成功后计数清零。模型清单取不到时用同一条曲线（见 [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_SYSTEM.md)）。
-  - 强制刷新（`refresh --force`、`agyq -f`）对所有档位都无视有效期。
+  - 强制刷新（`refresh --force`、`refresh --force --email <addr>`、`agyq -f`）对所有档位都无视有效期；单账号刷新通过 `retain_accounts` 保留其余账号的额度与模型缓存。
 - 最近一次成功的数据在后续失败时继续展示，并标明已过去多久与失败原因。
 - 一次刷新开始后别的进程已探测完的账号不再重复探测。失败的账号会立刻重试一次；但账号不止一个、且没有任何一个得到过 Google 的回答（多半是网络断了）时不重试。
 

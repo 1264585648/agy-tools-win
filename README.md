@@ -11,6 +11,8 @@ A macOS multi-account desktop manager and quota monitor for the official Antigra
 
 ![Account Management with Ultra / Pro / Free Tiers & Quotas](assets/preview-accounts.png)
 
+![macOS Menu Bar Tray Popover](assets/preview-tray.png)
+
 ## One-Line Install (macOS)
 
 Requires macOS 12+, Python 3.10+, and the official `agy` CLI installed (`~/.local/bin/agy`).
@@ -29,9 +31,10 @@ This downloads the prebuilt desktop app for your Mac (**Apple Silicon `arm64` & 
 ## Features
 
 - **Subscription Tiers & Quota Overview**: Monitor 5-hour and weekly quota windows across Gemini and Claude/GPT model families, reset countdowns, **Ultra / Pro / Free** membership badges, current egress IP region codes (`US`, `TW`, `JP`, etc.), and per-account model catalogs (highlighting `Leaving Soon` and `New` models).
+- **Per-Account Refresh & One-Click Recovery**: Refresh any single account on demand with scoped loading feedback, surface Google's `verify_url` directly with a **Verify** (`去验证`) action when an account triggers an eligibility check, and jump straight to **Re-login** (`重新登录`) on auth failures.
 - **Seamless Account Rotation**: Automatically detects quota exhaustion via official `agy` Stop hooks, selects the next eligible account with the highest remaining quota that supports the session's model, and resumes the exact same `conversation_id`.
 - **Instant Account Switch**: Click the active account chip in the session header to switch accounts mid-conversation (automatically falls back to the target account's default model if the original model is unsupported).
-- **macOS Menu Bar Tray**: Click the status bar icon anytime to view the active slot, per-account tiers/quotas, refresh quotas, or bring back the main window.
+- **macOS Menu Bar Tray**: Click the status bar icon anytime to view the active slot, per-account tiers/quotas, rotation status (`自动轮换`), collapsible cards, single-account or full quota refresh, or bring back the main window.
 - **Clean Native Workspace**: Built with Tauri v2, React 19, and xterm.js. Multi-session tabs with `⌘1…⌘9` shortcuts, terminal search, dark/light theme toggle, and a collapsible single-line account summary bar.
 
 ## Why Native PTY + Supervisor (vs. ACP Clients)

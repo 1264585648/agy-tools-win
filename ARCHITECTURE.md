@@ -44,8 +44,8 @@ flowchart TB
 
 ## 关键数据流
 
-- **账号清单**：窗口 → `bridge.accounts` → Rust `commands::accounts` → `agy-core accounts` → `inventory.snapshot`（账号、是否参与轮换、会员类型、地区码、默认模型、额度、可选模型）→ 前端 `Account`。
-- **刷新额度**：`bridge.startRefresh` → Rust `stream` 启动 `agy-core refresh`，每行 JSON 转成事件 → 前端 `accounts.handleRefresh`。核心逐个账号在同一次槽位切换里探测额度并按需取模型清单，同时经 `cloud_relay` 旁路采集会员类型、地区码与模型标签，结果即时落盘。
+- **账号清单**：窗口 → `bridge.accounts` → Rust `commands::accounts` → `agy-core accounts` → `inventory.snapshot`（账号、是否参与轮换、会员类型、地区码、默认模型、额度、可选模型；`ineligible` 时按需附带 Google `verify_url`）→ 前端 `Account`。
+- **刷新额度**：`bridge.startRefresh(force, email?)` → Rust `stream` 启动 `agy-core refresh [--email]`，每行 JSON 转成事件 → 前端 `accounts.handleRefresh`。核心支持全量或单账号探测（传入 `retain_accounts` 保留其余账号缓存），同时经 `cloud_relay` 旁路采集会员类型、地区码与模型标签，结果即时落盘；前端仅对目标账号卡片展示刷新动画。
 - **会话**：`bridge.createSession` → Rust `sessions` 在伪终端里运行 `agy-core launch` → 核心选起始账号、确认登录、运行 agy 并监管；终端字节经原始通道直达 xterm，状态变化写入状态文件，由外壳监视并推给窗口。
 - **额度用尽**：agy 的 Stop 钩子把事件交给监管器；监管器选出下一个账号、换槽位、用同一个对话 id 重开 agy。细节见 [ACCOUNT_ROTATION_SYSTEM.md](agylib/ACCOUNT_ROTATION_SYSTEM.md)，账号与模型的匹配见 [MODEL_CATALOG_SYSTEM.md](agylib/MODEL_CATALOG_SYSTEM.md)。
 - **添加账号**：`bridge.startAddAccount` → `agy-core add-account` 借 agy 自带的 Google 登录；登录链接与结果以事件回到对话框，授权码经 `submitAuthCode` 送入。
