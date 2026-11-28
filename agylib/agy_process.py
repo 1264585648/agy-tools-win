@@ -1,13 +1,10 @@
 """The agy child of a supervised session: start it, stop it, and clean up after it.
 
-Each agy run reports the hook's events through a file of its own. agy also leaves processes
-behind: MCP servers that were still starting, and everything under an agy that had to be
-killed. Their pids are noted while agy runs, since once agy exits they cannot be traced.
-
 [INPUT]
 - agylib.events::EventTail (POS: Stop 事件解析)
 - agylib.hooks::EVENTS_ENV (POS: agy 钩子配置)
 - agylib.proctree (POS: 进程树工具)
+- agylib.settings::apply_proxy_env (POS: 代理环境注入)
 - agylib.supervisor_settings::Settings (POS: 监管时间参数)
 - agylib.terminal (POS: 终端复位)
 [OUTPUT]
@@ -18,6 +15,7 @@ killed. Their pids are noted while agy runs, since once agy exits they cannot be
 
 from __future__ import annotations
 
+import contextlib
 import os
 import subprocess
 from collections.abc import Sequence
@@ -27,6 +25,8 @@ from pathlib import Path
 from agylib import proctree, terminal
 from agylib.events import EventTail
 from agylib.hooks import EVENTS_ENV
+from agylib.osapi import IS_WINDOWS, procs
+from agylib.settings import apply_proxy_env
 from agylib.supervisor_settings import Settings
 
 
@@ -66,12 +66,12 @@ class AgyProcess:
         self._events_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         events_path = self._events_dir / f"{os.getpid()}-{self._launches}.jsonl"
         events_path.touch(mode=0o600)
-        env = {**os.environ, EVENTS_ENV: str(events_path)}
-        child = subprocess.Popen([str(self._agy_bin), *args], env=env)
+        env = apply_proxy_env({**os.environ, EVENTS_ENV: str(events_path)})
+        child = subprocess.Popen(procs.command_for(self._agy_bin, args), env=env)
         self._launch = Launch(child, EventTail(events_path), events_path)
 
     def stop(self) -> None:
-        """Ask agy to quit; it restores the terminal itself on SIGTERM."""
+        """Ask agy to quit; it restores the terminal itself on termination."""
         child = self.current().child
         if child.poll() is not None:
             return
@@ -87,7 +87,12 @@ class AgyProcess:
         """Pass a termination signal on to agy, if it still runs."""
         if self._launch is not None and self._launch.child.poll() is None:
             self._note_helpers(self._launch.child)
-            self._launch.child.send_signal(signum)
+            if IS_WINDOWS:
+                # Popen.send_signal only knows SIGTERM and console events there.
+                with contextlib.suppress(OSError):
+                    self._launch.child.terminate()
+            else:
+                self._launch.child.send_signal(signum)
 
     def discard_events(self) -> None:
         if self._launch is not None:
@@ -98,11 +103,7 @@ class AgyProcess:
         self._helpers.update(proctree.descendants(child.pid))
 
     def _wait_for_exit(self, child: subprocess.Popen[bytes]) -> int:
-        """agy's exit status; an agy still running after the timeout is killed.
-
-        Either way the helpers noted beforehand are reaped: agy leaves behind any MCP
-        server that was still starting, and everything under an agy that had to be killed.
-        """
+        """agy's exit status; an agy still running after the timeout is killed."""
         try:
             code = child.wait(timeout=self._settings.terminate_timeout_seconds)
         except subprocess.TimeoutExpired:
@@ -110,6 +111,5 @@ class AgyProcess:
             code = child.wait()
             terminal.sane()
         proctree.reap(self._helpers, self._settings.helper_grace_seconds)
-        # Their pids may belong to unrelated processes by the next switch.
         self._helpers.clear()
         return code

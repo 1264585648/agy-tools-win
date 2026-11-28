@@ -11,7 +11,7 @@
 // [POS] 流式核心命令。运行边执行边逐行汇报进度的核心命令（刷新额度、添加账号），每行 JSON
 //       转发给窗口，进程结束后再发一条 exit 事件；添加账号还能接收窗口的输入。
 
-use crate::core;
+use crate::{core, platform};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdout, Stdio};
@@ -147,10 +147,7 @@ impl Streams {
 }
 
 fn terminate(pid: u32) {
-    if let Ok(pid) = i32::try_from(pid) {
-        // SAFETY: plain signal delivery to a process this app started.
-        unsafe { libc::kill(pid, libc::SIGTERM) };
-    }
+    platform::terminate(pid);
 }
 
 /// Forwards the JSON lines, then reports the end. `finished` runs before the final event so
@@ -171,7 +168,8 @@ fn relay(
     emit(json!({ "event": "exit", "code": code }));
 }
 
-#[cfg(test)]
+// The fixtures are POSIX shell scripts; windows_tests covers Windows.
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::cell::RefCell;

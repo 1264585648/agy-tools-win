@@ -1,88 +1,58 @@
 """`agy-auto --status`: which of the running agy sessions automatic switching covers.
 
-Only a session started through agy-auto is covered. One started from a shell that never
-loaded the `agy` alias (a terminal tab opened earlier) is plain agy, and nothing in it
-shows that; this lists the difference.
+Only a session started through agy-auto is covered. One started directly (`agy` rather
+than `agy-auto`) is plain agy, and nothing in it shows that; this lists the difference.
 
 [INPUT]
-- agylib.accounts::load_rotation_pool, RotationPool (POS: 钥匙串槽位与账号仓库)
+- agylib.accounts::load_rotation_pool, RotationPool (POS: 凭据槽位与账号仓库)
 - agylib.hooks (POS: agy 钩子配置)
+- agylib.osapi.procs::ProcInfo, is_program, table (POS: 进程适配)
 [OUTPUT]
-- run / find_sessions / parse_processes: 列出会话并标明是否受监管
+- run / find_sessions / render: 列出会话并标明是否受监管
 [POS] 监管状态查看。agy-auto --status：区分进程表里受监管与未受监管的 agy 会话。
 """
 
 from __future__ import annotations
 
-import subprocess
-import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
 
 from agylib import hooks
 from agylib.accounts import RotationPool, load_rotation_pool
+from agylib.osapi import procs
+from agylib.osapi.procs import ProcInfo
 
-_PS_COMMAND = ["ps", "-axo", "pid=,ppid=,tty=,command="]
-_PS_TIMEOUT_SECONDS = 10
-_NO_TERMINAL = "??"
 # The supervisor is a Python script: its name is the script's, right after the interpreter.
 _SUPERVISOR_ARGV_WINDOW = 3
 _REOPEN_HINT = (
-    "未监管的会话需要重新打开: 在新的终端标签页（或先执行 source ~/.zshrc）里用 agy 启动，"
-    "原会话用 agy --conversation=<会话 ID> 续接。"
+    "未监管的会话需要重新打开: 退出后用 agy-auto 启动，"
+    "原会话用 agy-auto --conversation=<会话 ID> 续接。"
 )
-
-
-@dataclass(frozen=True)
-class Process:
-    pid: int
-    parent: int
-    tty: str
-    argv: tuple[str, ...]
 
 
 @dataclass(frozen=True)
 class Session:
     pid: int
-    tty: str
     supervisor: int | None  # pid of the agy-auto that started it
 
 
-def parse_processes(table: str) -> dict[int, Process]:
-    """The rows of `ps -axo pid=,ppid=,tty=,command=`, by pid; anything else is skipped."""
-    processes: dict[int, Process] = {}
-    for line in table.splitlines():
-        fields = line.split()
-        if len(fields) < 4 or not (fields[0].isdigit() and fields[1].isdigit()):
-            continue
-        pid = int(fields[0])
-        processes[pid] = Process(pid, int(fields[1]), fields[2], tuple(fields[3:]))
-    return processes
-
-
-def _named(token: str, name: str) -> bool:
-    return Path(token).name == name
-
-
-def find_sessions(processes: Mapping[int, Process]) -> list[Session]:
+def find_sessions(processes: Mapping[int, ProcInfo]) -> list[Session]:
     """The agy processes a user sits in front of, each with the agy-auto above it, if any."""
     sessions: list[Session] = []
     for process in sorted(processes.values(), key=lambda p: p.pid):
         # The background updater and other helpers run without a terminal.
         if (
-            not _named(process.argv[0], "agy")
-            or process.tty == _NO_TERMINAL
+            not process.argv
+            or not procs.is_program(process.argv[0], "agy")
+            or not process.interactive
             or "--bg-updater" in process.argv
         ):
             continue
-        parent = processes.get(process.parent)
+        parent = processes.get(process.ppid)
         supervised = parent is not None and any(
-            _named(token, "agy-auto") for token in parent.argv[:_SUPERVISOR_ARGV_WINDOW]
+            procs.is_program(token, "agy-auto") for token in parent.argv[:_SUPERVISOR_ARGV_WINDOW]
         )
-        sessions.append(
-            Session(process.pid, process.tty, parent.pid if parent and supervised else None)
-        )
+        sessions.append(Session(process.pid, parent.pid if parent and supervised else None))
     return sessions
 
 
@@ -104,24 +74,13 @@ def render(sessions: Sequence[Session], pool: RotationPool, hook_problem: str | 
             if session.supervisor is None
             else f"✓ 受 agy-auto (pid {session.supervisor}) 监管"
         )
-        lines.append(f"  pid {session.pid}  {session.tty}  {state}")
+        lines.append(f"  pid {session.pid}  {state}")
     if uncovered:
         lines.append(_REOPEN_HINT)
     return "\n".join(lines)
 
 
 def run() -> int:
-    try:
-        table = subprocess.run(
-            _PS_COMMAND,
-            capture_output=True,
-            text=True,
-            timeout=_PS_TIMEOUT_SECONDS,
-            check=True,
-        ).stdout
-    except (OSError, subprocess.SubprocessError) as exc:
-        print(f"agy-auto: 无法列出进程: {exc}", file=sys.stderr)
-        return 1
-    sessions = find_sessions(parse_processes(table))
+    sessions = find_sessions(procs.table(details=True))
     print(render(sessions, load_rotation_pool(), hooks.problem()))
     return 0

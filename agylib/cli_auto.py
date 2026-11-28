@@ -28,8 +28,10 @@ from agylib.accounts import AccountStore, load_rotation_pool
 from agylib.argv import should_supervise
 from agylib.catalog import ModelCatalog
 from agylib.journal import Journal
+from agylib.osapi import IS_WINDOWS, procs
 from agylib.paths import AGY_BIN, EVENTS_DIR, GUARD_BIN, HOOK_BIN, HOOKS_FILE
 from agylib.selection import pick_account
+from agylib.settings import apply_proxy_env
 from agylib.supervisor import Supervisor
 
 # Shell convention for a process ended by Ctrl-C (128 + SIGINT).
@@ -42,15 +44,20 @@ def _exec_agy(args: Sequence[str]) -> NoReturn:
     The environment says so, so the guard hook does not warn about a session left alone
     on purpose.
     """
-    agy = str(AGY_BIN)
+    env = apply_proxy_env({**os.environ, hooks.PASSTHROUGH_ENV: "1"})
     try:
-        os.execve(agy, [agy, *args], {**os.environ, hooks.PASSTHROUGH_ENV: "1"})
+        procs.run_replacing([str(AGY_BIN), *args], env)
     except OSError as exc:
         print(f"agy-auto: 无法启动 {AGY_BIN}: {exc}", file=sys.stderr)
         sys.exit(127)
 
 
 def _install_hook() -> int:
+    if IS_WINDOWS:
+        # The hook commands name these launchers; they must exist before hooks.json does.
+        from agylib.install import install_launchers
+
+        install_launchers()
     try:
         changed = hooks.install()
     except hooks.HookConfigError as exc:

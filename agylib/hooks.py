@@ -20,7 +20,8 @@ import json
 from pathlib import Path
 
 from agylib.errors import UserFacingError
-from agylib.paths import HOOK_BIN, HOOKS_FILE
+from agylib.osapi import IS_WINDOWS
+from agylib.paths import GUARD_BIN, HOOK_BIN, HOOKS_FILE
 
 HOOK_NAME = "agy-auto"
 # Set by a supervising agy-auto: its agy reports quota errors through this file.
@@ -29,9 +30,28 @@ EVENTS_ENV = "AGY_AUTO_EVENTS"
 # account, too few accounts to rotate): that session needs no warning.
 PASSTHROUGH_ENV = "AGY_AUTO_PASSTHROUGH"
 HOOK_TIMEOUT_SECONDS = 10
-# Fail open: a missing script must never break agy, so fall back to an empty reply.
-_HOOK_COMMAND = "[ -x ~/.local/bin/agy-auto-hook ] && ~/.local/bin/agy-auto-hook || echo '{}'"
-_GUARD_COMMAND = "[ -x ~/.local/bin/agy-auto-guard ] && ~/.local/bin/agy-auto-guard || echo '{}'"
+
+
+def _posix_command(name: str) -> str:
+    # Fail open: a missing script must never break agy, so fall back to an empty reply.
+    return f"[ -x ~/.local/bin/{name} ] && ~/.local/bin/{name} || echo '{{}}'"
+
+
+def _windows_command(launcher: Path) -> str:
+    """A bare path both cmd.exe and PowerShell run as a command: no quotes, so no spaces."""
+    text = str(launcher)
+    if " " in text and launcher.exists():
+        from agylib.osapi import _win32
+
+        text = _win32.short_path(text)
+    return text
+
+
+def hook_commands() -> tuple[str, str]:
+    """(Stop, PreInvocation) commands for this system."""
+    if IS_WINDOWS:
+        return _windows_command(HOOK_BIN), _windows_command(GUARD_BIN)
+    return _posix_command("agy-auto-hook"), _posix_command("agy-auto-guard")
 
 
 class HookConfigError(UserFacingError):
@@ -42,7 +62,8 @@ def hook_entry() -> dict[str, object]:
     def handler(command: str) -> list[dict[str, object]]:
         return [{"type": "command", "command": command, "timeout": HOOK_TIMEOUT_SECONDS}]
 
-    return {"Stop": handler(_HOOK_COMMAND), "PreInvocation": handler(_GUARD_COMMAND)}
+    stop, guard = hook_commands()
+    return {"Stop": handler(stop), "PreInvocation": handler(guard)}
 
 
 def _read(path: Path) -> dict[str, object]:

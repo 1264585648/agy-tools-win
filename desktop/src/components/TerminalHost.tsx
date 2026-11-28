@@ -19,12 +19,20 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react
 import { localPart } from '../domain/format';
 import { isRotating, phaseOf } from '../domain/session';
 import type { Session } from '../domain/types';
+import { IS_MAC, isShortcut, shortcutKey } from '../platform/keys';
 import { useUi } from '../state/ui';
 import { terminalOf } from '../terminal/managed';
 import { TerminalContextMenu, type TerminalMenuAction } from './TerminalContextMenu';
 import { TerminalSearchBar } from './TerminalSearchBar';
 import { Icon } from './ui/Icon';
 import { Spinner } from './ui/Spinner';
+
+/** Windows: Ctrl+Shift+C/V/A act on the terminal, as in Windows Terminal. */
+const WINDOWS_CLIPBOARD_KEYS: Readonly<Record<string, TerminalMenuAction>> = {
+  c: 'copy',
+  v: 'paste',
+  a: 'select-all',
+};
 
 function progressText(session: Session): string {
   const phase = phaseOf(session);
@@ -52,6 +60,7 @@ export function TerminalHost({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
+  const runMenuActionRef = useRef<(action: TerminalMenuAction) => void>(() => undefined);
   const hasDialog = useUi((state) => state.dialogs.length > 0);
   const notify = useUi((state) => state.notify);
   const phase = phaseOf(session);
@@ -86,9 +95,14 @@ export function TerminalHost({
   useEffect(() => {
     if (!active || hasDialog) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-      const key = event.key.toLowerCase();
-      if (key === 'f') {
+      if (!isShortcut(event) || (IS_MAC && event.shiftKey)) return;
+      const key = shortcutKey(event);
+      // macOS copies and pastes with ⌘C/⌘V natively; Windows needs Ctrl+Shift+C/V/A here.
+      const action = IS_MAC ? undefined : WINDOWS_CLIPBOARD_KEYS[key];
+      if (action) {
+        event.preventDefault();
+        runMenuActionRef.current(action);
+      } else if (key === 'f') {
         event.preventDefault();
         setMenu(null);
         setSearchOpen(true);
@@ -168,6 +182,9 @@ export function TerminalHost({
         break;
     }
   };
+  useEffect(() => {
+    runMenuActionRef.current = runMenuAction;
+  });
 
   return (
     <div className={`terminal-host${active ? ' is-active' : ''}`} aria-hidden={!active}>

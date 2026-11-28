@@ -1,4 +1,6 @@
 //! Pure GitHub Releases metadata parsing and semver comparison for updates.
+// Only the macOS updater reads releases; other builds keep the parser for its tests.
+#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
 // [INPUT] 无项目内依赖
 // [OUTPUT]

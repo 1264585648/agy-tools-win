@@ -27,24 +27,20 @@ from __future__ import annotations
 import contextlib
 import json
 import os
-import subprocess
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from agylib.argv import should_supervise
 from agylib.journal import Journal
+from agylib.osapi import procs
+from agylib.osapi.procs import ProcInfo
 from agylib.paths import GUARD_DIR
 
-# All the `ps` calls that locate agy share this budget: agy cuts the hook off after
-# HOOK_TIMEOUT_SECONDS, and a stuck `ps` must not stall every model call that long.
-_LOCATE_BUDGET_SECONDS = 3.0
-# hook command -> sh -> agy: a few hops reach agy; a chain without one is not an agy session.
+# hook command -> shell -> agy: a few hops reach agy; a chain without one is not an agy session.
 _MAX_HOPS = 8
-_NO_TERMINAL = "??"
-# `ps -o lstart` prints "Tue Nov 17 16:21:48 2026".
-_START_TIME_FIELDS = 5
 # A marker only has to outlive its agy; the start time in its name keeps a reused pid apart.
 _MARKER_MAX_AGE_SECONDS = 14 * 24 * 3600
 _NO_REPLY = "{}"
@@ -58,42 +54,20 @@ class AgyProcess:
     args: tuple[str, ...]
 
 
-def _ps_row(pid: int, timeout: float) -> tuple[int, str, str, tuple[str, ...]] | None:
-    """(parent pid, tty, start time, argv) of `pid`; None when it is gone or unreadable."""
-    try:
-        listing = subprocess.run(
-            ["ps", "-o", "ppid=,tty=,lstart=,command=", "-p", str(pid)],
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-            # The start time's layout depends on the locale.
-            env={**os.environ, "LC_ALL": "C"},
-        ).stdout
-    except (OSError, subprocess.SubprocessError):
-        return None
-    fields = listing.split()
-    command_at = 2 + _START_TIME_FIELDS
-    if len(fields) <= command_at or not fields[0].isdigit():
-        return None
-    return int(fields[0]), fields[1], " ".join(fields[2:command_at]), tuple(fields[command_at:])
-
-
-def find_agy(start_pid: int) -> AgyProcess | None:
+def find_agy(
+    start_pid: int, lookup: Callable[[int], ProcInfo | None] = procs.info
+) -> AgyProcess | None:
     """The agy process that ran the hook: the nearest ancestor of `start_pid` named agy."""
     pid = start_pid
-    deadline = time.monotonic() + _LOCATE_BUDGET_SECONDS
     for _ in range(_MAX_HOPS):
-        remaining = deadline - time.monotonic()
-        row = _ps_row(pid, remaining) if remaining > 0 else None
-        if row is None:
+        row = lookup(pid)
+        if row is None or not row.argv:
             return None
-        parent, tty, started, argv = row
-        if Path(argv[0]).name == "agy":
-            return AgyProcess(pid, started, tty != _NO_TERMINAL, argv[1:])
-        if parent <= 1:
+        if procs.is_program(row.argv[0], "agy"):
+            return AgyProcess(pid, row.started, row.interactive, row.argv[1:])
+        if row.ppid <= 1:
             return None
-        pid = parent
+        pid = row.ppid
     return None
 
 

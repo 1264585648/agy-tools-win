@@ -17,6 +17,7 @@
 mod commands;
 mod core;
 mod menu;
+mod platform;
 mod proc;
 mod pty;
 mod release;
@@ -25,6 +26,10 @@ mod shell_env;
 mod status;
 mod stream;
 mod tray;
+#[cfg(target_os = "macos")]
+mod updater;
+#[cfg(not(target_os = "macos"))]
+#[path = "updater_stub.rs"]
 mod updater;
 
 use sessions::Sessions;

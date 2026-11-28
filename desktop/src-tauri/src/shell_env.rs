@@ -37,21 +37,33 @@ pub fn get() -> &'static EnvMap {
 }
 
 pub fn home() -> String {
-    get()
-        .get("HOME")
+    let env = get();
+    env.get("HOME")
+        .or_else(|| env.get("USERPROFILE"))
         .cloned()
         .unwrap_or_else(|| "/".to_string())
 }
 
 fn resolve() -> EnvMap {
     let mut env: EnvMap = std::env::vars().collect();
-    match from_login_shell(&env) {
-        Some(shell_env) => env.extend(shell_env),
-        None => ensure_path(&mut env),
+    if cfg!(windows) {
+        // Windows names it `Path`; everything here (and agy-core) looks up `PATH`.
+        if let Some(path) = env.remove("Path") {
+            env.insert("PATH".into(), path);
+        }
+        // A Windows app inherits the user's full environment; there is no login shell to ask.
+        // The core and agy talk UTF-8 whatever the console code page.
+        env.insert("PYTHONUTF8".into(), "1".into());
+        env.insert("PYTHONIOENCODING".into(), "utf-8".into());
+    } else {
+        match from_login_shell(&env) {
+            Some(shell_env) => env.extend(shell_env),
+            None => ensure_path(&mut env),
+        }
+        ensure_utf8_locale(&mut env);
     }
     env.insert("TERM".into(), "xterm-256color".into());
     env.insert("COLORTERM".into(), "truecolor".into());
-    ensure_utf8_locale(&mut env);
     env
 }
 

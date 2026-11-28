@@ -48,6 +48,8 @@ _RUNNING_STATUSES = frozenset({"CASCADE_RUN_STATUS_RUNNING", "CASCADE_RUN_STATUS
 _SQLITE_TIMEOUT_SECONDS = 0.05
 _SUMMARIES_DB = "conversation_summaries.db"
 
+_DRIVE_PATH = re.compile(r"/[A-Za-z]:(/|$)")
+
 
 @dataclass(frozen=True)
 class ConversationMeta:
@@ -177,7 +179,9 @@ def _parse_workspace_cwd(raw_uris: object) -> str:
         return ""
     for item in parsed:
         if isinstance(item, str) and item.startswith("file://"):
-            return unquote(urlparse(item).path)
+            raw_path = unquote(urlparse(item).path)
+            # file:///C:/work -> "/C:/work"; the drive letter must lead on Windows.
+            return raw_path[1:] if _DRIVE_PATH.match(raw_path) else raw_path
     return ""
 
 
@@ -277,9 +281,7 @@ class SummaryReader:
         self._cached_meta = meta
         return meta
 
-    def _query(
-        self, db_path: Path, conversation_id: str
-    ) -> tuple[bool, ConversationMeta | None]:
+    def _query(self, db_path: Path, conversation_id: str) -> tuple[bool, ConversationMeta | None]:
         uri = f"{db_path.resolve().as_uri()}?mode=ro"
         with contextlib.suppress(sqlite3.Error, OSError):
             with contextlib.closing(

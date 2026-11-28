@@ -1,20 +1,22 @@
-"""The keychain slot that holds agy's live login, and the account list.
+"""The credential slot that holds agy's live login, and the account list.
 
-agy reads its credentials from one keychain item, once, when a process starts.
+agy reads its credentials from one secret-store item, once, when a process starts.
 Switching account therefore means rewriting that item, and every writer takes the
 slot lock first: otherwise concurrent tools (quota refresh, manual switch, several
 supervisors) would hand a freshly started agy whichever account happened to be in
 the slot at that instant.
 
 [INPUT]
-- agylib.errors::UserFacingError (POS: 面向用户的错误)
+- agylib.errors::AccountError (POS: 面向用户的错误)
+- agylib.osapi.credstore::Keychain, default_keychain (POS: 凭据存储)
+- agylib.osapi.filelock::try_lock, unlock (POS: 跨进程文件锁)
 - agylib.paths::ACCOUNTS_FILE, LOCK_FILE, MANUAL_ONLY_FILE (POS: 文件路径常量)
 [OUTPUT]
 - AccountStore: 读写槽位、读取登录备份、跨进程槽位锁（可让出）
-- MacKeychain: macOS 钥匙串访问
 - load_accounts / load_rotation_pool: 读取账号列表与轮换名单
 - parse_login / email_of: 解析登录凭据
-[POS] 钥匙串槽位与账号仓库。agy 当前登录所在的钥匙串槽位、各账号的登录备份、账号列表与自动轮换名单；
+- AccountError: 账号相关失败（自 agylib.errors 转出）
+[POS] 凭据槽位与账号仓库。agy 当前登录所在的系统凭据槽位、各账号的登录备份、账号列表与自动轮换名单；
       换号期间持有跨进程槽位锁。
 """
 
@@ -22,19 +24,29 @@ from __future__ import annotations
 
 import base64
 import binascii
-import fcntl
 import json
-import re
-import subprocess
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, Protocol
+from typing import IO
 
-from agylib.errors import UserFacingError
+from agylib.errors import AccountError
+from agylib.osapi.credstore import Keychain, default_keychain
+from agylib.osapi.filelock import try_lock, unlock
 from agylib.paths import ACCOUNTS_FILE, LOCK_FILE, MANUAL_ONLY_FILE
+
+__all__ = [
+    "AccountError",
+    "AccountStore",
+    "Login",
+    "RotationPool",
+    "email_of",
+    "load_accounts",
+    "load_rotation_pool",
+    "parse_login",
+]
 
 SLOT_SERVICE = "gemini"
 SLOT_ACCOUNT = "antigravity"
@@ -43,75 +55,8 @@ LOCK_TIMEOUT_SECONDS = 300.0
 
 _KEYRING_PREFIX = "go-keyring-base64:"
 _LOCK_POLL_SECONDS = 0.1
-_SECURITY_ITEM_NOT_FOUND = 44  # `security` exit status for a missing item
 _DAMAGED_LOGIN = "保存的登录信息已损坏，请重新添加这个账号"
 _NOT_SAVED = "登录信息没有保存成功，请再试一次"
-# Names and secrets are embedded in a single-quoted `security -i` command line.
-_SAFE_TEXT = re.compile(r"[A-Za-z0-9@+/=:._-]+")
-
-
-class AccountError(UserFacingError):
-    """A keychain or slot operation failed."""
-
-
-class Keychain(Protocol):
-    def read(self, service: str, account: str) -> str | None: ...
-
-    def write(self, service: str, account: str, secret: str) -> None: ...
-
-    def delete(self, service: str, account: str) -> None:
-        """Remove the item; already absent is fine."""
-        ...
-
-
-class MacKeychain:
-    """macOS `security` backend.
-
-    Writes go through `security -i` (command on stdin) so the secret never shows up
-    in the process list. Its line buffer holds ~4 KB while real secrets are <1 KB,
-    and `AccountStore.write_slot` reads every write back, so an overflow fails loudly.
-    `keychain_path` targets a specific keychain file instead of the default search list.
-    """
-
-    def __init__(self, keychain_path: Path | None = None) -> None:
-        self._target = str(keychain_path) if keychain_path else None
-
-    def read(self, service: str, account: str) -> str | None:
-        cmd = ["security", "find-generic-password", "-s", service, "-a", account, "-w"]
-        if self._target:
-            cmd.append(self._target)
-        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
-        return proc.stdout.strip() if proc.returncode == 0 else None
-
-    def write(self, service: str, account: str, secret: str) -> None:
-        target = self._target or ""
-        if not all(
-            _SAFE_TEXT.fullmatch(text) for text in (service, account, secret, target or "-")
-        ):
-            raise AccountError(
-                "登录信息里有无法保存的字符，请重新添加这个账号",
-                "refused a keychain write: text outside the safe set",
-            )
-        command = f"add-generic-password -s {service} -a {account} -w '{secret}' -U {target}\n"
-        proc = subprocess.run(
-            ["security", "-i"], input=command, capture_output=True, text=True, check=False
-        )
-        if proc.returncode != 0:
-            raise AccountError(
-                "没能保存登录信息，请确认钥匙串已解锁后再试",
-                f"keychain write failed: {proc.stderr.replace(secret, '***').strip()}",
-            )
-
-    def delete(self, service: str, account: str) -> None:
-        cmd = ["security", "delete-generic-password", "-s", service, "-a", account]
-        if self._target:
-            cmd.append(self._target)
-        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
-        if proc.returncode not in (0, _SECURITY_ITEM_NOT_FOUND):
-            raise AccountError(
-                "没能清除登录信息，请确认钥匙串已解锁后再试",
-                f"keychain delete failed: {proc.stderr.strip()}",
-            )
 
 
 @dataclass(frozen=True)
@@ -124,11 +69,18 @@ class Login:
 
 
 def parse_login(raw: str) -> Login:
-    body = raw.strip().removeprefix(_KEYRING_PREFIX)
-    try:
-        payload: object = json.loads(base64.b64decode(body))
-    except (binascii.Error, ValueError) as exc:
-        raise AccountError(_DAMAGED_LOGIN, f"login is not base64 JSON: {exc}") from exc
+    stripped = raw.strip()
+    if stripped.startswith("{") and not stripped.startswith(_KEYRING_PREFIX):
+        try:
+            payload: object = json.loads(stripped)
+        except ValueError as exc:
+            raise AccountError(_DAMAGED_LOGIN, f"login is not valid JSON: {exc}") from exc
+    else:
+        body = stripped.removeprefix(_KEYRING_PREFIX)
+        try:
+            payload = json.loads(base64.b64decode(body))
+        except (binascii.Error, ValueError) as exc:
+            raise AccountError(_DAMAGED_LOGIN, f"login is not base64 JSON: {exc}") from exc
     if not isinstance(payload, dict):
         raise AccountError(_DAMAGED_LOGIN, "login is not a JSON object")
     email = payload.get("id_token_email")
@@ -178,7 +130,7 @@ class AccountStore:
     """
 
     def __init__(self, keychain: Keychain | None = None, lock_path: Path = LOCK_FILE) -> None:
-        self._keychain: Keychain = keychain or MacKeychain()
+        self._keychain: Keychain = keychain or default_keychain()
         self._lock_path = lock_path
         self._gate_path = lock_path.with_suffix(".gate")
         self._held = False
@@ -191,17 +143,12 @@ class AccountStore:
         *,
         background: bool = False,
     ) -> Iterator[None]:
-        """Exclusive cross-process lock; the kernel drops it if the holder dies.
-
-        Interactive callers (starting or switching a session) queue on a gate while they
-        wait. Background callers (quota refresh) neither take the lock while the gate is
-        occupied nor keep it: a running one polls `contended()` and lets go.
-        """
+        """Exclusive cross-process lock; the kernel drops it if the holder dies."""
         if self._held:
             yield
             return
         self._lock_path.parent.mkdir(parents=True, exist_ok=True)
-        with self._lock_path.open("a") as handle, self._gate_path.open("a") as gate:
+        with self._lock_path.open("a+b") as handle, self._gate_path.open("a+b") as gate:
             deadline = time.monotonic() + timeout
             if background:
                 _wait_for(lambda: _try_background(handle, gate), deadline, on_wait)
@@ -212,15 +159,15 @@ class AccountStore:
                 yield
             finally:
                 self._held = False
-                fcntl.flock(handle, fcntl.LOCK_UN)
+                unlock(handle)
 
     def contended(self) -> bool:
         """Whether an interactive caller is waiting for the lock."""
         self._gate_path.parent.mkdir(parents=True, exist_ok=True)
-        with self._gate_path.open("a") as gate:
-            if not _try_lock(gate, fcntl.LOCK_SH):
+        with self._gate_path.open("a+b") as gate:
+            if not try_lock(gate, exclusive=False):
                 return True
-            fcntl.flock(gate, fcntl.LOCK_UN)
+            unlock(gate)
             return False
 
     def slot_raw(self) -> str | None:
@@ -269,33 +216,25 @@ class AccountStore:
         self.write_slot(raw)
 
 
-def _try_lock(handle: IO[str], mode: int) -> bool:
-    try:
-        fcntl.flock(handle, mode | fcntl.LOCK_NB)
-    except BlockingIOError:
-        return False
-    return True
-
-
-def _try_background(handle: IO[str], gate: IO[str]) -> bool:
+def _try_background(handle: IO[bytes], gate: IO[bytes]) -> bool:
     """Take the lock unless an interactive caller is queued for it."""
-    if not _try_lock(gate, fcntl.LOCK_SH):
+    if not try_lock(gate, exclusive=False):
         return False
     try:
-        return _try_lock(handle, fcntl.LOCK_EX)
+        return try_lock(handle, exclusive=True)
     finally:
-        fcntl.flock(gate, fcntl.LOCK_UN)
+        unlock(gate)
 
 
 def _acquire_interactive(
-    handle: IO[str], gate: IO[str], deadline: float, on_wait: Callable[[], None] | None
+    handle: IO[bytes], gate: IO[bytes], deadline: float, on_wait: Callable[[], None] | None
 ) -> None:
     # Holding the gate while waiting is what makes background work step aside.
-    _wait_for(lambda: _try_lock(gate, fcntl.LOCK_EX), deadline, on_wait)
+    _wait_for(lambda: try_lock(gate, exclusive=True), deadline, on_wait)
     try:
-        _wait_for(lambda: _try_lock(handle, fcntl.LOCK_EX), deadline, on_wait)
+        _wait_for(lambda: try_lock(handle, exclusive=True), deadline, on_wait)
     finally:
-        fcntl.flock(gate, fcntl.LOCK_UN)
+        unlock(gate)
 
 
 def _wait_for(

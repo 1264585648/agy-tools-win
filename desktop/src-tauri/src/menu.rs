@@ -36,7 +36,20 @@ fn item<R: Runtime>(
     text: &str,
     accelerator: &str,
 ) -> tauri::Result<MenuItem<R>> {
-    MenuItem::with_id(app, id, text, true, Some(accelerator))
+    let accelerator = platform_accelerator(accelerator);
+    MenuItem::with_id(app, id, text, true, Some(accelerator.as_str()))
+}
+
+/// Outside macOS, plain Ctrl combinations belong to the program in the terminal (Ctrl+W,
+/// Ctrl+R …), so the app's own shortcuts add Shift, as Windows Terminal does.
+fn platform_accelerator(accelerator: &str) -> String {
+    if cfg!(target_os = "macos") {
+        return accelerator.to_string();
+    }
+    match accelerator.strip_prefix("CmdOrCtrl+") {
+        Some(rest) if !rest.contains("Shift") => format!("Ctrl+Shift+{rest}"),
+        _ => accelerator.to_string(),
+    }
 }
 
 fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {

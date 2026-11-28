@@ -23,6 +23,7 @@ import { SessionStateBadge } from './SessionStateBadge';
 import { Avatar } from './ui/Avatar';
 import { Button } from './ui/Button';
 import { Icon } from './ui/Icon';
+import { shortcutLabel } from '../platform/keys';
 
 function metaLine(session: Session): string {
   const folder = folderName(session.cwd);
@@ -70,7 +71,7 @@ function SessionItem({
             {session.unread && <span className="session-item__unread" title="后台有新动态" />}
             {showShortcut && index < 9 && (
               <kbd className="session-item__kbd" aria-hidden="true">
-                ⌘{index + 1}
+                {shortcutLabel(String(index + 1))}
               </kbd>
             )}
           </span>

@@ -17,6 +17,7 @@ import { useUi } from '../state/ui';
 import { BrandMark } from './ui/BrandMark';
 import { Button } from './ui/Button';
 import { Icon } from './ui/Icon';
+import { shortcutLabel } from '../platform/keys';
 
 export function EmptyStage() {
   const hasAccounts = useAccounts((state) => (state.snapshot?.accounts.length ?? 0) > 0);
@@ -32,7 +33,7 @@ export function EmptyStage() {
             <Button variant="primary" icon={<Icon name="plus" />} onClick={() => {
               openNewSession();
             }}>
-              新建会话 <kbd className="empty-stage__kbd">⌘N</kbd>
+              新建会话 <kbd className="empty-stage__kbd">{shortcutLabel('N')}</kbd>
             </Button>
             <Button onClick={openAccounts}>管理账号</Button>
           </div>

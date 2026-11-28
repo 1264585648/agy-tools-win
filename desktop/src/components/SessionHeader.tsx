@@ -28,6 +28,7 @@ import type { TerminalAppearance } from '../terminal/theme';
 import { SessionStateBadge } from './SessionStateBadge';
 import { Button } from './ui/Button';
 import { Icon } from './ui/Icon';
+import { shortcutLabel } from '../platform/keys';
 
 function AccountChip({ session }: { session: Session }) {
   const openDialog = useUi((state) => state.open);
@@ -153,7 +154,7 @@ export function SessionHeader({
           variant="ghost"
           small
           aria-label="关闭会话"
-          title="关闭会话 ⌘W"
+          title={`关闭会话 ${shortcutLabel('W')}`}
           icon={<Icon name="x" />}
           onClick={() => {
             requestCloseSession(session.id);

@@ -30,6 +30,36 @@ This downloads the prebuilt desktop app for your Mac (**Apple Silicon `arm64` & 
 > curl -fsSL https://raw.githubusercontent.com/lyleway/agy-tools/main/install.sh | bash -s -- --build
 > ```
 
+## Windows
+
+Requirements: Windows 10+, Python 3.10+, the official `agy` CLI (`%LOCALAPPDATA%\agy\bin\agy.exe`).
+
+```powershell
+powershell -ExecutionPolicy Bypass -File install.ps1          # CLI tools + agy hooks
+powershell -ExecutionPolicy Bypass -File install.ps1 -NoHook  # CLI tools only
+```
+
+The installer copies the Python core to `%LOCALAPPDATA%\agy-tools\app`, writes `.cmd` launchers
+(`agy-auto`, `agyq`, `agy-use`, `agy-who`, `agy-core`) to `%LOCALAPPDATA%\agy-tools\bin` and adds
+that folder to the user `PATH`. Re-run it after pulling changes.
+
+How the Windows port differs (all OS differences live in `agylib/osapi/`):
+
+- Logins live in Windows Credential Manager (`gemini:antigravity`, backups `gemini-agy-backup:<email>`).
+- The slot lock uses `LockFileEx`; processes are listed with Toolhelp/`NtQueryInformationProcess` instead of `ps`.
+- Probes stop `agy` from opening a browser with a tiny `rundll32.exe` stand-in compiled once by the
+  .NET Framework C# compiler; it records the sign-in URL instead.
+- Hooks run `.cmd` launchers; supervised and pass-through sessions are answered without starting Python.
+- Proxy: `settings.json` (`auto` probes `127.0.0.1:7890`, `custom`, `off`) is applied to `agy` and the relay.
+- Desktop app: `cd desktop && pnpm install && pnpm dlx @tauri-apps/cli@2 build --bundles nsis`
+  (pnpm 11 hangs while linking when the repo path has non-ASCII characters; build through an
+  ASCII junction, e.g. `New-Item -ItemType Junction D:\dev-cache\agy-tools-win -Target <repo>`). App shortcuts use
+  Ctrl+Shift (plain Ctrl keys stay with the terminal); in-app updates are macOS-only.
+- Stopping a session on Windows ends the process tree at once (no SIGTERM), so a slot borrowed in
+  the first seconds of a launch is not handed back; `agy-use` fixes it.
+
+Tests: `python -m unittest discover -s tests -t .` (about 3 s) and `cargo test` in `desktop/src-tauri`.
+
 ## Features
 
 - **Subscription Tiers & Quota Overview**: Monitor 5-hour and weekly quota windows across Gemini and Claude/GPT model families, reset countdowns, **Ultra / Pro / Free** membership badges, current egress IP region codes (`US`, `TW`, `JP`, etc.), and per-account model catalogs (highlighting `Leaving Soon` and `New` models).

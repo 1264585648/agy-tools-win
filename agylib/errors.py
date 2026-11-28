@@ -27,3 +27,7 @@ class UserFacingError(RuntimeError):
 
     def for_journal(self) -> str:
         return with_detail(str(self), self.detail)
+
+
+class AccountError(UserFacingError):
+    """A login, credential-store or slot operation failed."""

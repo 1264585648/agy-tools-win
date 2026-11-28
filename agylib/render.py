@@ -22,6 +22,7 @@ from agylib.usage_cache import AccountView
 
 # Quota below this share is shown as "low" (red bar, urgent warning).
 LOW_PCT = 20
+NO_RESET = "—"
 _CST = timezone(timedelta(hours=8))
 _ANSI = re.compile(r"\033\[[0-9;]*m")
 _NOTE_DETAIL_WIDTH = 60
@@ -92,6 +93,9 @@ def format_reset_time(t_str: str, is_tty: bool) -> str:
     parsed = _parse_reset(t_str)
     if parsed is None:
         return t_str
+    if parsed.timestamp() <= 0:
+        # agy reports the Unix epoch for a window with nothing to reset (quota untouched).
+        return NO_RESET
     try:
         reset_at = parsed.astimezone(_CST)
         total_seconds = int((reset_at - datetime.now(_CST)).total_seconds())

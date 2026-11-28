@@ -1,6 +1,8 @@
 """Running agy for whichever login is in the keychain slot, and judging how it ends.
 
 [INPUT]
+- agylib.osapi.browser / procs (POS: 浏览器登录拦截桩 / 进程适配)
+- agylib.settings::apply_proxy_env (POS: 代理环境注入)
 - agylib.cloud_relay::CloudMeta, relay_for (POS: Cloud Code 旁路采集)
 - agylib.paths::AGY_BIN, PROBE_BIN_DIR, QUOTA_GEMINI_DIR, REAL_GEMINI_DIR (POS: 文件路径常量)
 [OUTPUT]
@@ -15,7 +17,6 @@ from __future__ import annotations
 import contextlib
 import os
 import shutil
-import signal
 import subprocess
 import tempfile
 import time
@@ -24,23 +25,14 @@ from pathlib import Path
 from typing import Literal, NamedTuple
 
 from agylib.cloud_relay import CloudMeta, relay_for
+from agylib.osapi import browser, procs
 from agylib.paths import AGY_BIN, PROBE_BIN_DIR, QUOTA_GEMINI_DIR, REAL_GEMINI_DIR
+from agylib.settings import apply_proxy_env
 
-PROBE_TIMEOUT_SECONDS = 25
+PROBE_TIMEOUT_SECONDS = 40
 MODELS_TIMEOUT_SECONDS = 30
-OAUTH_MARKER_ENV = "AGYQ_OAUTH_MARKER"
+OAUTH_MARKER_ENV = browser.MARKER_ENV
 _POLL_SECONDS = 0.25
-
-# When agy cannot refresh its token it falls back to a browser login and then waits for that
-# browser indefinitely; `--print-timeout` does not cover this phase. Putting this `open` first
-# on PATH keeps the browser shut and turns the fallback into an instant signal that the probe
-# cannot succeed. Anything else agy might open is ignored.
-_OPEN_STUB = f"""#!/bin/sh
-case "$*" in
-  *accounts.google.com*) : > "${OAUTH_MARKER_ENV}" ;;
-esac
-exit 0
-"""
 
 # "yielded": the caller asked to stop early, so the probe says nothing about the account.
 Outcome = Literal["exited", "oauth_prompt", "timeout", "yielded"]
@@ -65,19 +57,9 @@ def prepare_quota_dir() -> None:
             shutil.copyfile(REAL_GEMINI_DIR / "antigravity-cli/installation_id", installation_id)
 
 
-def install_open_stub() -> Path:
-    """Directory holding the `open` stub; rewritten only when it is missing or out of date."""
-    stub = PROBE_BIN_DIR / "open"
-    with contextlib.suppress(OSError):
-        if stub.read_text(encoding="utf-8") == _OPEN_STUB and os.access(stub, os.X_OK):
-            return PROBE_BIN_DIR
-    PROBE_BIN_DIR.mkdir(parents=True, exist_ok=True)
-    # Replace atomically: another agyq may be about to run the stub.
-    staged = stub.with_name(f"open.{os.getpid()}.tmp")
-    staged.write_text(_OPEN_STUB, encoding="utf-8")
-    staged.chmod(0o755)
-    staged.replace(stub)
-    return PROBE_BIN_DIR
+def install_open_stub() -> Path | None:
+    """Directory holding the browser stand-in agy finds first on PATH (see osapi.browser)."""
+    return browser.install_stub(PROBE_BIN_DIR)
 
 
 def _wait(
@@ -91,7 +73,7 @@ def _wait(
         except subprocess.TimeoutExpired:
             if abort is not None and abort():
                 return AgyResult(-1, "", "已让位给新的会话", "yielded")
-            if marker.exists():
+            if browser.read_marker(marker) is not None:
                 message = "登录刷新失败：网络异常或登录已失效"
                 return AgyResult(-1, "", message, "oauth_prompt")
             if time.monotonic() >= deadline:
@@ -102,8 +84,7 @@ def _wait(
 
 def _kill_group(proc: subprocess.Popen[str]) -> None:
     if proc.poll() is None:
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(proc.pid, signal.SIGKILL)
+        procs.kill_tree(proc.pid)
 
 
 def _nonempty_meta(meta: CloudMeta) -> CloudMeta | None:
@@ -126,13 +107,8 @@ def run_agy(
     relay_ctx = relay_for() if capture_meta else contextlib.nullcontext(None)
     with tempfile.TemporaryDirectory(prefix="agyq-") as scratch, relay_ctx as relay:
         marker = Path(scratch) / "oauth-prompt"
-        env = {
-            **os.environ,
-            # TERM=dumb keeps agy away from the controlling terminal's settings.
-            "TERM": "dumb",
-            "PATH": os.pathsep.join([str(stub_dir), os.environ.get("PATH", "")]),
-            OAUTH_MARKER_ENV: str(marker),
-        }
+        # TERM=dumb keeps agy away from the controlling terminal's settings.
+        env = browser.stub_env(apply_proxy_env({**os.environ, "TERM": "dumb"}), stub_dir, marker)
         if relay is not None:
             env["CLOUD_CODE_URL"] = relay.url
         try:
@@ -145,7 +121,9 @@ def run_agy(
                 stderr=subprocess.PIPE,
                 env=env,
                 text=True,
-                start_new_session=True,
+                encoding="utf-8",
+                errors="replace",
+                **procs.isolated_popen_kwargs(),
             ) as proc:
                 try:
                     result = _wait(proc, marker, timeout_sec, abort)

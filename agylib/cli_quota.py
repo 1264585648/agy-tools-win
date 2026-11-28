@@ -23,10 +23,12 @@ from collections.abc import Sequence
 
 from agylib import terminal
 from agylib.accounts import AccountError, AccountStore, load_accounts
+from agylib.osapi import procs
 from agylib.paths import AGY_BIN, QUOTA_GEMINI_DIR
 from agylib.probe import prepare_quota_dir, query_usage
 from agylib.refresh import Progress, refresh_stale
 from agylib.render import render_matrix_view, render_single_view
+from agylib.settings import apply_proxy_env
 from agylib.usage_cache import UsageCache, needs_probe
 
 _CLEAR_LINE = "\r\033[K"
@@ -56,9 +58,8 @@ def _exec_raw(rest: Sequence[str]) -> None:
     prepare_quota_dir()
     prompt = (rest[0] if rest else "") or "/usage"
     agy = str(AGY_BIN)
-    os.execv(
-        agy, [agy, "--gemini_dir", str(QUOTA_GEMINI_DIR), "-p", prompt, "--print-timeout", "20s"]
-    )
+    argv = [agy, "--gemini_dir", str(QUOTA_GEMINI_DIR), "-p", prompt, "--print-timeout", "20s"]
+    procs.run_replacing(argv, apply_proxy_env(dict(os.environ)))
 
 
 def _render_matrix(

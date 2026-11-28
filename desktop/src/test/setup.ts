@@ -2,6 +2,9 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 
+/** The component tests describe the macOS shortcuts (⌘); platform/keys.test.ts covers Windows. */
+Object.defineProperty(navigator, 'platform', { configurable: true, value: 'MacIntel' });
+
 /** jsdom cannot draw; text measuring then falls back to its defaults, as it would without a canvas. */
 vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
 

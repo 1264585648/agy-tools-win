@@ -220,9 +220,7 @@ class _Run:
             return True
         if entry is None or entry.latest.quota.status != "ok":
             return False
-        return _should_fetch_models(
-            self._catalog, email, entry.latest.quota.members, now
-        )
+        return _should_fetch_models(self._catalog, email, entry.latest.quota.members, now)
 
     def probe(self, emails: Sequence[str], *, retry: bool) -> dict[str, AccountQuota]:
         results: dict[str, AccountQuota] = {}
@@ -273,9 +271,7 @@ class _Run:
 
         A failed fetch says nothing about the quota just read; it only schedules a retry.
         """
-        if not _should_fetch_models(
-            self._catalog, email, quota.members, self._clock()
-        ):
+        if not _should_fetch_models(self._catalog, email, quota.members, self._clock()):
             return
         result = query_models(abort)
         if result.outcome == "yielded":

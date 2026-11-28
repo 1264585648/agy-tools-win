@@ -18,7 +18,7 @@
  * [OUTPUT]
  * - App: 应用根组件
  * [POS] 应用根组件。按启动状态显示启动画面或主界面（侧栏、舞台、对话框、提示条），并接上后端事件、
- *       额度定时器、⌘1…⌘9 会话快捷键、终端字号/外观控制与弹窗关闭回焦。
+ *       额度定时器、⌘1…⌘9（Windows: Ctrl+Shift+1…9）会话快捷键、终端字号/外观控制与弹窗关闭回焦。
  */
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
@@ -28,6 +28,7 @@ import { DialogHost } from './components/DialogHost';
 import { Sidebar } from './components/Sidebar';
 import { Stage } from './components/Stage';
 import { Toasts } from './components/ui/Toasts';
+import { IS_MAC, isShortcut, shortcutKey } from './platform/keys';
 import { repairSwappedClicks } from './platform/swappedClicks';
 import {
   clampSidebarWidth,
@@ -52,17 +53,21 @@ import {
 
 const APPEARANCE_ORDER: readonly TerminalAppearance[] = ['auto', 'dark', 'light'];
 
-/** ⌘1 … ⌘9 jump to the n-th session; ⌘+/⌘-/⌘0 adjust terminal font size. */
+/** ⌘1 … ⌘9 (Ctrl+Shift+1 … 9 on Windows) jump to the n-th session; ⌘+/⌘-/⌘0 adjust the
+ * terminal font size. */
 function useShortcuts(
   fontSize: number,
   onFontSizeChange: (next: number) => void,
 ): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!event.metaKey || event.altKey) return;
-      if (!event.shiftKey && /^[1-9]$/.test(event.key)) {
+      if (!isShortcut(event)) return;
+      const key = shortcutKey(event);
+      // On macOS Shift changes the shortcut; on Windows it is part of every shortcut.
+      const plain = !IS_MAC || !event.shiftKey;
+      if (plain && /^[1-9]$/.test(key)) {
         const { sessions, activate } = useSessions.getState();
-        const target = sessions[Number(event.key) - 1];
+        const target = sessions[Number(key) - 1];
         if (target) {
           event.preventDefault();
           activate(target.id);
@@ -70,13 +75,13 @@ function useShortcuts(
         return;
       }
       if (useUi.getState().dialogs.length > 0 || useSessions.getState().activeId === null) return;
-      if (event.key === '=' || event.key === '+') {
+      if (key === '=' || key === '+') {
         event.preventDefault();
         onFontSizeChange(clampTerminalFontSize(fontSize + 1));
-      } else if (event.key === '-' && !event.shiftKey) {
+      } else if (key === '-' && plain) {
         event.preventDefault();
         onFontSizeChange(clampTerminalFontSize(fontSize - 1));
-      } else if (event.key === '0' && !event.shiftKey) {
+      } else if (key === '0' && plain) {
         event.preventDefault();
         onFontSizeChange(TERMINAL_FONT_SIZE);
       }

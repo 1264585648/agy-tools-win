@@ -20,6 +20,7 @@ import { AccountsPanel } from './AccountsPanel';
 import { SessionList } from './SessionList';
 import { Button } from './ui/Button';
 import { Icon } from './ui/Icon';
+import { shortcutLabel } from '../platform/keys';
 
 interface SidebarProps {
   width?: number;
@@ -65,7 +66,7 @@ export function Sidebar({ width = SIDEBAR_WIDTH_DEFAULT, onResize, onResizeEnd }
           }}
         >
           新建会话
-          <kbd className="sidebar__shortcut">⌘N</kbd>
+          <kbd className="sidebar__shortcut">{shortcutLabel('N')}</kbd>
         </Button>
       </div>
       <SessionList />

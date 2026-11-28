@@ -44,6 +44,7 @@ from agylib.catalog import ModelCatalog
 from agylib.events import StopEvent, Verdict, classify
 from agylib.journal import Journal
 from agylib.launch import Anchor, LaunchError, put_back, wait_authenticated
+from agylib.osapi.procs import TERMINATION_SIGNALS
 from agylib.selection import Choice, Family, need_of
 from agylib.session_status import SessionState, SessionStatus
 from agylib.supervisor_messages import pinned_exhausted, short, switched
@@ -52,7 +53,7 @@ from agylib.turn_tracker import TurnTracker
 
 Picker = Callable[[AccountStore, Sequence[str], str, Family | None], Choice | None]
 
-_HANDLED_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+_HANDLED_SIGNALS = (signal.SIGINT, *TERMINATION_SIGNALS)
 
 
 def _print_to_terminal(line: str) -> None:
@@ -355,9 +356,11 @@ class Supervisor:
 
     def _install_signal_handlers(self) -> None:
         # Ctrl-C reaches agy through the terminal; the supervisor just must not die first.
-        signal.signal(signal.SIGINT, lambda *_: None)
-        signal.signal(signal.SIGTERM, self._forward_stop)
-        signal.signal(signal.SIGHUP, self._forward_stop)
+        for sig in _HANDLED_SIGNALS:
+            if sig == signal.SIGINT:
+                signal.signal(sig, lambda *_: None)
+            else:
+                signal.signal(sig, self._forward_stop)
 
     def _forward_stop(self, signum: int, _frame: FrameType | None) -> None:
         self._stopping = True

@@ -75,7 +75,8 @@ pub fn open(
     })
 }
 
-#[cfg(test)]
+// The fixtures are POSIX shell scripts; windows_tests covers Windows.
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::collections::HashMap;
@@ -136,5 +137,61 @@ mod tests {
         let text = String::from_utf8_lossy(&output).replace('\r', "");
         assert!(text.contains("got:hello"), "{text:?}");
         assert!(text.contains("40 120"), "{text:?}");
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+    use std::collections::HashMap;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    #[test]
+    fn runs_a_console_program_on_conpty_with_the_given_environment() {
+        let mut env: HashMap<String, String> = std::env::vars().collect();
+        env.insert("MARKER".into(), "from-env".into());
+        let args = ["/d".to_string(), "/c".to_string(), "echo %MARKER%".to_string()];
+        let Pty {
+            mut reader,
+            mut child,
+            master,
+            mut writer,
+            ..
+        } = open(
+            Path::new("cmd.exe"),
+            &args,
+            &env,
+            &std::env::temp_dir(),
+            size(100, 30),
+        )
+        .expect("opens");
+        // ConPTY keeps the output open until the pseudo console closes: read on a thread.
+        let (sender, received) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut chunk = [0u8; 4096];
+            while let Ok(read) = reader.read(&mut chunk) {
+                if read == 0 || sender.send(chunk[..read].to_vec()).is_err() {
+                    break;
+                }
+            }
+        });
+        let mut seen = String::new();
+        while let Ok(bytes) = received.recv_timeout(Duration::from_secs(5)) {
+            let text = String::from_utf8_lossy(&bytes);
+            // ConPTY asks where the cursor is before it draws anything; xterm.js answers in
+            // the app, the test answers here.
+            if text.contains("[6n") {
+                writer.write_all(b"[1;1R").expect("answers");
+            }
+            seen.push_str(&text);
+            if seen.contains("from-env") {
+                break;
+            }
+        }
+        let code = child.wait().expect("waits").exit_code();
+        drop((master, writer));
+        assert_eq!(code, 0);
+        assert!(seen.contains("from-env"), "{seen:?}");
     }
 }

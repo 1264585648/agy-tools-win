@@ -16,7 +16,7 @@
 //       状态变化与会话结束以事件通知；结束会话先请核心停止 agy，不行再杀进程组。
 
 use crate::pty::{self, Pty};
-use crate::{core, shell_env, status};
+use crate::{core, platform, shell_env, status};
 use portable_pty::MasterPty;
 use serde::Deserialize;
 use serde_json::json;
@@ -117,6 +117,8 @@ impl Sessions {
         );
         let home = shell_env::home();
         let status_file = status::path_for(&home, &id);
+        let (program, mut args) = platform::core_program(&core::locate()?);
+        args.extend(request.launch_args(&status_file));
         let Pty {
             pid,
             child,
@@ -124,8 +126,8 @@ impl Sessions {
             reader,
             writer,
         } = pty::open(
-            &core::locate()?,
-            &request.launch_args(&status_file),
+            &program,
+            &args,
             shell_env::get(),
             Path::new(&home),
             pty::size(request.cols, request.rows),
@@ -268,32 +270,20 @@ fn forward_output(
     });
 }
 
-fn signal(session: &Session, group: bool, signum: i32) {
+fn stop(session: &Arc<Session>) {
     if session.reaped.load(Ordering::Acquire) {
         return;
     }
-    let Ok(pid) = i32::try_from(session.pid) else {
-        return;
-    };
-    // SAFETY: plain signal delivery to a process (group) this app started and has not reaped.
-    unsafe {
-        if group {
-            libc::killpg(pid, signum);
-        } else {
-            libc::kill(pid, signum);
-        }
-    }
-}
-
-fn stop(session: &Arc<Session>) {
-    signal(session, false, libc::SIGTERM);
+    platform::terminate(session.pid);
     let session = Arc::clone(session);
     thread::spawn(move || {
         let deadline = Instant::now() + STOP_GRACE;
         while !session.reaped.load(Ordering::Acquire) && Instant::now() < deadline {
             thread::sleep(Duration::from_millis(50));
         }
-        signal(&session, true, libc::SIGKILL);
+        if !session.reaped.load(Ordering::Acquire) {
+            platform::kill_tree(session.pid);
+        }
     });
 }
 

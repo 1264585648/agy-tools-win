@@ -1,6 +1,7 @@
 """Read-only loopback relay for capturing Cloud Code metadata during `agy` probes.
 
-[INPUT] 无项目内依赖
+[INPUT]
+- agylib.curl_forward::forward, read_body (POS: Cloud Code 请求转发)
 [OUTPUT]
 - CloudMeta / CloudMetaCollector: 订阅等级、地区码、默认模型与模型标签元数据
 - relay_for: 启动只读旁路中继并收集响应元数据
@@ -16,23 +17,16 @@ import json
 import os
 import socketserver
 import subprocess
-import tempfile
+import sys
 import threading
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
+
+from agylib import curl_forward
 
 DEFAULT_UPSTREAM = "https://daily-cloudcode-pa.googleapis.com"
-RELAY_TIMEOUT_SECONDS = 30
-
-_SKIPPED_REQUEST_HEADERS = frozenset(
-    {"host", "content-length", "connection", "transfer-encoding", "expect", "accept-encoding"}
-)
-_SKIPPED_RESPONSE_HEADERS = frozenset(
-    {"content-length", "connection", "transfer-encoding", "keep-alive"}
-)
 
 
 @dataclass(frozen=True)
@@ -132,78 +126,6 @@ class CloudMetaCollector:
             )
 
 
-def _read_body(handler: BaseHTTPRequestHandler) -> bytes:
-    if handler.headers.get("Transfer-Encoding", "").lower() == "chunked":
-        body = b""
-        while True:
-            size = int(handler.rfile.readline().split(b";")[0].strip() or b"0", 16)
-            if size == 0:
-                handler.rfile.readline()
-                return body
-            body += handler.rfile.read(size)
-            handler.rfile.readline()
-    return handler.rfile.read(int(handler.headers.get("Content-Length", "0")))
-
-
-def _relay(
-    upstream: str,
-    method: str,
-    path: str,
-    request_headers: list[tuple[str, str]],
-    body: bytes,
-) -> tuple[int, list[tuple[str, str]], bytes]:
-    with tempfile.TemporaryDirectory(prefix="agy-relay-") as tmp:
-        folder = Path(tmp)
-        header_file = folder / "request-headers"
-        header_file.write_text(
-            "".join(
-                f"{name}: {value}\n"
-                for name, value in request_headers
-                if name.lower() not in _SKIPPED_REQUEST_HEADERS
-            ),
-            encoding="utf-8",
-        )
-        response_headers = folder / "response-headers"
-        response_body = folder / "response-body"
-        proc = subprocess.run(
-            [
-                "curl",
-                "-sS",
-                "--http1.1",
-                "-X",
-                method,
-                "-H",
-                f"@{header_file}",
-                "--data-binary",
-                "@-",
-                "-D",
-                str(response_headers),
-                "-o",
-                str(response_body),
-                "-w",
-                "%{http_code}",
-                upstream + path,
-            ],
-            input=body,
-            capture_output=True,
-            timeout=RELAY_TIMEOUT_SECONDS,
-            check=False,
-        )
-        if proc.returncode != 0 or not proc.stdout.strip().isdigit():
-            raise OSError(proc.stderr.decode(errors="replace").strip() or "curl failed")
-        lines = response_headers.read_text(encoding="latin-1").splitlines()
-        last_status_line = max(
-            (i for i, line in enumerate(lines) if line.startswith("HTTP/")), default=-1
-        )
-        block = lines[last_status_line + 1 :]
-        headers = [
-            (name.strip(), value.strip())
-            for name, _, value in (line.partition(":") for line in block if ":" in line)
-            if name.strip().lower() not in _SKIPPED_RESPONSE_HEADERS
-        ]
-        return int(proc.stdout), headers, response_body.read_bytes()
-
-
 class _RelayServer(ThreadingHTTPServer):
     upstream: str
     collector: CloudMetaCollector
@@ -215,6 +137,12 @@ class _RelayServer(ThreadingHTTPServer):
         host, port = self.server_address[:2]
         self.server_name = str(host)
         self.server_port = int(port)
+
+    def handle_error(self, request: object, client_address: object) -> None:
+        # agy drops its connections when a probe ends; that is not worth a traceback.
+        if isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+            return
+        super().handle_error(request, client_address)  # type: ignore[arg-type]
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -228,10 +156,10 @@ class _Handler(BaseHTTPRequestHandler):
         self._handle("GET")
 
     def _handle(self, method: str) -> None:
-        body = _read_body(self)
+        body = curl_forward.read_body(self)
         try:
-            status, headers, resp_body = _relay(
-                self.server.upstream, method, self.path, list(self.headers.items()), body
+            status, headers, resp_body = curl_forward.forward(
+                method, self.server.upstream + self.path, list(self.headers.items()), body
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
             msg = str(exc).encode()

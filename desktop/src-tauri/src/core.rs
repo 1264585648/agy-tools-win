@@ -10,7 +10,7 @@
 // [POS] Python 核心调用。找到 agy-core（应用包内，开发版回退到源码目录），以用户的登录 shell
 //       环境运行短命令并取回 JSON。
 
-use crate::{proc, shell_env};
+use crate::{platform, proc, shell_env};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -21,18 +21,11 @@ const MISSING: &str = "找不到 Agy 核心组件，请重新安装应用";
 const UNREADABLE: &str = "Agy 核心组件没有返回有效结果，请重新打开应用后再试";
 const FAILED: &str = "Agy 核心组件运行失败，请重新打开应用后再试";
 
-/// Where the build puts the core inside the app bundle, relative to `Contents/`.
-const BUNDLED_CORE: &str = "Resources/core/bin/agy-core";
-
-fn bundled_core(executable: &Path) -> Option<PathBuf> {
-    Some(executable.parent()?.parent()?.join(BUNDLED_CORE))
-}
-
 /// The core inside the app bundle; development builds also fall back to the sources.
 fn candidates() -> Vec<PathBuf> {
     let mut found: Vec<PathBuf> = std::env::current_exe()
         .ok()
-        .and_then(|executable| bundled_core(&executable))
+        .and_then(|executable| platform::bundled_core(&executable))
         .into_iter()
         .collect();
     if cfg!(debug_assertions) {
@@ -50,8 +43,11 @@ pub fn locate() -> Result<PathBuf, String> {
 
 /// A core invocation with the user's login environment, ready to be spawned.
 pub fn command(args: &[&str]) -> Result<Command, String> {
-    let mut command = Command::new(locate()?);
+    let (program, leading) = platform::core_program(&locate()?);
+    let mut command = Command::new(program);
+    platform::hide_window(&mut command);
     command
+        .args(leading)
         .args(args)
         .env_clear()
         .envs(shell_env::get())
@@ -126,27 +122,18 @@ mod tests {
     }
 
     #[test]
-    fn the_bundled_core_sits_in_the_app_resources() {
-        let executable = Path::new("/Applications/Agy 管家.app/Contents/MacOS/agy-manager");
-        assert_eq!(
-            bundled_core(executable).as_deref(),
-            Some(Path::new(
-                "/Applications/Agy 管家.app/Contents/Resources/core/bin/agy-core"
-            ))
-        );
-    }
-
-    #[test]
     fn the_bundle_configuration_puts_the_core_where_it_is_looked_for() {
         let config: Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).expect("valid config");
-        let target = config["bundle"]["resources"]["../../bin/agy-core"]
+        let resources = &config["bundle"]["resources"];
+        let target = resources["../../bin/agy-core"]
             .as_str()
             .expect("the core is listed as a bundle resource");
-        assert_eq!(
-            Path::new(BUNDLED_CORE).strip_prefix("Resources").ok(),
-            Some(Path::new(target))
-        );
+        let executable = Path::new("/somewhere/Agy.app/Contents/MacOS/agy-manager");
+        let found = crate::platform::bundled_core(executable).expect("a parent directory");
+        assert!(found.ends_with(target), "{found:?} does not end with {target}");
+        // agylib's subpackages ship too: a glob over agylib/*.py does not reach them.
+        assert!(resources["../../agylib/osapi/*.py"].is_string());
     }
 
     #[test]
