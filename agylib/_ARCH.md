@@ -28,7 +28,7 @@ Cross-module designs are documented in the two architecture guides below:
 | `cli_quota.py` | Helper | `agyq` quota overview CLI displaying single or multi-account cached/live quota matrices. | ✅ |
 | `cloud_relay.py` | Core | Read-only local loopback relay during `agy` probes, passively extracting subscription tier, region code, and model tags. | ✅ |
 | `cloudcode.py` | Core | Direct quota source (as Antigravity Tools does): refreshes each saved login's access token and asks Cloud Code `loadCodeAssist` / `fetchUserInfo` / `retrieveUserQuotaSummary` / `fetchAvailableModels` in parallel, with agy's own User-Agent; undecided accounts fall back to the agy probe. | ✅ |
-| `google_api.py` | Core | HTTPS transport through the configured proxy, and the OAuth refresh-token exchange shared by quota refresh and the IDE switch. | ✅ |
+| `google_api.py` | Core | HTTPS transport (POST/GET) through the configured proxy, and the OAuth refresh-token exchange shared by quota refresh, the IDE switch and RT import. | ✅ |
 | `ide.py` | Core | Antigravity desktop client: locate the install, close / start it, and open it signed in as a chosen account without touching the keychain slot. | ✅ |
 | `ide_state.py` | Core | Writes a login into the IDE's `state.vscdb` (`antigravityUnifiedStateSync.*` rows, Antigravity Tools format), after a backup. | ✅ |
 | `pbwire.py` | Util | Minimal protobuf wire encoding/decoding for the IDE's unified-state topics. | ✅ |
@@ -57,6 +57,7 @@ Cross-module designs are documented in the two architecture guides below:
 | `supervisor_settings.py` | Helper | Timing thresholds and retry parameters for supervised sessions. | ✅ |
 | `terminal.py` | Helper | Terminal TTY restoration helpers guarding against crashed `agy` runs leaving raw mode active. | ✅ |
 | `termination.py` | Helper | Signal handlers turning `SIGTERM` / `SIGHUP` into clean unwinds so borrowed Keychain slots are never left behind. | ✅ |
+| `tokens.py` | Core | Refresh tokens (RT) on demand: read per account, export to an importable JSON array, parse pasted text/JSON and add accounts from tokens. | ✅ |
 | `turn_tracker.py` | Core | Tracks conversation ID, title, turn busy/idle state, detached background scripts, and connection diagnostics for supervised sessions. | ✅ |
 | `usage_cache.py` | Core | Persistent quota cache tracking tiered freshness TTLs, consecutive failure backoffs, and stale fallback views. | ✅ |
 

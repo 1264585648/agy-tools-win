@@ -5,26 +5,22 @@
 
 // [INPUT]
 // - core::run_json (POS: Python 核心调用)
-// - sessions::NewSession, Sessions (POS: 终端会话管理)
-// - shell_env::home (POS: 登录 shell 环境)
 // - stream::Kind, Started, Streams (POS: 流式核心命令)
 // - updater::UpdateInfo, Updater (POS: 应用内更新器)
 // [OUTPUT]
-// - health / install_hook / accounts / set_rotation / remove_account: 转交核心的短命令
+// - health / accounts / remove_account / open_client / discover_accounts / import_accounts: 转交核心的短命令
+// - account_tokens / export_tokens / import_tokens: 查看、导出与导入刷新令牌（RT）
 // - start_refresh / start_add_account / submit_auth_code / cancel_add_account: 流式任务
-// - create_session / write_session / resize_session / close_session / running_sessions: 终端会话
 // - check_update / prepare_update / apply_update: 检查、下载并应用版本更新
-// - default_directory / quit_app: 用户主目录与退出应用
-// [POS] 窗口命令。窗口能让后端做的事：短命令转交核心，流式任务与终端会话交给各自的管理器；
+// - quit_app / update_tray / show_main: 退出应用与托盘
+// [POS] 窗口命令。窗口能让后端做的事：短命令转交核心，流式任务交给流式管理器；
 //       任何会等待进程或登录 shell 的工作都不占主线程，失败以用户能读懂的句子返回。
 
 use crate::core;
-use crate::sessions::{NewSession, Sessions};
-use crate::shell_env;
 use crate::stream::{Kind, Started, Streams};
 use crate::updater::{self, UpdateInfo, Updater};
 use serde_json::{json, Value};
-use tauri::ipc::{Channel, InvokeResponseBody};
+use std::time::Duration;
 use tauri::{AppHandle, Manager, State};
 
 async fn blocking<T, F>(job: F) -> Result<T, String>
@@ -43,24 +39,8 @@ pub async fn health() -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub async fn install_hook() -> Result<Value, String> {
-    blocking(|| core::run_json(&["install-hook"])).await
-}
-
-#[tauri::command]
 pub async fn accounts() -> Result<Value, String> {
     blocking(|| core::run_json(&["accounts"])).await
-}
-
-#[tauri::command]
-pub async fn conversations() -> Result<Value, String> {
-    blocking(|| core::run_json(&["conversations"])).await
-}
-
-#[tauri::command]
-pub async fn set_rotation(email: String, enabled: bool) -> Result<Value, String> {
-    let state = if enabled { "on" } else { "off" };
-    blocking(move || core::run_json(&["rotation", &email, state])).await
 }
 
 #[tauri::command]
@@ -112,9 +92,75 @@ pub async fn import_accounts(emails: Option<Vec<String>>) -> Result<Value, Strin
     .await
 }
 
+/// Arguments after `--`: whatever an e-mail looks like, it is never read as an option.
+fn with_emails(mut args: Vec<String>, emails: Vec<String>) -> Vec<String> {
+    let chosen: Vec<String> = emails
+        .into_iter()
+        .map(|email| email.trim().to_string())
+        .filter(|email| !email.is_empty())
+        .collect();
+    if !chosen.is_empty() {
+        args.push("--".to_string());
+        args.extend(chosen);
+    }
+    args
+}
+
+/// Importing asks Google about every pasted token (up to 50, eight at a time).
+const IMPORT_TIMEOUT: Duration = Duration::from_secs(300);
+
+fn run_args(args: &[String], input: Option<&[u8]>, timeout: Duration) -> Result<Value, String> {
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    core::run_json_with_input(&refs, input, timeout)
+}
+
+/// The refresh tokens of `emails` (of every account when it is empty), read on demand only.
 #[tauri::command]
-pub async fn default_directory() -> Result<String, String> {
-    blocking(|| Ok(shell_env::home())).await
+pub async fn account_tokens(emails: Vec<String>) -> Result<Value, String> {
+    blocking(move || {
+        run_args(
+            &with_emails(vec!["tokens".into()], emails),
+            None,
+            core::SHORT_COMMAND_TIMEOUT,
+        )
+    })
+    .await
+}
+
+/// Writes the refresh tokens of `emails` (every account when empty) to `path` as JSON.
+#[tauri::command]
+pub async fn export_tokens(path: String, emails: Vec<String>) -> Result<Value, String> {
+    if path.trim().is_empty() {
+        return Err("请选择导出文件的位置".to_string());
+    }
+    blocking(move || {
+        let args = vec![
+            "export-tokens".to_string(),
+            format!("--out={}", path.trim()),
+        ];
+        run_args(
+            &with_emails(args, emails),
+            None,
+            core::SHORT_COMMAND_TIMEOUT,
+        )
+    })
+    .await
+}
+
+/// Adds accounts from pasted refresh tokens; the text goes over stdin, never the command line.
+#[tauri::command]
+pub async fn import_tokens(text: String) -> Result<Value, String> {
+    if text.trim().is_empty() {
+        return Err("请先粘贴刷新令牌".to_string());
+    }
+    blocking(move || {
+        run_args(
+            &["import-tokens".to_string()],
+            Some(text.as_bytes()),
+            IMPORT_TIMEOUT,
+        )
+    })
+    .await
 }
 
 #[tauri::command]
@@ -128,7 +174,10 @@ pub async fn start_refresh(
         if force {
             args.push("--force".to_string());
         }
-        if let Some(target) = email.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+        if let Some(target) = email
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+        {
             args.push("--email".to_string());
             args.push(target);
         }
@@ -170,35 +219,6 @@ pub fn cancel_add_account(streams: State<'_, Streams>) {
 }
 
 #[tauri::command]
-pub async fn create_session(
-    app: AppHandle,
-    request: NewSession,
-    on_data: Channel<InvokeResponseBody>,
-) -> Result<String, String> {
-    blocking(move || app.state::<Sessions>().create(&app, &request, on_data)).await
-}
-
-#[tauri::command]
-pub fn write_session(sessions: State<'_, Sessions>, id: String, data: String) {
-    sessions.write(&id, &data);
-}
-
-#[tauri::command]
-pub fn resize_session(sessions: State<'_, Sessions>, id: String, cols: u16, rows: u16) {
-    sessions.resize(&id, cols, rows);
-}
-
-#[tauri::command]
-pub fn close_session(sessions: State<'_, Sessions>, id: String) {
-    sessions.close(&id);
-}
-
-#[tauri::command]
-pub fn running_sessions(sessions: State<'_, Sessions>) -> usize {
-    sessions.running()
-}
-
-#[tauri::command]
 pub fn quit_app(app: AppHandle) {
     app.exit(0);
 }
@@ -229,7 +249,6 @@ pub async fn prepare_update(app: AppHandle, info: UpdateInfo) -> Result<String, 
 #[tauri::command]
 pub fn apply_update(app: AppHandle) -> Result<(), String> {
     app.state::<Updater>().spawn_apply()?;
-    app.state::<Sessions>().shutdown();
     app.state::<Streams>().shutdown();
     app.exit(0);
     Ok(())

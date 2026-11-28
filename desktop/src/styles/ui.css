@@ -72,32 +72,6 @@
     transform: rotate(360deg);
   }
 }
-
-/* Wave bars (active running indicator) */
-.wave-bars {
-  --wave-color: var(--accent);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  width: 11px;
-  height: 11px;
-  flex: none;
-}
-.wave-bars__bar {
-  width: 2px;
-  height: 11px;
-  border-radius: 1px;
-  background: var(--wave-color);
-  transform-origin: center;
-  animation: wave-bar 0.9s var(--ease) infinite;
-}
-.wave-bars__bar:nth-child(2) {
-  animation-delay: 0.15s;
-}
-.wave-bars__bar:nth-child(3) {
-  animation-delay: 0.3s;
-}
 @keyframes wave-bar {
   0%,
   100% {
@@ -182,20 +156,6 @@
   font-weight: 700;
   text-transform: uppercase;
 }
-
-/* Chips */
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: 11px;
-  background: var(--bg-hover);
-  color: var(--text-2);
-  font-size: 12px;
-  white-space: nowrap;
-}
 /* Gemini 4 Neon/Carbon badge: the accent says "has it"; the muted one says "does not", without shouting. */
 .g4 {
   display: inline-flex;
@@ -255,35 +215,6 @@
   border-radius: 50%;
   background: var(--dot, var(--text-3));
   flex: none;
-}
-
-/* Session state badge */
-.session-state {
-  --state-color: var(--text-3);
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex: none;
-  height: 20px;
-  padding: 0 8px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--state-color) 14%, transparent);
-  color: var(--state-color);
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.session-state.is-compact {
-  gap: 0;
-  height: auto;
-  padding: 0;
-  background: transparent;
-}
-.session-state--good {
-  --state-color: var(--good);
-}
-.session-state .wave-bars {
-  --wave-color: var(--state-color);
 }
 
 /* Toasts */

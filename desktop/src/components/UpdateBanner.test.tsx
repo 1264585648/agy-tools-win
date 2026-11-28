@@ -1,12 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DialogHost } from './DialogHost';
 import { UpdateBanner } from './UpdateBanner';
-import { useSessions } from '../state/sessions';
 import { useUi } from '../state/ui';
 import { installBridge, resetApp } from '../test/harness';
-
-vi.mock('../terminal/managed', () => import('../test/fakeTerminal'));
 
 const RELEASE = {
   version: '1.0.2',
@@ -23,7 +20,7 @@ describe('UpdateBanner', () => {
     cleanup();
   });
 
-  it('downloads and restarts immediately when no sessions are running', async () => {
+  it('downloads and restarts immediately', async () => {
     const bridge = installBridge({ update: RELEASE });
     let resolvePrepare!: (version: string) => void;
     const prepare = vi.spyOn(bridge, 'prepareUpdate').mockImplementation(
@@ -52,31 +49,6 @@ describe('UpdateBanner', () => {
     });
 
     fireEvent.click(screen.getByRole('button', { name: '重启并更新' }));
-    await waitFor(() => {
-      expect(apply).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  it('asks for confirmation before restarting while sessions are live', async () => {
-    const bridge = installBridge({ update: RELEASE });
-    const apply = vi.spyOn(bridge, 'applyUpdate').mockResolvedValue(undefined);
-    await useSessions.getState().start({ account: 'auto', model: '', cwd: '/Users/me/demo' });
-    useUi.getState().setUpdateState({ kind: 'ready', update: RELEASE });
-
-    render(
-      <>
-        <UpdateBanner />
-        <DialogHost />
-      </>,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: '重启并更新' }));
-    expect(apply).not.toHaveBeenCalled();
-    const dialog = screen.getByRole('dialog', { name: '重启并更新到 v1.0.2？' });
-    expect(dialog).toBeInTheDocument();
-    expect(screen.getByText(/还有 1 个会话正在运行/)).toBeInTheDocument();
-
-    fireEvent.click(within(dialog).getByRole('button', { name: '重启并更新' }));
     await waitFor(() => {
       expect(apply).toHaveBeenCalledTimes(1);
     });

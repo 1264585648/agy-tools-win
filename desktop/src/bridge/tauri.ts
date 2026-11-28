@@ -1,25 +1,25 @@
 /**
  * [INPUT]
  * - bridge/types::AddAccountEvent, Bridge, MenuAction, RefreshEvent, Unsubscribe (POS: 后端桥接口)
- * - domain/types::AccountsSnapshot, Health, SessionRequest, SessionStatus (POS: 领域类型)
+ * - domain/types::AccountsSnapshot, Health, 令牌与客户端类型 (POS: 领域类型)
  * [OUTPUT]
  * - tauriBridge: 真实后端桥
  * [POS] Tauri 后端桥。把桥接口映射到 Tauri 的命令与事件，失败统一成用户能读懂的句子。
  */
 
-import { Channel, invoke } from '@tauri-apps/api/core';
+import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { open } from '@tauri-apps/plugin-dialog';
+import { save } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import type {
+  AccountToken,
   AccountsSnapshot,
   ClientOpenResult,
   ClientTarget,
   DiscoveredAccount,
   Health,
-  RecentConversation,
-  SessionRequest,
-  SessionStatus,
+  TokenExport,
+  TokenImportResult,
 } from '../domain/types';
 import type { ReleaseUpdate } from '../domain/updateCheck';
 import type {
@@ -36,27 +36,18 @@ const GENERIC_FAILURE = '操作没有成功，请再试一次';
 /** Every backend command with the arguments it takes and the answer it gives. */
 interface Commands {
   health: { args: undefined; result: Health };
-  install_hook: { args: undefined; result: undefined };
   accounts: { args: undefined; result: AccountsSnapshot };
-  conversations: { args: undefined; result: { conversations: RecentConversation[] } };
-  set_rotation: { args: { email: string; enabled: boolean }; result: undefined };
   remove_account: { args: { email: string }; result: undefined };
   discover_accounts: { args: undefined; result: { candidates: DiscoveredAccount[] } };
   open_client: { args: { target: ClientTarget; email: string | null }; result: ClientOpenResult };
   import_accounts: { args: { emails: string[] | null }; result: { imported: string[] } };
-  default_directory: { args: undefined; result: string };
+  account_tokens: { args: { emails: string[] }; result: { tokens: AccountToken[] } };
+  export_tokens: { args: { path: string; emails: string[] }; result: TokenExport };
+  import_tokens: { args: { text: string }; result: { results: TokenImportResult[] } };
   start_refresh: { args: { force: boolean; email: string | null }; result: undefined };
   start_add_account: { args: undefined; result: undefined };
   submit_auth_code: { args: { code: string }; result: undefined };
   cancel_add_account: { args: undefined; result: undefined };
-  create_session: {
-    args: { request: SessionRequest; onData: Channel<ArrayBuffer | number[]> };
-    result: string;
-  };
-  write_session: { args: { id: string; data: string }; result: undefined };
-  resize_session: { args: { id: string; cols: number; rows: number }; result: undefined };
-  close_session: { args: { id: string }; result: undefined };
-  running_sessions: { args: undefined; result: number };
   quit_app: { args: undefined; result: undefined };
   show_main: { args: undefined; result: undefined };
   update_tray: { args: { summary: TraySummary }; result: undefined };
@@ -82,19 +73,11 @@ async function call<K extends keyof Commands>(
   }
 }
 
-/** Input, resizes and closes of a session that has just ended are not worth reporting. */
-function ignore(): void {
-  // Nothing to do: the session is already gone.
-}
-
 /** Every event the backend emits, with its payload. */
 interface Events {
   refresh: RefreshEvent;
   'add-account': AddAccountEvent;
-  'session-status': { id: string; status: SessionStatus };
-  'session-exit': { id: string; code: number | null };
   menu: MenuAction;
-  'close-requested': null;
   'tray-sync': null;
 }
 
@@ -112,25 +95,24 @@ function subscribe<K extends keyof Events>(
   };
 }
 
-function toBytes(message: ArrayBuffer | number[]): Uint8Array {
-  return message instanceof ArrayBuffer ? new Uint8Array(message) : Uint8Array.from(message);
-}
-
 export const tauriBridge: Bridge = {
   health: () => call('health'),
-  installHook: () => call('install_hook'),
   accounts: () => call('accounts'),
-  conversations: async () => (await call('conversations')).conversations,
-  setRotation: (email, enabled) => call('set_rotation', { email, enabled }),
   removeAccount: (email) => call('remove_account', { email }),
   discoverAccounts: async () => (await call('discover_accounts')).candidates,
   importAccounts: async (emails) => (await call('import_accounts', { emails })).imported,
-  openClient: (target, email) => call('open_client', { target, email: email ?? null }),
-  defaultDirectory: () => call('default_directory'),
-  pickDirectory: async (start) => {
-    const chosen = await open({ directory: true, multiple: false, defaultPath: start });
-    return typeof chosen === 'string' ? chosen : null;
+  accountTokens: async (emails) => (await call('account_tokens', { emails })).tokens,
+  exportTokens: async (emails) => {
+    const stamp = new Date().toISOString().slice(0, 10);
+    const path = await save({
+      defaultPath: `agy-refresh-tokens-${stamp}.json`,
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+    });
+    if (typeof path !== 'string' || path === '') return null;
+    return call('export_tokens', { path, emails });
   },
+  importTokens: async (text) => (await call('import_tokens', { text })).results,
+  openClient: (target, email) => call('open_client', { target, email: email ?? null }),
   openUrl: (url) => openUrl(url),
 
   startRefresh: (force, email) => call('start_refresh', { force, email: email ?? null }),
@@ -138,23 +120,6 @@ export const tauriBridge: Bridge = {
   submitAuthCode: (code) => call('submit_auth_code', { code }),
   cancelAddAccount: () => call('cancel_add_account'),
 
-  createSession: (request, onOutput) => {
-    const channel = new Channel<ArrayBuffer | number[]>();
-    channel.onmessage = (message) => {
-      onOutput(toBytes(message));
-    };
-    return call('create_session', { request, onData: channel });
-  },
-  writeSession: (id, data) => {
-    void call('write_session', { id, data }).catch(ignore);
-  },
-  resizeSession: (id, cols, rows) => {
-    void call('resize_session', { id, cols, rows }).catch(ignore);
-  },
-  closeSession: (id) => {
-    void call('close_session', { id }).catch(ignore);
-  },
-  runningSessions: () => call('running_sessions'),
   quit: () => call('quit_app'),
   showMain: () => call('show_main'),
   updateTray: (summary) => call('update_tray', { summary }),
@@ -167,16 +132,5 @@ export const tauriBridge: Bridge = {
     handler();
   }),
   onAddAccount: (handler) => subscribe('add-account', handler),
-  onSessionStatus: (handler) =>
-    subscribe('session-status', ({ id, status }) => {
-      handler(id, status);
-    }),
-  onSessionExit: (handler) =>
-    subscribe('session-exit', ({ id, code }) => {
-      handler(id, code);
-    }),
   onMenu: (handler) => subscribe('menu', handler),
-  onCloseRequested: (handler) => subscribe('close-requested', () => {
-      handler();
-    }),
 };

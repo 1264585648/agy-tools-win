@@ -6,7 +6,7 @@
  * [OUTPUT]
  * - assignColors / colorOf: 分配与读取账号颜色
  * - PALETTE / NEUTRAL: 色板与中性色
- * [POS] 账号配色。给每个账号一个固定颜色，会话与额度条处处一致。
+ * [POS] 账号配色。给每个账号一个固定颜色，头像与额度条处处一致。
  */
 
 export const PALETTE = [

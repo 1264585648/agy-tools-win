@@ -17,12 +17,11 @@ Business-agnostic UI building blocks shared across views and dialogs: buttons, m
 | `Dialog.tsx` | Helper | Standard modal shell with title bar, footer actions, Escape/backdrop handling, and focus management across stacked modals. | ✅ |
 | `Gemini4Badge.tsx` | Helper | Unified badge indicating Gemini 4 Neon and Gemini 4 Carbon availability across cards and pickers (hidden when unknown). | ✅ |
 | `Icon.tsx` | Helper | Inline SVG icon set used throughout the UI. | ✅ |
+| `Menu.tsx` | Helper | Button-anchored dropdown menu closing on outside click, Escape, or selection. | ✅ |
 | `QuotaBar.tsx` | Helper | Color-coded remaining quota progress bar styled by threshold and health state. | ✅ |
 | `Spinner.tsx` | Helper | Compact spinning loading indicator. | ✅ |
-| `Switch.tsx` | Helper | Accessible toggle switch component. | ✅ |
 | `TierBadge.tsx` | Helper | Unified subscription badge rendering `Ultra`, `Pro`, or `Free` consistently wherever accounts appear (hidden when unknown). | ✅ |
 | `Toasts.tsx` | Helper | Dismissible toast notification stack driven by UI store state. | ✅ |
-| `WaveBars.tsx` | Helper | Three-bar staggered equalizer animation marking actively executing sessions and accounts. | ✅ |
 
 ## Module Dependencies
 

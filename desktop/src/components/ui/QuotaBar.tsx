@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - domain/quota::Tone (POS: 额度读取与自动选号)
+ * - domain/quota::Tone (POS: 额度读取)
  * [OUTPUT]
  * - QuotaBar: 额度条
  * [POS] 额度条。按剩余百分比与状态着色的额度条。

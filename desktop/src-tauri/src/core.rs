@@ -6,7 +6,7 @@
 // [OUTPUT]
 // - locate: 定位 agy-core
 // - command: 带登录 shell 环境的核心命令
-// - run_json: 运行短命令并解析其输出的 JSON
+// - run_json / run_json_with_input: 运行短命令（可经标准输入传入内容）并解析其输出的 JSON
 // [POS] Python 核心调用。找到 agy-core（应用包内，开发版回退到源码目录），以用户的登录 shell
 //       环境运行短命令并取回 JSON。
 
@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-const SHORT_COMMAND_TIMEOUT: Duration = Duration::from_secs(90);
+pub const SHORT_COMMAND_TIMEOUT: Duration = Duration::from_secs(90);
 const MISSING: &str = "找不到 Agy 核心组件，请重新安装应用";
 const UNREADABLE: &str = "Agy 核心组件没有返回有效结果，请重新打开应用后再试";
 const FAILED: &str = "Agy 核心组件运行失败，请重新打开应用后再试";
@@ -57,7 +57,16 @@ pub fn command(args: &[&str]) -> Result<Command, String> {
 
 /// Runs a short command and returns the JSON object it printed.
 pub fn run_json(args: &[&str]) -> Result<Value, String> {
-    let output = proc::run(&mut command(args)?, SHORT_COMMAND_TIMEOUT).map_err(|error| {
+    run_json_with_input(args, None, SHORT_COMMAND_TIMEOUT)
+}
+
+/// Runs a command with `input` on its stdin, allowing it `timeout`, and returns its JSON.
+pub fn run_json_with_input(
+    args: &[&str],
+    input: Option<&[u8]>,
+    timeout: Duration,
+) -> Result<Value, String> {
+    let output = proc::run_with_input(&mut command(args)?, input, timeout).map_err(|error| {
         eprintln!("agy-core {args:?}: {error}");
         match error.kind() {
             std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied => {
@@ -131,7 +140,10 @@ mod tests {
             .expect("the core is listed as a bundle resource");
         let executable = Path::new("/somewhere/Agy.app/Contents/MacOS/agy-manager");
         let found = crate::platform::bundled_core(executable).expect("a parent directory");
-        assert!(found.ends_with(target), "{found:?} does not end with {target}");
+        assert!(
+            found.ends_with(target),
+            "{found:?} does not end with {target}"
+        );
         // agylib's subpackages ship too: a glob over agylib/*.py does not reach them.
         assert!(resources["../../agylib/osapi/*.py"].is_string());
     }

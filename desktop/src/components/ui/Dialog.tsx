@@ -24,7 +24,8 @@ interface DialogProps {
   inert?: boolean;
 }
 
-const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex="0"]';
+const FOCUSABLE =
+  'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]';
 
 export function Dialog({
   title,
@@ -42,7 +43,7 @@ export function Dialog({
     const previous = document.activeElement;
     const target =
       panel.current?.querySelector<HTMLElement>('[data-autofocus]') ??
-      panel.current?.querySelector<HTMLElement>('input, select');
+      panel.current?.querySelector<HTMLElement>('input, select, textarea');
     (target ?? panel.current)?.focus();
     return () => {
       // Focus goes back only if nothing else took it meanwhile (a new session's terminal does).

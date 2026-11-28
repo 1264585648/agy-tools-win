@@ -1,11 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installBridge, resetApp } from '../test/harness';
 import { useAccounts } from './accounts';
-import { useSessions } from './sessions';
 import { useUi } from './ui';
-import { boot, checkForUpdate, connect, repairHook, startQuotaTimer, startUpdateTimer } from './wiring';
-
-vi.mock('../terminal/managed', () => import('../test/fakeTerminal'));
+import { boot, checkForUpdate, connect, startQuotaTimer, startUpdateTimer } from './wiring';
 
 const HEALTHY = { agy_installed: true, hook_problem: null, recovered_login: false };
 const bootState = () => useUi.getState().boot;
@@ -27,7 +24,6 @@ describe('boot', () => {
     await boot(bridge);
 
     expect(bootState()).toEqual({ phase: 'ready' });
-    expect(useUi.getState().home).toBe('/Users/me');
     expect(useAccounts.getState().snapshot?.accounts).toHaveLength(4);
   });
 
@@ -49,63 +45,23 @@ describe('boot', () => {
     expect(bootState()).toEqual({ phase: 'blocked', title: '无法启动', detail: '读取账号失败' });
   });
 
-  it('flags a broken hook and mentions a login it recovered', async () => {
-    const bridge = installBridge({ health: { ...HEALTHY, hook_problem: 'missing', recovered_login: true } });
+  it('mentions a login it recovered', async () => {
+    const bridge = installBridge({ health: { ...HEALTHY, recovered_login: true } });
 
     await boot(bridge);
 
-    expect(useUi.getState().hookProblem).toBe(true);
     expect(toasts()).toEqual(['已恢复上次被中断的账号登录']);
   });
 });
 
-describe('repairHook', () => {
-  it('clears the warning once the hook is installed', async () => {
-    const bridge = installBridge();
-    useUi.getState().setHookProblem(true);
-
-    await repairHook(bridge);
-
-    expect(useUi.getState().hookProblem).toBe(false);
-    expect(toasts()).toEqual(['已启用额度用尽提醒']);
-  });
-
-  it('keeps the warning and says why when installing fails', async () => {
-    const bridge = installBridge();
-    useUi.getState().setHookProblem(true);
-    vi.spyOn(bridge, 'installHook').mockRejectedValueOnce(new Error('没有写入权限'));
-
-    await repairHook(bridge);
-
-    expect(useUi.getState().hookProblem).toBe(true);
-    expect(toasts()).toEqual(['没有写入权限']);
-  });
-});
-
 describe('connect', () => {
-  it('passes the backend’s session events on to the sessions', async () => {
-    const bridge = installBridge();
-    const stop = connect(bridge);
-    const id = await useSessions.getState().start({ account: 'auto', model: '', cwd: '/Users/me/demo' });
-
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(useSessions.getState().sessions[0]?.status?.state).toBe('running');
-
-    bridge.writeSession(id, '/exhaust\r');
-    expect(useSessions.getState().sessions[0]?.status?.state).toBe('exhausted');
-    bridge.writeSession(id, '/exit\r');
-    expect(useSessions.getState().sessions[0]?.exitCode).toBe(0);
-    stop();
-  });
-
-  it('opens the dialogs the menu asks for', () => {
+  it('opens the page the menu asks for', () => {
     const bridge = installBridge();
     const stop = connect(bridge);
 
     bridge.controls.emitMenu('accounts');
-    bridge.controls.emitMenu('new-session');
 
-    expect(useUi.getState().dialogs.map((dialog) => dialog.kind)).toEqual(['accounts', 'new-session']);
+    expect(useUi.getState().page).toBe('accounts');
     stop();
   });
 
@@ -115,7 +71,7 @@ describe('connect', () => {
 
     bridge.controls.emitMenu('accounts');
 
-    expect(useUi.getState().dialogs).toEqual([]);
+    expect(useUi.getState().page).toBe('dashboard');
   });
 });
 

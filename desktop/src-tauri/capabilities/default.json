@@ -7,7 +7,7 @@
     "core:default",
     "core:window:allow-start-dragging",
     "core:window:allow-set-focus",
-    "dialog:allow-open",
+    "dialog:allow-save",
     {
       "identifier": "opener:allow-open-url",
       "allow": [{ "url": "https://*" }, { "url": "http://*" }]

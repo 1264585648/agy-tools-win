@@ -174,7 +174,7 @@ export function AddAccountDialog({ inert }: { inert: boolean }) {
     <Dialog title="添加账号" inert={inert} onClose={close} width={500} footer={footer}>
       {phase.kind === 'starting' && <Busy text="正在准备…" />}
       {phase.kind === 'waiting' && (
-        <Busy text="正在等待其他操作完成…" hint="有会话正在启动，通常几秒钟后就会继续。" />
+        <Busy text="正在等待其他操作完成…" hint="另一个操作正在使用登录信息，通常几秒钟后就会继续。" />
       )}
       {phase.kind === 'sign-in' && (
         <SignIn

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   AUTO_REFRESH_COOLDOWN_MS,
-  autoPick,
   bucketPct,
   familyKeys,
   familyOf,
@@ -9,7 +8,6 @@ import {
   healthOf,
   needsAutoRefresh,
   remaining,
-  rotationPool,
   selectable,
   toneOf,
   WINDOW_LABELS,
@@ -110,54 +108,6 @@ describe('healthOf and selectable', () => {
     expect(selectable(account('a', { has_login: false }))).toBe(false);
     expect(selectable(account('a', { quota: { state: 'unsupported_region' } }))).toBe(false);
     expect(selectable(account('a', { quota: { state: 'ineligible' } }))).toBe(false);
-  });
-});
-
-describe('autoPick', () => {
-  const low = account('low', { quota: quota({ gw: 90, g5: 10, cw: 90, c5: 90 }) });
-  const high = account('high', { quota: quota({ gw: 70, g5: 70, cw: 70, c5: 70 }) });
-
-  it('prefers the rotation member with the most left in the family', () => {
-    expect(autoPick([low, high], 'gemini', NOW)?.email).toBe('high');
-    expect(autoPick([low, high], 'claude', NOW)?.email).toBe('low');
-  });
-
-  it('keeps list order on ties and skips accounts outside the rotation', () => {
-    expect(autoPick([account('first'), account('second')], 'gemini', NOW)?.email).toBe('first');
-    const out = account('out', { in_rotation: false });
-    expect(autoPick([out, low], 'gemini', NOW)?.email).toBe('low');
-    expect(autoPick([out], 'gemini', NOW)).toBeNull();
-  });
-
-  it('only considers the accounts that can run the model, once it is known where it runs', () => {
-    const gemini4 = account('gemini4', {
-      available_models: [{ id: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }],
-    });
-    const standard = account('standard', {
-      quota: quota({ gw: 10, g5: 10, cw: 10, c5: 10 }),
-      available_models: [{ id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6 (Thinking)' }],
-    });
-
-    expect(autoPick([gemini4, standard], 'claude', NOW, 'claude-sonnet-4-6')?.email).toBe('standard');
-    expect(autoPick([gemini4, standard], 'gemini', NOW, 'gemini-4-neon-high')?.email).toBe('gemini4');
-    expect(autoPick([gemini4, standard], 'claude', NOW)?.email).toBe('gemini4');
-    expect(autoPick([gemini4, standard], null, NOW, 'claude-opus-9')?.email).toBe('gemini4');
-  });
-
-  it('counts unknown quota as nothing left, but still a candidate', () => {
-    const unknown = account('unknown', { quota: { state: 'unknown' } });
-    expect(autoPick([unknown], 'gemini', NOW)?.email).toBe('unknown');
-    expect(autoPick([unknown, low], 'gemini', NOW)?.email).toBe('low');
-  });
-
-  it('excludes refused accounts from rotationPool and autoPick', () => {
-    const region = account('region', { quota: { state: 'unsupported_region' } });
-    const ineligible = account('ineligible', { quota: { state: 'ineligible' } });
-    const authFailed = account('auth_failed', { quota: { state: 'auth_failed' } });
-    const noLogin = account('no_login', { has_login: false });
-
-    expect(rotationPool([region, ineligible, authFailed, noLogin])).toEqual([]);
-    expect(autoPick([region, ineligible, authFailed, noLogin], 'gemini', NOW)).toBeNull();
   });
 });
 

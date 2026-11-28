@@ -58,15 +58,6 @@
   gap: 8px;
   margin-top: 16px;
 }
-.field__label {
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 600;
-}
-.field__hint {
-  color: var(--text-3);
-  font-size: 12px;
-}
 .input,
 .select {
   height: 36px;
@@ -82,42 +73,6 @@
 .input:focus,
 .select:focus {
   border-color: var(--accent);
-}
-.select-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-.select-wrap .select {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 100%;
-  padding-right: 32px;
-  cursor: pointer;
-}
-.select-wrap .select:disabled {
-  opacity: 0.65;
-  cursor: default;
-}
-.select-wrap__chevron {
-  position: absolute;
-  right: 10px;
-  display: inline-flex;
-  color: var(--text-3);
-  transform: rotate(90deg);
-  pointer-events: none;
-}
-.model-selects {
-  display: flex;
-  gap: 8px;
-}
-.model-selects__model {
-  flex: 1;
-  min-width: 0;
-}
-.model-selects__depth {
-  width: 112px;
-  flex: none;
 }
 .input--mono {
   font-family: var(--mono);

@@ -3,23 +3,21 @@
  *
  * [INPUT]
  * - bridge::Bridge, Unsubscribe (POS: 后端桥入口)
- * - domain/quota::AUTO_REFRESH_COOLDOWN_MS (POS: 额度读取与自动选号)
+ * - domain/quota::AUTO_REFRESH_COOLDOWN_MS (POS: 额度读取)
  * - domain/updateCheck::UPDATE_CHECK_INTERVAL_MS, UPDATE_FOCUS_COOLDOWN_MS (POS: 更新检查周期)
  * - state/accounts::isWindowActive, useAccounts (POS: 账号状态)
- * - state/commands::handleMenu, requestQuit (POS: 用户命令)
- * - state/sessions::useSessions (POS: 会话状态)
+ * - state/commands::handleMenu (POS: 用户命令)
  * - state/ui::errorMessage, useUi (POS: 界面状态)
  * [OUTPUT]
- * - connect / boot / checkForUpdate / startQuotaTimer / startUpdateTimer / repairHook: 订阅、启动、定时器、修复钩子
- * [POS] 后端接线。连接应用与后端：订阅事件、启动检查、额度定时刷新、更新检查与钩子修复。
+ * - connect / boot / checkForUpdate / startQuotaTimer / startUpdateTimer: 订阅、启动与定时器
+ * [POS] 后端接线。连接应用与后端：订阅事件、启动检查、额度定时刷新与更新检查。
  */
 
 import type { Bridge, Unsubscribe } from '../bridge';
 import { AUTO_REFRESH_COOLDOWN_MS } from '../domain/quota';
 import { UPDATE_CHECK_INTERVAL_MS, UPDATE_FOCUS_COOLDOWN_MS } from '../domain/updateCheck';
 import { isWindowActive, useAccounts } from './accounts';
-import { handleMenu, requestQuit } from './commands';
-import { useSessions } from './sessions';
+import { handleMenu } from './commands';
 import { errorMessage, useUi } from './ui';
 
 export function connect(bridge: Bridge): Unsubscribe {
@@ -27,14 +25,7 @@ export function connect(bridge: Bridge): Unsubscribe {
     bridge.onRefresh((event) => {
       useAccounts.getState().handleRefresh(event);
     }),
-    bridge.onSessionStatus((id, status) => {
-      useSessions.getState().applyStatus(id, status);
-    }),
-    bridge.onSessionExit((id, code) => {
-      useSessions.getState().applyExit(id, code);
-    }),
     bridge.onMenu(handleMenu),
-    bridge.onCloseRequested(requestQuit),
   ];
   return () => {
     subscriptions.forEach((unsubscribe) => {
@@ -56,11 +47,8 @@ export async function boot(bridge: Bridge): Promise<void> {
       });
       return;
     }
-    ui.setHookProblem(health.hook_problem !== null);
     if (health.recovered_login) ui.notify('已恢复上次被中断的账号登录', 'info');
-    ui.setHome(await bridge.defaultDirectory());
     await useAccounts.getState().load();
-    useSessions.getState().restoreSaved();
     ui.setBoot({ phase: 'ready' });
     void useAccounts.getState().refreshQuota(false);
     if (!import.meta.env.VITEST) {
@@ -137,16 +125,4 @@ export function startQuotaTimer(): Unsubscribe {
     window.removeEventListener('focus', refreshIfReady);
     document.removeEventListener('visibilitychange', onVisibilityChange);
   };
-}
-
-/** Repairs the hook that lets sessions report quota exhaustion. */
-export async function repairHook(bridge: Bridge): Promise<void> {
-  const ui = useUi.getState();
-  try {
-    await bridge.installHook();
-    ui.setHookProblem(false);
-    ui.notify('已启用额度用尽提醒', 'success');
-  } catch (error) {
-    ui.notify(errorMessage(error), 'error');
-  }
 }

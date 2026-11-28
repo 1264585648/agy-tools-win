@@ -6,7 +6,7 @@ import type { DiscoveredAccount } from '../../domain/types';
 import { useAccounts } from '../../state/accounts';
 import { useUi } from '../../state/ui';
 import { installBridge, resetApp } from '../../test/harness';
-import { AccountsDialog } from './AccountsDialog';
+import { AccountsPage } from '../pages/AccountsPage';
 
 const found = (email: string, overrides: Partial<DiscoveredAccount> = {}): DiscoveredAccount => ({
   email,
@@ -28,7 +28,7 @@ const discovered = [
 async function openDialog() {
   installBridge({ snapshot: sampleSnapshot(), discovered });
   await useAccounts.getState().load();
-  render(<AccountsDialog inert={false} />);
+  render(<AccountsPage />);
   const section = await screen.findByRole('region', { name: '本机发现的账号' });
   return { section, user: userEvent.setup() };
 }

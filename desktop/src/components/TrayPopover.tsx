@@ -10,7 +10,7 @@
  * - domain/format::ageLabel, localPart, resetLabel (POS: 文案格式化)
  * - domain/gemini4::hasGemini4 (POS: Gemini 4 支持判定)
  * - domain/quota::bucketPct, FAMILIES, FAMILY_LABEL, familyKeys, HEALTH_TEXT, healthOf, toneOf,
- *   WINDOW_LABELS (POS: 额度读取与自动选号)
+ *   WINDOW_LABELS (POS: 额度读取)
  * - domain/types::Account, Family (POS: 领域类型)
  * - domain/updateCheck::ReleaseUpdate (POS: 更新类型)
  * - state/accounts::isWindowActive, useAccounts (POS: 账号状态)

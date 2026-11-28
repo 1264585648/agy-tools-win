@@ -4,28 +4,18 @@
 
 ## Overview
 
-Modal dialogs for starting sessions, managing accounts, signing in new accounts, viewing app info, and confirming destructive actions.
-New Session dialogs delegate account/model compatibility rules to `domain` so only valid combinations can launch.
+Modal dialogs for signing in new accounts, importing discovered accounts, viewing / importing refresh tokens, and app info.
 
 ## File Inventory
 
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `AboutDialog.test.tsx` | Test | About dialog opening from sidebar footer, version/author metadata, external GitHub/X links, and closing. | — |
+| `AboutDialog.test.tsx` | Test | About dialog opening from the navigation rail, version/author metadata, external GitHub/X links, and closing. | — |
 | `AboutDialog.tsx` | Helper | About modal showing app version, author credits, open-source license, and clickable browser links. | ✅ |
-| `AccountCard.tsx` | Core | Account card displaying subscription tier (`Ultra`/`Pro`/`Free`), region warnings, Gemini 4 Neon/Carbon badges, dual family quotas, rotation toggle, per-card refresh, Google verification link, re-login, and removal. | ✅ |
-| `AccountChoice.tsx` | Core | Radio list for choosing Auto-rotation or a specific account in New Session, showing dual-family quotas (dimming the inactive pool when a model family is chosen), tiers, and Gemini 4 badges and disabling incompatible accounts with reasons. | ✅ |
-| `AccountsDialog.test.tsx` | Test | Account Management modal tests covering tiers, quotas, per-account models, region IPs, rotation toggles, removal confirmation, single-card refresh, and `verify_url` actions. | — |
-| `AccountsDialog.tsx` | Core | Account Management modal housing the summary bar (including recent egress IP region), account card list, full refresh, and Add Account button. | ✅ |
 | `AddAccountDialog.test.tsx` | Test | Add Account OAuth onboarding tests covering login links, browser-launch fallback, cancellation, and modal stack behavior. | — |
 | `AddAccountDialog.tsx` | Core | Add Account modal guiding browser Google OAuth, displaying login URLs, submitting authorization codes, and reporting results. | ✅ |
-| `ConfirmDialogs.tsx` | Helper | Confirmation modals before closing active sessions, quitting the application, or restarting to apply an update while sessions run. | ✅ |
-| `DirectoryField.tsx` | Helper | Working directory input combining free text, native folder picker, and recent directory pills (locked when fixed). | ✅ |
-| `ModelField.tsx` | Core | Model selector grouped by family showing model badges (`New` / `Leaving Soon`), supporting account counts, default fallback notes, and pinned read-only state. | ✅ |
-| `NewSessionDialog.models.test.tsx` | Test | Model selector compatibility tests: candidate filtering, shared-quota notices, unsupported fallback, and unknown-catalog handling. | — |
-| `NewSessionDialog.test.tsx` | Test | New Session flow tests: directory/account constraints, remembered preferences, retry on launch errors, and conversation continuation. | — |
-| `NewSessionDialog.tsx` | Core | New Session modal coordinating directory, account, model, and recent conversation selection before launching. | ✅ |
-| `RecentConversationPicker.tsx` | Helper | Searchable picker of recent `agy` conversations inside New Session for resuming prior context. | ✅ |
+| `ImportTokensDialog.tsx` | Core | Paste refresh tokens (lines or exported JSON) to add accounts, listing each token's outcome. | ✅ |
+| `TokenDialog.tsx` | Core | One account's refresh token, read on open, masked until revealed, with copy and export. | ✅ |
 | `useAddAccountFlow.ts` | Core | Hook managing a single OAuth onboarding attempt: launching, tracking streaming events, and cancelling cleanly when closed. | ✅ |
 
 ## Module Dependencies

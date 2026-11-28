@@ -1,31 +1,26 @@
 /**
  * A bridge that simulates the backend: for previewing the interface in a plain browser and for
- * tests. In a simulated session, typing `/exhaust`, `/fail` or `/exit` plays those endings.
+ * tests.
  *
  * [INPUT]
  * - bridge/mock-data::account, quotaOf, sampleSnapshot (POS: 模拟桥样例数据)
  * - bridge/types::AddAccountEvent, Bridge, MenuAction, RefreshEvent, Unsubscribe (POS: 后端桥接口)
- * - domain/quota::autoPick, familyOf (POS: 额度读取与自动选号)
- * - domain/types::AccountsSnapshot, AUTO, Health, SessionRequest, SessionStatus (POS: 领域类型)
+ * - domain/types::AccountsSnapshot, ClientsStatus, DiscoveredAccount, Health (POS: 领域类型)
  * [OUTPUT]
  * - createMockBridge: 创建模拟桥及其控制接口
+ * - mockToken: 模拟账号的刷新令牌
  * - MockOptions / MockControls / MockBridge: 选项与控制类型
  * [POS] 模拟后端桥。在普通浏览器里预览界面、也供测试使用的模拟后端：账号、额度刷新、
- *       添加账号与会话（输入 /exhaust、/fail、/exit 演示结局）。
+ *       添加账号、打开客户端与刷新令牌。
  */
 
-import { AUTO } from '../domain/types';
 import type {
   AccountsSnapshot,
   ClientsStatus,
   DiscoveredAccount,
   Health,
-  RecentConversation,
-  SessionRequest,
-  SessionStatus,
 } from '../domain/types';
 import type { ReleaseUpdate } from '../domain/updateCheck';
-import { autoPick, familyOf } from '../domain/quota';
 import { account, quotaOf, sampleSnapshot } from './mock-data';
 import type {
   AddAccountEvent,
@@ -35,13 +30,18 @@ import type {
   Unsubscribe,
 } from './types';
 
+/** A stable fake refresh token per account, shaped like Google's. */
+export function mockToken(email: string): string {
+  let body = '';
+  for (let index = 0; index < email.length; index += 1) body += email.charCodeAt(index).toString(36);
+  return `1//0g${body.padEnd(40, 'x').slice(0, 60)}`;
+}
+
 export interface MockOptions {
   /** Artificial latency of every call, in milliseconds. */
   delay?: number;
   snapshot?: AccountsSnapshot;
   health?: Health;
-  homeDirectory?: string;
-  conversations?: RecentConversation[];
   update?: ReleaseUpdate | null;
   /** Logins the simulated machine has lying around; none by default. */
   discovered?: DiscoveredAccount[];
@@ -51,20 +51,8 @@ export interface MockOptions {
 
 export interface MockControls {
   emitMenu: (action: MenuAction) => void;
-  requestClose: () => void;
-  /** Everything typed into each session, in order. */
-  typed: Map<string, string[]>;
-  closed: string[];
   /** Cancels whatever the simulation still has scheduled. */
   dispose: () => void;
-}
-
-interface LiveSession {
-  request: SessionRequest;
-  email: string;
-  title: string;
-  onOutput: (bytes: Uint8Array) => void;
-  line: string;
 }
 
 export type MockBridge = Bridge & { controls: MockControls };
@@ -86,14 +74,10 @@ class Listeners<A extends unknown[]> {
   }
 }
 
-const encoder = new TextEncoder();
 const NEW_ACCOUNT = 'new.user@gmail.com';
-/** Session ids stay unique across bridges, as the real backend's do. */
-let sessionCounter = 0;
 
 export function createMockBridge(options: MockOptions = {}): MockBridge {
   const delay = options.delay ?? 0;
-  const home = options.homeDirectory ?? '/Users/me';
   let snapshot = options.snapshot ?? sampleSnapshot();
   if (!snapshot.clients) {
     snapshot = {
@@ -108,21 +92,12 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
   const discovered = options.discovered ?? [];
   const refresh = new Listeners<[RefreshEvent]>();
   const adding = new Listeners<[AddAccountEvent]>();
-  const status = new Listeners<[string, SessionStatus]>();
-  const exits = new Listeners<[string, number | null]>();
   const menu = new Listeners<[MenuAction]>();
-  const closing = new Listeners<[]>();
-  const live = new Map<string, LiveSession>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const controls: MockControls = {
     emitMenu: (action) => {
       menu.emit(action);
     },
-    requestClose: () => {
-      closing.emit();
-    },
-    typed: new Map(),
-    closed: [],
     dispose: () => {
       timers.forEach(clearTimeout);
       timers.clear();
@@ -147,92 +122,10 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
           });
         });
 
-  const write = (id: string, text: string) => {
-    live.get(id)?.onOutput(encoder.encode(text));
-  };
-
-  const end = (id: string, code: number | null) => {
-    live.delete(id);
-    exits.emit(id, code);
-  };
-
-  const runningStatus = (request: SessionRequest, email: string, title = ''): SessionStatus => ({
-    mode: request.account === AUTO ? 'auto' : 'pinned',
-    model: request.model,
-    account: email,
-    state: 'running',
-    conversation_id: `conv-${String(sessionCounter)}`,
-    title,
-    activity: 'idle',
-    message: '',
-    updated_at: Date.now() / 1000,
-  });
-
-  const play = (id: string, session: LiveSession, line: string) => {
-    const { request, email } = session;
-    const command = line.trim();
-    if (command === '/exit') {
-      write(id, '\r\n\x1b[2m再见。\x1b[0m\r\n');
-      end(id, 0);
-    } else if (command === '/fail') {
-      status.emit(id, {
-        ...runningStatus(request, email, session.title),
-        state: 'failed',
-        message: '登录的账号与所选账号不一致，已取消启动',
-      });
-      end(id, 2);
-    } else if (command === '/exhaust') {
-      status.emit(id, {
-        ...runningStatus(request, email, session.title),
-        state: 'exhausted',
-        message: `${email} 的额度已用完`,
-      });
-      write(id, '\r\n\x1b[33m额度已用完。\x1b[0m\r\n> ');
-    } else {
-      if (command !== '' && session.title === '') session.title = command;
-      status.emit(id, {
-        ...runningStatus(request, email, session.title),
-        activity: 'busy',
-      });
-      later(250, () => {
-        if (!live.has(id)) return;
-        write(id, `\r\n\x1b[2m（模拟回复）\x1b[0m 收到：${command}\r\n> `);
-        status.emit(id, runningStatus(request, email, session.title));
-      });
-    }
-  };
-
   return {
     controls,
     health: () => answer(options.health ?? { agy_installed: true, hook_problem: null, recovered_login: false }),
-    installHook: () => answer(undefined),
     accounts: () => answer(structuredClone(snapshot)),
-    conversations: () =>
-      answer(
-        options.conversations ?? [
-          {
-            conversation_id: 'conv-recent-1',
-            title: '重构会话认证与自动重试链路',
-            cwd: `${home}/projects/demo`,
-            updated_at: Date.now() / 1000 - 1800,
-          },
-          {
-            conversation_id: 'conv-recent-2',
-            title: '排查接口超时与连接池泄漏',
-            cwd: `${home}/projects/api-gateway`,
-            updated_at: Date.now() / 1000 - 7200,
-          },
-        ],
-      ),
-    setRotation: (email, enabled) => {
-      snapshot = {
-        ...snapshot,
-        accounts: snapshot.accounts.map((item) =>
-          item.email === email ? { ...item, in_rotation: enabled } : item,
-        ),
-      };
-      return answer(undefined);
-    },
     removeAccount: (email) => {
       snapshot = { ...snapshot, accounts: snapshot.accounts.filter((item) => item.email !== email) };
       return answer(undefined);
@@ -286,8 +179,35 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
       };
       return answer(chosen.map((item) => item.email));
     },
-    defaultDirectory: () => answer(home),
-    pickDirectory: () => answer(`${home}/projects/picked-folder`),
+    accountTokens: (emails) => {
+      const chosen = emails.length === 0 ? snapshot.accounts.map((item) => item.email) : emails;
+      const known = new Set(snapshot.accounts.map((item) => item.email));
+      const missing = chosen.find((email) => !known.has(email));
+      if (missing !== undefined) return Promise.reject(new Error(`账号 ${missing} 不在账号列表中`));
+      return answer(chosen.map((email) => ({ email, refresh_token: mockToken(email), auth_method: 'consumer' })));
+    },
+    exportTokens: (emails) =>
+      answer({
+        exported: emails.length === 0 ? snapshot.accounts.length : emails.length,
+        path: '/Users/me/agy-refresh-tokens.json',
+      }),
+    importTokens: (text) => {
+      const pasted = [...new Set(text.match(/1\/\/[A-Za-z0-9_-]{8,}/g) ?? [])];
+      if (pasted.length === 0) {
+        return Promise.reject(new Error('没有找到刷新令牌：请粘贴以 1// 开头的令牌，或导出的 JSON'));
+      }
+      const results = pasted.map((token, index) => {
+        const hint = `…${token.slice(-6)}`;
+        if (token.includes('dead')) {
+          return { token_hint: hint, email: '', is_new: false, error: '令牌已失效或被撤销' };
+        }
+        const email = `imported${String(index + 1)}@gmail.com`;
+        const isNew = !snapshot.accounts.some((item) => item.email === email);
+        if (isNew) snapshot = { ...snapshot, accounts: [...snapshot.accounts, account(email)] };
+        return { token_hint: hint, email, is_new: isNew, error: '' };
+      });
+      return answer(results);
+    },
     openUrl: () => answer(undefined),
 
     startRefresh: (_force, email) => {
@@ -348,52 +268,6 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
       return answer(undefined);
     },
 
-    createSession: async (request, onOutput) => {
-      if (request.cwd === '/missing') return Promise.reject(new Error('找不到工作目录'));
-      sessionCounter += 1;
-      const id = `mock-${String(sessionCounter)}`;
-      const email =
-        request.account === AUTO
-          ? (autoPick(snapshot.accounts, familyOf(request.model), Date.now(), request.model)?.email ?? '')
-          : request.account;
-      live.set(id, { request, email, title: '', onOutput, line: '' });
-      const base = runningStatus(request, '');
-      later(0, () => {
-        status.emit(id, { ...base, state: 'starting' });
-      });
-      later(900, () => {
-        status.emit(id, { ...base, account: email });
-        write(
-          id,
-          `\x1b[1;36mAntigravity\x1b[0m \x1b[2m(模拟)\x1b[0m\r\n\x1b[2m${request.cwd}\x1b[0m\r\n\r\n` +
-            '输入 /exhaust、/fail 或 /exit 可以看到对应的状态。\r\n\r\n> ',
-        );
-      });
-      return answer(id);
-    },
-    writeSession: (id, data) => {
-      controls.typed.set(id, [...(controls.typed.get(id) ?? []), data]);
-      const session = live.get(id);
-      if (!session) return;
-      for (const char of data) {
-        if (char === '\r') {
-          const line = session.line;
-          session.line = '';
-          play(id, session, line);
-        } else {
-          write(id, char);
-          session.line += char;
-        }
-      }
-    },
-    resizeSession: () => undefined,
-    closeSession: (id) => {
-      controls.closed.push(id);
-      later(30, () => {
-        end(id, null);
-      });
-    },
-    runningSessions: () => answer(live.size),
     quit: () => answer(undefined),
     updateTray: () => answer(undefined),
     checkUpdate: () => answer(options.update ?? null),
@@ -402,9 +276,6 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
 
     onRefresh: (handler) => refresh.add(handler),
     onAddAccount: (handler) => adding.add(handler),
-    onSessionStatus: (handler) => status.add(handler),
-    onSessionExit: (handler) => exits.add(handler),
     onMenu: (handler) => menu.add(handler),
-    onCloseRequested: (handler) => closing.add(handler),
   };
 }

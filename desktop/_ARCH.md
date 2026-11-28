@@ -19,8 +19,8 @@ This directory holds the frontend build, TypeScript, ESLint, and asset configura
 | `pnpm-lock.yaml` | Config | Frontend dependency lockfile. | — |
 | `tsconfig.json` | Config | Strict TypeScript compiler configuration. | — |
 | `vite.config.ts` | Config | Vite bundler and Vitest configuration (fixed dev port, jsdom environment, setup script). | — |
-| `src/` | Submodule | `desktop/src` — Frontend: domain rules (`domain`), state (`state`), UI (`components`), backend bridge (`bridge`), and terminal (`terminal`). | [_ARCH.md](src/_ARCH.md) |
-| `src-tauri/` | Submodule | `desktop/src-tauri` — Rust shell: windowing, menus, capabilities, and PTY sessions running `agy-core launch`. | [_ARCH.md](src-tauri/_ARCH.md) |
+| `src/` | Submodule | `desktop/src` — Frontend: domain rules (`domain`), state (`state`), UI (`components`), backend bridge (`bridge`), and pages (`components/pages`). | [_ARCH.md](src/_ARCH.md) |
+| `src-tauri/` | Submodule | `desktop/src-tauri` — Rust shell: windowing, menus, tray, capabilities, and the bridge to `agy-core`. | [_ARCH.md](src-tauri/_ARCH.md) |
 
 ## Module Dependencies
 

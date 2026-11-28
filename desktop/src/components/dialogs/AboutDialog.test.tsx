@@ -5,14 +5,13 @@ import { App } from '../../App';
 import { CURRENT_VERSION } from '../../domain/updateCheck';
 import { installBridge, resetApp } from '../../test/harness';
 
-vi.mock('../../terminal/managed', () => import('../../test/fakeTerminal'));
 
 beforeEach(() => {
   resetApp();
 });
 
 describe('AboutDialog', () => {
-  it('opens from the sidebar footer and opens GitHub and X links in browser', async () => {
+  it('opens from the navigation rail and opens GitHub and X links in browser', async () => {
     const bridge = installBridge();
     const openUrl = vi.spyOn(bridge, 'openUrl');
     const user = userEvent.setup();
@@ -20,7 +19,6 @@ describe('AboutDialog', () => {
 
     const entry = await screen.findByRole('button', { name: '关于 Agy 管家' });
     expect(entry).toHaveTextContent(`v${CURRENT_VERSION}`);
-    expect(entry).toHaveTextContent('by Lyleway');
 
     await user.click(entry);
     const dialog = await screen.findByRole('dialog', { name: '关于 Agy 管家' });

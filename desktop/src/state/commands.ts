@@ -1,56 +1,32 @@
 /**
- * What the user can ask for, shared by menus, buttons and shortcuts.
+ * What the user can ask for, shared by menus and buttons.
  *
  * [INPUT]
  * - bridge::getBridge, MenuAction (POS: 后端桥入口)
- * - domain/types::Session (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
- * - state/prefs::saveLaunch (POS: 本地偏好)
- * - state/sessions::isAlive, StartOptions, useSessions (POS: 会话状态)
- * - state/ui::errorMessage, SessionPreset, useUi (POS: 界面状态)
+ * - state/ui::errorMessage, useUi (POS: 界面状态)
  * [OUTPUT]
- * - openNewSession / openAccounts / openAbout / requestCloseSession / requestQuit: 打开对话框
- * - startSession / resumeSession: 启动、续接会话
+ * - openAccounts / openAbout / requestQuit: 切换到账号页、关于、退出
  * - downloadUpdate / requestApplyUpdate / applyUpdateNow: 应用内下载并重启更新
  * - handleMenu: 响应菜单
- * [POS] 用户命令。菜单、快捷键与界面按钮触发的动作：新建、续接与关闭会话，打开对话框，退出确认与版本更新。
+ * [POS] 用户命令。菜单与界面按钮触发的动作：切换页面、打开对话框、退出与版本更新。
  */
 
 import { getBridge } from '../bridge';
 import type { MenuAction } from '../bridge';
-import type { Session } from '../domain/types';
 import { useAccounts } from './accounts';
-import { saveLaunch } from './prefs';
-import { isAlive, useSessions } from './sessions';
-import type { StartOptions } from './sessions';
 import { errorMessage, useUi } from './ui';
-import type { SessionPreset } from './ui';
-
-export function openNewSession(preset?: SessionPreset): void {
-  useUi.getState().open({ kind: 'new-session', preset });
-}
 
 export function openAccounts(): void {
-  useUi.getState().open({ kind: 'accounts' });
+  useUi.getState().setPage('accounts');
 }
 
 export function openAbout(): void {
   useUi.getState().open({ kind: 'about' });
 }
 
-/** A running session asks first; an ended one just goes. */
-export function requestCloseSession(id: string): void {
-  const session = useSessions.getState().sessions.find((item) => item.id === id);
-  if (!session) return;
-  if (isAlive(session)) useUi.getState().open({ kind: 'close-session', id });
-  else useSessions.getState().close(id);
-}
-
 export function requestQuit(): void {
-  const ui = useUi.getState();
-  if (ui.dialogs.some((dialog) => dialog.kind === 'quit')) return;
-  if (useSessions.getState().sessions.some(isAlive)) ui.open({ kind: 'quit' });
-  else void getBridge().quit();
+  void getBridge().quit();
 }
 
 export async function downloadUpdate(): Promise<void> {
@@ -84,58 +60,16 @@ export async function applyUpdateNow(): Promise<void> {
   }
 }
 
+/** Nothing runs inside the app any more, so an update can always restart it right away. */
 export function requestApplyUpdate(): void {
-  const ui = useUi.getState();
-  if (ui.updateState?.kind !== 'ready') return;
-  if (useSessions.getState().sessions.some(isAlive)) {
-    if (!ui.dialogs.some((dialog) => dialog.kind === 'apply-update')) {
-      ui.open({ kind: 'apply-update' });
-    }
-    return;
-  }
+  if (useUi.getState().updateState?.kind !== 'ready') return;
   void applyUpdateNow();
 }
 
-/** Starts a session and remembers the choice for next time. */
-export async function startSession(options: StartOptions): Promise<void> {
-  try {
-    await useSessions.getState().start(options);
-    saveLaunch(options);
-  } catch (error) {
-    useUi.getState().notify(errorMessage(error), 'error');
-    throw error;
-  }
-}
-
-/** Reopens a session's conversation, optionally on another account, replacing the session. */
-export async function resumeSession(session: Session, account: string): Promise<void> {
-  const conversation = session.status?.conversation_id ?? '';
-  await startSession({
-    account,
-    model: session.model,
-    cwd: session.cwd,
-    resume: conversation,
-  });
-  useSessions.getState().close(session.id);
-}
-
 export function handleMenu(action: MenuAction): void {
-  const sessions = useSessions.getState();
   switch (action) {
-    case 'new-session':
-      openNewSession();
-      break;
     case 'accounts':
       openAccounts();
-      break;
-    case 'close-session':
-      if (sessions.activeId) requestCloseSession(sessions.activeId);
-      break;
-    case 'previous-session':
-      sessions.cycle(-1);
-      break;
-    case 'next-session':
-      sessions.cycle(1);
       break;
     case 'refresh-quota':
       void useAccounts.getState().refreshQuota(true);

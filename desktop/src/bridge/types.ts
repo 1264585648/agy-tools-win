@@ -3,7 +3,7 @@
  * the Rust backend; a simulated one backs browser previews and tests.
  *
  * [INPUT]
- * - domain/types::AccountsSnapshot, Health, SessionRequest, SessionStatus (POS: 领域类型)
+ * - domain/types::AccountsSnapshot, Health, 令牌与客户端类型 (POS: 领域类型)
  * [OUTPUT]
  * - Bridge: 后端桥接口
  * - RefreshEvent / AddAccountEvent / MenuAction / Unsubscribe: 事件与订阅类型
@@ -11,14 +11,14 @@
  */
 
 import type {
+  AccountToken,
   AccountsSnapshot,
   ClientOpenResult,
   ClientTarget,
   DiscoveredAccount,
   Health,
-  RecentConversation,
-  SessionRequest,
-  SessionStatus,
+  TokenExport,
+  TokenImportResult,
 } from '../domain/types';
 import type { ReleaseUpdate } from '../domain/updateCheck';
 
@@ -41,10 +41,6 @@ export type AddAccountEvent =
 export type MenuAction =
   | 'accounts'
   | 'quit'
-  | 'new-session'
-  | 'close-session'
-  | 'previous-session'
-  | 'next-session'
   | 'refresh-quota'
   | 'open-update';
 
@@ -56,19 +52,21 @@ export interface TraySummary {
 
 export interface Bridge {
   health: () => Promise<Health>;
-  installHook: () => Promise<void>;
   accounts: () => Promise<AccountsSnapshot>;
-  conversations: () => Promise<RecentConversation[]>;
-  setRotation: (email: string, enabled: boolean) => Promise<void>;
   removeAccount: (email: string) => Promise<void>;
   /** Logins found on this machine that could join the pool. */
   discoverAccounts: () => Promise<DiscoveredAccount[]>;
   /** Imports the given new candidates (all of them for `null`); answers who was imported. */
   importAccounts: (emails: string[] | null) => Promise<string[]>;
+  /** Refresh tokens of `emails` (of every account when empty); read only on request. */
+  accountTokens: (emails: string[]) => Promise<AccountToken[]>;
+  /** Asks where to save, then writes the tokens of `emails` (every account when empty);
+   * `null` when the user cancelled the save dialog. */
+  exportTokens: (emails: string[]) => Promise<TokenExport | null>;
+  /** Adds accounts from pasted refresh tokens (plain lines or an exported JSON). */
+  importTokens: (text: string) => Promise<TokenImportResult[]>;
   /** Opens or switches Antigravity desktop (`classic`), Antigravity IDE (`ide`), or plugin (`acp`). */
   openClient: (target: ClientTarget, email?: string) => Promise<ClientOpenResult>;
-  defaultDirectory: () => Promise<string>;
-  pickDirectory: (start: string) => Promise<string | null>;
   openUrl: (url: string) => Promise<void>;
 
   /** Progress arrives through `onRefresh`; the promise settles once the run has started. */
@@ -78,12 +76,6 @@ export interface Bridge {
   submitAuthCode: (code: string) => Promise<void>;
   cancelAddAccount: () => Promise<void>;
 
-  /** Resolves with the session id once the terminal is running; `onOutput` gets its bytes. */
-  createSession: (request: SessionRequest, onOutput: (bytes: Uint8Array) => void) => Promise<string>;
-  writeSession: (id: string, data: string) => void;
-  resizeSession: (id: string, cols: number, rows: number) => void;
-  closeSession: (id: string) => void;
-  runningSessions: () => Promise<number>;
   quit: () => Promise<void>;
   showMain?: () => Promise<void>;
   updateTray: (summary: TraySummary) => Promise<void>;
@@ -94,9 +86,5 @@ export interface Bridge {
   onRefresh: (handler: (event: RefreshEvent) => void) => Unsubscribe;
   onTraySync?: (handler: () => void) => Unsubscribe;
   onAddAccount: (handler: (event: AddAccountEvent) => void) => Unsubscribe;
-  onSessionStatus: (handler: (id: string, status: SessionStatus) => void) => Unsubscribe;
-  onSessionExit: (handler: (id: string, code: number | null) => void) => Unsubscribe;
   onMenu: (handler: (action: MenuAction) => void) => Unsubscribe;
-  /** The window (or the app) was asked to close while sessions are still running. */
-  onCloseRequested: (handler: () => void) => Unsubscribe;
 }

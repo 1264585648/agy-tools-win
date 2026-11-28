@@ -4,7 +4,7 @@
 
 ## Overview
 
-Tauri application shell managing native windows, menus, tray icon, capabilities, and PTY sessions running `agy-core launch`.
+Tauri application shell managing native windows, menus, tray icon, capabilities, and the bridge to `agy-core` (account, client launch and RT commands).
 `bin/agy-core` and `agylib/*.py` are bundled inside the macOS app resources; the shell invokes them strictly through `agy-core` and never accesses Keychain/account files directly.
 
 ## File Inventory
@@ -22,7 +22,7 @@ Tauri application shell managing native windows, menus, tray icon, capabilities,
 | `icons/icon.ico` | Asset | `.ico` icon asset. | — |
 | `icons/icon.png` | Asset | Master PNG icon asset. | — |
 | `tauri.conf.json` | Config | Window geometry, CSP/security rules, tray icon metadata, and bundled Python core resources (`bin/agy-core`, `agylib/*.py`). | — |
-| `src/` | Submodule | `src` — Rust source code implementing Tauri commands, core subprocess bridge, streaming JSONL tasks, PTY sessions, and tray wiring. | [_ARCH.md](src/_ARCH.md) |
+| `src/` | Submodule | `src` — Rust source code implementing Tauri commands, core subprocess bridge, streaming JSONL tasks, and tray wiring. | [_ARCH.md](src/_ARCH.md) |
 | `tests/` | Submodule | `tests` — Rust integration tests validating capability permissions and window config as structured data. | [_ARCH.md](tests/_ARCH.md) |
 
 ## Module Dependencies

@@ -2,7 +2,7 @@
  * [INPUT]
  * - bridge::getBridge, RefreshEvent (POS: 后端桥入口)
  * - domain/palette::assignColors, ColorAssignments (POS: 账号配色)
- * - domain/quota::hasDueAccount, healthOf, needsAutoRefresh, staleReason (POS: 额度读取与自动选号)
+ * - domain/quota::hasDueAccount, healthOf, needsAutoRefresh, staleReason (POS: 额度读取)
  * - domain/region::countryPageUrl (POS: 账号地区)
  * - domain/types::Account, AccountsSnapshot, DiscoveredAccount (POS: 领域类型)
  * - state/prefs::loadColors, saveColors (POS: 本地偏好)
@@ -47,7 +47,6 @@ interface AccountsState {
   reload: () => Promise<void>;
   refreshQuota: (force?: boolean, email?: string) => Promise<void>;
   handleRefresh: (event: RefreshEvent) => void;
-  setRotation: (email: string, enabled: boolean) => Promise<void>;
   remove: (email: string) => Promise<void>;
   /** Opens Google's page naming the country the account is associated with. */
   openCountryPage: (email: string) => Promise<void>;
@@ -220,23 +219,6 @@ export const useAccounts = create<AccountsState>()((set, get) => {
         }
         case 'done':
           break;
-      }
-    },
-
-    setRotation: async (email, enabled) => {
-      const { snapshot } = get();
-      if (!snapshot) return;
-      apply({
-        ...snapshot,
-        accounts: snapshot.accounts.map((account) =>
-          account.email === email ? { ...account, in_rotation: enabled } : account,
-        ),
-      });
-      try {
-        await getBridge().setRotation(email, enabled);
-      } catch (error) {
-        useUi.getState().notify(errorMessage(error), 'error');
-        await get().reload();
       }
     },
 

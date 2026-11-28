@@ -1,168 +1,57 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Session } from '../domain/types';
-import { loadLaunch } from './prefs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { installBridge, resetApp } from '../test/harness';
-import {
-  handleMenu,
-  requestCloseSession,
-  requestQuit,
-  resumeSession,
-  startSession,
-} from './commands';
+import { handleMenu, requestApplyUpdate, requestQuit } from './commands';
 import { useAccounts } from './accounts';
-import { useSessions } from './sessions';
 import { useUi } from './ui';
-import { connect } from './wiring';
 
-vi.mock('../terminal/managed', () => import('../test/fakeTerminal'));
-
-const OPTIONS = { account: 'auto', model: 'claude-sonnet-4-6', cwd: '/Users/me/demo' };
-const dialogs = () => useUi.getState().dialogs;
-const sessions = () => useSessions.getState().sessions;
+const RELEASE = { version: '1.0.3', url: 'https://example.invalid/r', download_url: 'https://example.invalid/r.zip' };
 
 beforeEach(() => {
-  vi.useFakeTimers();
   resetApp();
 });
 
-afterEach(() => {
-  vi.useRealTimers();
-});
-
-describe('startSession', () => {
-  it('remembers the choice for the next new session', async () => {
-    installBridge();
-
-    await startSession({ ...OPTIONS, account: 'bob.work@gmail.com' });
-
-    expect(loadLaunch()).toMatchObject({
-      cwd: '/Users/me/demo',
-      account: 'bob.work@gmail.com',
-      model: 'claude-sonnet-4-6',
-    });
-    expect(sessions()).toHaveLength(1);
-  });
-
-  it('tells the user and passes the failure on, remembering nothing', async () => {
-    installBridge();
-
-    await expect(startSession({ ...OPTIONS, cwd: '/missing' })).rejects.toThrow('找不到工作目录');
-
-    expect(useUi.getState().toasts.map((toast) => toast.message)).toEqual(['找不到工作目录']);
-    expect(loadLaunch().cwd).toBe('');
-  });
-});
-
-describe('requestCloseSession', () => {
-  it('asks before ending a session that is still running', async () => {
-    installBridge();
-    const id = await useSessions.getState().start(OPTIONS);
-
-    requestCloseSession(id);
-
-    expect(dialogs()).toEqual([{ kind: 'close-session', id }]);
-    expect(sessions()).toHaveLength(1);
-  });
-
-  it('removes a finished session without asking', async () => {
-    const bridge = installBridge();
-    const stop = connect(bridge);
-    const id = await useSessions.getState().start(OPTIONS);
-    bridge.writeSession(id, '/exit\r');
-
-    requestCloseSession(id);
-
-    expect(dialogs()).toEqual([]);
-    expect(sessions()).toEqual([]);
-    stop();
-  });
-
-  it('ignores a session that is already gone', () => {
-    installBridge();
-
-    requestCloseSession('gone');
-
-    expect(dialogs()).toEqual([]);
-  });
-});
-
 describe('requestQuit', () => {
-  it('quits straight away when nothing is running', () => {
+  it('quits straight away: nothing runs inside the app', () => {
     const bridge = installBridge();
     const quit = vi.spyOn(bridge, 'quit');
 
     requestQuit();
 
     expect(quit).toHaveBeenCalledTimes(1);
-    expect(dialogs()).toEqual([]);
-  });
-
-  it('asks first when sessions are running, and only once', async () => {
-    const bridge = installBridge();
-    const quit = vi.spyOn(bridge, 'quit');
-    await useSessions.getState().start(OPTIONS);
-
-    requestQuit();
-    requestQuit();
-
-    expect(dialogs()).toEqual([{ kind: 'quit' }]);
-    expect(quit).not.toHaveBeenCalled();
+    expect(useUi.getState().dialogs).toEqual([]);
   });
 });
 
-describe('resumeSession', () => {
-  it('reopens the conversation on another account and retires the old session', async () => {
+describe('requestApplyUpdate', () => {
+  it('restarts into a downloaded update without asking', () => {
     const bridge = installBridge();
-    const stop = connect(bridge);
-    const create = vi.spyOn(bridge, 'createSession');
-    const id = await useSessions.getState().start(OPTIONS);
-    await vi.advanceTimersByTimeAsync(1000);
-    const session = sessions()[0] as Session;
-    const conversation = session.status?.conversation_id ?? '';
-    expect(conversation).not.toBe('');
+    const apply = vi.spyOn(bridge, 'applyUpdate');
+    useUi.getState().setUpdateState({ kind: 'ready', update: RELEASE });
 
-    await resumeSession(session, 'carol@gmail.com');
+    requestApplyUpdate();
 
-    expect(create).toHaveBeenLastCalledWith(
-      expect.objectContaining({ account: 'carol@gmail.com', cwd: '/Users/me/demo', resume: conversation }),
-      expect.any(Function),
-    );
-    expect(sessions().map((item) => item.account)).toEqual(['carol@gmail.com']);
-    expect(sessions().some((item) => item.id === id)).toBe(false);
-    stop();
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(useUi.getState().updateState?.kind).toBe('restarting');
+  });
+
+  it('does nothing before the update is ready', () => {
+    const bridge = installBridge();
+    const apply = vi.spyOn(bridge, 'applyUpdate');
+    useUi.getState().setUpdateState({ kind: 'available', update: RELEASE });
+
+    requestApplyUpdate();
+
+    expect(apply).not.toHaveBeenCalled();
   });
 });
 
 describe('handleMenu', () => {
-  it('opens the new-session and accounts dialogs', () => {
+  it('goes to the accounts page', () => {
     installBridge();
 
-    handleMenu('new-session');
     handleMenu('accounts');
 
-    expect(dialogs().map((dialog) => dialog.kind)).toEqual(['new-session', 'accounts']);
-  });
-
-  it('closes the visible session, if there is one', async () => {
-    installBridge();
-    handleMenu('close-session');
-    expect(dialogs()).toEqual([]);
-
-    const id = await useSessions.getState().start(OPTIONS);
-    handleMenu('close-session');
-
-    expect(dialogs()).toEqual([{ kind: 'close-session', id }]);
-  });
-
-  it('steps through the sessions', async () => {
-    installBridge();
-    const first = await useSessions.getState().start(OPTIONS);
-    const second = await useSessions.getState().start(OPTIONS);
-
-    handleMenu('previous-session');
-    expect(useSessions.getState().activeId).toBe(first);
-    handleMenu('next-session');
-    expect(useSessions.getState().activeId).toBe(second);
+    expect(useUi.getState().page).toBe('accounts');
   });
 
   it('refreshes quota on request', () => {

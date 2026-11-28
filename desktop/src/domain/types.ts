@@ -1,14 +1,11 @@
 /**
- * Shapes of what the Python core reports (`agy-core`), plus the app's own session model.
+ * Shapes of what the Python core reports (`agy-core`).
  *
  * [INPUT] 无项目内依赖
  * [OUTPUT]
- * - Account / Quota / Bucket / Model / Session 等类型
- * - AUTO: 自动轮换的账号标记
- * [POS] 领域类型。账号、额度、模型、会话与健康检查的数据形状，与核心的 JSON 一致。
+ * - Account / Quota / Bucket / Model / 客户端 / 令牌 等类型
+ * [POS] 领域类型。账号、额度、模型、客户端、刷新令牌与健康检查的数据形状，与核心的 JSON 一致。
  */
-
-export const AUTO = 'auto';
 
 export type Family = 'gemini' | 'claude';
 export type QuotaKey = 'gw' | 'g5' | 'cw' | 'c5';
@@ -116,6 +113,29 @@ export interface DiscoveredAccount {
   locations: string[];
 }
 
+/** One account's refresh token (RT), read only when the user asks to see or export it. */
+export interface AccountToken {
+  email: string;
+  refresh_token: string;
+  auth_method: string;
+}
+
+/** Where an export of refresh tokens was written. */
+export interface TokenExport {
+  exported: number;
+  path: string;
+}
+
+/** What became of one pasted refresh token. */
+export interface TokenImportResult {
+  /** The token's last characters, to tell which one failed. */
+  token_hint: string;
+  email: string;
+  is_new: boolean;
+  /** Empty when it was imported. */
+  error: string;
+}
+
 export interface Model {
   id: string;
   name: string;
@@ -128,53 +148,3 @@ export interface Health {
   recovered_login: boolean;
 }
 
-export type SessionState = 'starting' | 'running' | 'switching' | 'exhausted' | 'failed';
-export type SessionActivity = 'idle' | 'busy';
-export type ConnectionProblem = 'auth' | 'network';
-
-export interface SessionStatus {
-  mode: 'pinned' | 'auto';
-  model: string;
-  account: string;
-  state: SessionState;
-  conversation_id: string;
-  title?: string;
-  activity?: SessionActivity;
-  message: string;
-  updated_at: number;
-  connection_problem?: ConnectionProblem;
-  connection_problem_at?: number;
-}
-
-export interface Session {
-  id: string;
-  title: string;
-  cwd: string;
-  /** What was asked for: `auto` or an account's e-mail. */
-  account: string;
-  /** A model id; empty for agy's default. */
-  model: string;
-  status: SessionStatus | null;
-  /** Set once the process has ended; `null` when it left no exit code. */
-  exitCode?: number | null;
-  /** Set when a background session finishes a turn, stops, or needs attention. */
-  unread?: boolean;
-  /** Timestamp (`connection_problem_at`) of a connection alert the user explicitly dismissed. */
-  dismissedProblemAt?: number;
-}
-
-export interface RecentConversation {
-  conversation_id: string;
-  title: string;
-  cwd: string;
-  updated_at: number;
-}
-
-export interface SessionRequest {
-  account: string;
-  model: string;
-  cwd: string;
-  resume: string;
-  cols: number;
-  rows: number;
-}

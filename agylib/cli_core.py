@@ -25,6 +25,7 @@ failure). The long ones (refresh, add-account) print one `{"event": ...}` object
 - agylib.session_status::SessionStatus (POS: 会话状态文件)
 - agylib.supervisor::Supervisor (POS: 会话监管器)
 - agylib.cloudcode::DirectQuotaSource (POS: 直连额度来源)
+- agylib.tokens (POS: 刷新令牌)
 - agylib.tools_quota::ToolsQuotaSource (POS: 外部额度来源)
 - agylib.usage_cache::UsageCache (POS: 额度缓存)
 [OUTPUT]
@@ -45,7 +46,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from agylib import discovery, hooks, ide, inventory, roster
+from agylib import discovery, hooks, ide, inventory, roster, tokens
 from agylib.accounts import (
     AccountError,
     AccountStore,
@@ -205,6 +206,27 @@ def _import_accounts(args: argparse.Namespace, env: Environment) -> int:
         return 1
     imported = discovery.import_accounts(emails, env.store, env.discovery_places, env.accounts_file)
     _emit({"imported": imported})
+    return 0
+
+
+def _tokens(args: argparse.Namespace, env: Environment) -> int:
+    found = tokens.account_tokens(env.store, args.emails, env.accounts_file)
+    _emit({"tokens": [token.to_json() for token in found]})
+    return 0
+
+
+def _export_tokens(args: argparse.Namespace, env: Environment) -> int:
+    found = tokens.account_tokens(env.store, args.emails, env.accounts_file)
+    out = Path(args.out).expanduser()
+    count = tokens.export_tokens(found, out)
+    _emit({"exported": count, "path": str(out)})
+    return 0
+
+
+def _import_tokens(_args: argparse.Namespace, env: Environment) -> int:
+    pasted = tokens.parse_token_text(sys.stdin.read())
+    outcomes = tokens.import_tokens(pasted, env.store, env.accounts_file)
+    _emit({"results": [outcome.to_json() for outcome in outcomes]})
     return 0
 
 
@@ -398,6 +420,17 @@ def _parser() -> argparse.ArgumentParser:
     import_accounts.add_argument("emails", nargs="*")
     import_accounts.add_argument("--all", action="store_true", help="every new account found")
     import_accounts.set_defaults(run=_import_accounts)
+
+    show_tokens = commands.add_parser("tokens", help="refresh tokens of the given accounts")
+    show_tokens.add_argument("emails", nargs="*", help="accounts (every account when none)")
+    show_tokens.set_defaults(run=_tokens)
+    export = commands.add_parser("export-tokens", help="write refresh tokens to a JSON file")
+    export.add_argument("--out", required=True)
+    export.add_argument("emails", nargs="*", help="accounts (every account when none)")
+    export.set_defaults(run=_export_tokens)
+    commands.add_parser(
+        "import-tokens", help="add accounts from refresh tokens read on stdin"
+    ).set_defaults(run=_import_tokens)
 
     remove = commands.add_parser("remove")
     remove.add_argument("email")

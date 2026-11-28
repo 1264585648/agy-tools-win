@@ -10,12 +10,12 @@ Ordered global CSS stylesheets imported in sequence by `main.tsx`: design tokens
 
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `accounts.css` | Helper | Account cards, badge pills, and Account Management dialog styles. | — |
+| `accounts.css` | Helper | Discovered-account import list and the egress IP note. | — |
+| `pages.css` | Helper | App shell with navigation rail, page header, dropdown menu, accounts table, RT dialogs, and dashboard cards. | — |
 | `base.css` | Helper | Global base typography, reset rules, and top-level flex layout. | — |
 | `dialog.css` | Helper | Shared modal dialog container, backdrop, header/footer, and form field styles. | — |
-| `dialogs.css` | Helper | Dialog-specific styling for boot splash, New Session picker, and Account Choice cards. | — |
-| `sidebar.css` | Helper | Left sidebar, session list rows, and bottom account summary panel styles. | — |
-| `stage.css` | Helper | Main workspace stage, empty guide, banners, and terminal container styles. | — |
+| `dialogs.css` | Helper | Boot splash, notices, add-account flow and discovered-account styles. | — |
+| `stage.css` | Helper | Top-of-window banners (update progress) and the start-up brand mark. | — |
 | `tokens.css` | Helper | CSS custom properties defining dark base palette and system-aware light-mode overrides. | — |
 | `tray.css` | Helper | Compact menu bar tray popover window layout, cards, badges, and action pills. | — |
 | `ui.css` | Helper | Reusable UI primitive styles for buttons, spinners, switches, quota bars, and avatars. | — |

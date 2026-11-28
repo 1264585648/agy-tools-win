@@ -67,26 +67,6 @@ fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
         .build()
 }
 
-fn session_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
-    SubmenuBuilder::new(app, "会话")
-        .item(&item(app, "new-session", "新建会话…", "CmdOrCtrl+N")?)
-        .item(&item(app, "close-session", "关闭会话", "CmdOrCtrl+W")?)
-        .separator()
-        .item(&item(
-            app,
-            "previous-session",
-            "上一个会话",
-            "CmdOrCtrl+Alt+Left",
-        )?)
-        .item(&item(
-            app,
-            "next-session",
-            "下一个会话",
-            "CmdOrCtrl+Alt+Right",
-        )?)
-        .build()
-}
-
 fn edit_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
     SubmenuBuilder::new(app, "编辑")
         .undo_with_text("撤销")
@@ -119,7 +99,6 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         app,
         &[
             &app_menu(app)?,
-            &session_menu(app)?,
             &edit_menu(app)?,
             &view_menu(app)?,
             &window_menu(app)?,

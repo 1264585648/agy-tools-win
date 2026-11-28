@@ -3,27 +3,20 @@
 // - core (POS: Python 核心调用)
 // - menu::build (POS: 原生菜单栏)
 // - proc (POS: 带期限的子进程)
-// - pty (POS: 伪终端子进程)
-// - sessions::Sessions (POS: 终端会话管理)
-// - shell_env::home (POS: 登录 shell 环境)
-// - status::directory, remove_stale (POS: 会话状态文件)
 // - stream::Streams (POS: 流式核心命令)
 // - updater::Updater (POS: 应用内更新器)
 // [OUTPUT]
 // - run: 启动 Tauri 应用
-// [POS] 应用装配。注册插件、窗口命令与菜单；还有会话在运行时，关窗或退出先请窗口确认；
-//       退出时收尾会话与流式任务，启动时清理过期的状态文件。
+// [POS] 应用装配。注册插件、窗口命令、菜单与托盘；
+//       退出时收尾流式任务与更新器。
 
 mod commands;
 mod core;
 mod menu;
 mod platform;
 mod proc;
-mod pty;
 mod release;
-mod sessions;
 mod shell_env;
-mod status;
 mod stream;
 mod tray;
 #[cfg(target_os = "macos")]
@@ -32,21 +25,14 @@ mod updater;
 #[path = "updater_stub.rs"]
 mod updater;
 
-use sessions::Sessions;
 use stream::Streams;
-use tauri::{Emitter, Manager, RunEvent, WindowEvent};
+use tauri::{Emitter, Manager, RunEvent};
 use updater::Updater;
-
-/// Asks the window to confirm before sessions that are still running are ended.
-fn ask_before_closing(app: &tauri::AppHandle) {
-    let _ = app.emit("close-requested", ());
-}
 
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .manage(Sessions::default())
         .manage(Streams::default())
         .manage(Updater::default())
         .menu(menu::build)
@@ -54,45 +40,26 @@ pub fn run() {
             let _ = app.emit("menu", event.id().as_ref());
         })
         .on_window_event(|window, event| {
-            if tray::handle_window_event(window, event) {
-                return;
-            }
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                let app = window.app_handle();
-                if app.state::<Sessions>().running() > 0 {
-                    api.prevent_close();
-                    ask_before_closing(app);
-                }
-            }
+            tray::handle_window_event(window, event);
         })
         .setup(|app| {
             tray::build(app.handle())?;
-            // Resolving the login-shell environment takes a moment; do it before it is needed.
-            std::thread::spawn(|| {
-                status::remove_stale(&status::directory(&shell_env::home()));
-            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::health,
-            commands::install_hook,
             commands::accounts,
-            commands::conversations,
-            commands::set_rotation,
             commands::remove_account,
             commands::open_client,
             commands::discover_accounts,
             commands::import_accounts,
-            commands::default_directory,
+            commands::account_tokens,
+            commands::export_tokens,
+            commands::import_tokens,
             commands::start_refresh,
             commands::start_add_account,
             commands::submit_auth_code,
             commands::cancel_add_account,
-            commands::create_session,
-            commands::write_session,
-            commands::resize_session,
-            commands::close_session,
-            commands::running_sessions,
             commands::quit_app,
             commands::update_tray,
             commands::show_main,
@@ -102,21 +69,10 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("failed to build the app")
-        .run(|app, event| match event {
-            // Quitting from the Dock or the menu: no window is closing, so ask here.
-            RunEvent::ExitRequested {
-                api, code: None, ..
-            } => {
-                if app.state::<Sessions>().running() > 0 {
-                    api.prevent_exit();
-                    ask_before_closing(app);
-                }
-            }
-            RunEvent::Exit => {
-                app.state::<Sessions>().shutdown();
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
                 app.state::<Streams>().shutdown();
                 app.state::<Updater>().cleanup();
             }
-            _ => {}
         });
 }

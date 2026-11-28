@@ -2,7 +2,7 @@
  * What Google said about where an account is served, and where Google itself names the country.
  *
  * [INPUT]
- * - domain/quota::Tone (POS: 额度读取与自动选号)
+ * - domain/quota::Tone (POS: 额度读取)
  * - domain/types::Account (POS: 领域类型)
  * [OUTPUT]
  * - regionOf / countryPageUrl / latestEgressRegion: 地区判定、国家页面地址与最近出口 IP 地区

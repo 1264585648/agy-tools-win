@@ -1,33 +1,26 @@
 /**
  * [INPUT]
- * - terminal/geometry::Box (POS: 终端尺寸估算)
+ * - domain/updateCheck::ReleaseUpdate (POS: 更新检查)
  * [OUTPUT]
  * - useUi: 界面状态仓库
  * - errorMessage: 异常转成用户可读的句子
- * - Dialog / Toast / Boot / SessionPreset: 界面状态类型
- * [POS] 界面状态。对话框栈、提示条、启动状态与舞台尺寸。
+ * - Dialog / Toast / Boot / Page: 界面状态类型
+ * - PAGES: 主导航的页面顺序
+ * [POS] 界面状态。当前页面、对话框栈、提示条、启动状态与版本更新状态。
  */
 
 import { create } from 'zustand';
 import type { ReleaseUpdate } from '../domain/updateCheck';
-import type { Box } from '../terminal/geometry';
 
-export interface SessionPreset {
-  cwd?: string;
-  account?: string;
-  model?: string;
-  /** Conversation to reopen, and the session it replaces. */
-  resume?: { conversationId: string; replaces: string; unlockModel?: boolean };
-}
+/** The main views: an overview and the account list. */
+export type Page = 'dashboard' | 'accounts';
+export const PAGES: readonly Page[] = ['dashboard', 'accounts'];
 
 export type Dialog =
-  | { kind: 'new-session'; preset?: SessionPreset }
-  | { kind: 'accounts' }
   | { kind: 'add-account' }
-  | { kind: 'about' }
-  | { kind: 'close-session'; id: string }
-  | { kind: 'quit' }
-  | { kind: 'apply-update' };
+  | { kind: 'account-token'; email: string }
+  | { kind: 'import-tokens' }
+  | { kind: 'about' };
 
 export type UpdateState =
   | { kind: 'available'; update: ReleaseUpdate }
@@ -53,37 +46,33 @@ const TOAST_MS = 4500;
 let nextToast = 1;
 
 interface UiState {
+  page: Page;
   boot: Boot;
   dialogs: Dialog[];
   toasts: Toast[];
-  /** Size of the area terminals occupy, for choosing a session's first size. */
-  stage: Box | null;
-  hookProblem: boolean;
   updateState: UpdateState | null;
   dismissedUpdateVersion: string | null;
-  home: string;
+  setPage: (page: Page) => void;
   setBoot: (boot: Boot) => void;
   open: (dialog: Dialog) => void;
   /** Closes the top dialog. */
   close: () => void;
   notify: (message: string, tone?: ToastTone) => void;
   dismiss: (id: number) => void;
-  setStage: (stage: Box) => void;
-  setHookProblem: (problem: boolean) => void;
   setUpdateState: (updateState: UpdateState | null) => void;
   dismissUpdate: () => void;
-  setHome: (home: string) => void;
 }
 
 export const useUi = create<UiState>()((set) => ({
+  page: 'dashboard',
   boot: { phase: 'loading' },
   dialogs: [],
   toasts: [],
-  stage: null,
-  hookProblem: false,
   updateState: null,
   dismissedUpdateVersion: null,
-  home: '',
+  setPage: (page) => {
+    set({ page });
+  },
   setBoot: (boot) => {
     set({ boot });
   },
@@ -103,12 +92,6 @@ export const useUi = create<UiState>()((set) => ({
   dismiss: (id) => {
     set((state) => ({ toasts: state.toasts.filter((toast) => toast.id !== id) }));
   },
-  setStage: (stage) => {
-    set({ stage });
-  },
-  setHookProblem: (hookProblem) => {
-    set({ hookProblem });
-  },
   setUpdateState: (updateState) => {
     set({ updateState });
   },
@@ -117,9 +100,6 @@ export const useUi = create<UiState>()((set) => ({
       dismissedUpdateVersion: state.updateState?.update.version ?? state.dismissedUpdateVersion,
       updateState: null,
     }));
-  },
-  setHome: (home) => {
-    set({ home });
   },
 }));
 

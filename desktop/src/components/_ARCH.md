@@ -4,39 +4,27 @@
 
 ## Overview
 
-Sidebar, workspace stage, and session UI components, with modal dialogs in `dialogs/` and reusable controls in `ui/`.
+Navigation rail, pages, launch menu and banners, with modal dialogs in `dialogs/` and reusable controls in `ui/`.
 Components read `state` and `domain`, calling `bridge` directly only for one-shot actions (adding accounts, directory picking, quitting, installing hooks, retrying startup).
 
 ## File Inventory
 
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `AccountRow.tsx` | Core | Sidebar account row highlighting the active session account with live activity wave bars, 5h & weekly family quotas, reset countdowns, and unavailability reasons. | ✅ |
-| `AccountsPanel.test.tsx` | Test | Sidebar account overview tests covering dual-window quotas, countdowns, tooltips, unavailability/stale notices, refresh, and opening account management. | — |
-| `AccountsPanel.tsx` | Core | Sidebar footer account summary: collapsible single-line summary expanding to per-account family details, freshness, manual refresh, and Account Management access. | ✅ |
 | `BootScreen.tsx` | Helper | Startup splash screen showing progress or actionable blocking errors with retry. | ✅ |
 | `DialogHost.tsx` | Core | Modal stack renderer isolating interaction to the topmost dialog. | ✅ |
-| `EmptyStage.tsx` | Helper | Empty workspace onboarding guiding the user to add an account or start a new session. | ✅ |
-| `HookBanner.tsx` | Helper | Banner alerting when `agy-auto` hooks are missing with a one-click enable action. | ✅ |
-| `SessionBanner.tsx` | Core | Contextual session banner shown on quota exhaustion, startup failure, or completion with quick recovery actions (switch account, retry, continue). | ✅ |
-| `SessionHeader.tsx` | Core | Active session header displaying title, live state badge, directory, clickable mid-session account switcher chip, model name, theme switcher, and close action. | ✅ |
-| `SessionList.tsx` | Core | Sidebar session list with account avatar, session title, active badge, working directory, rotation mode, switching, and closing. | ✅ |
-| `SessionStateBadge.tsx` | Core | Active execution badge rendering animated three-bar wave indicators solely while executing or switching accounts (omitted during setup, idle prompt wait, or exit). | ✅ |
-| `Sidebar.tsx` | Core | Left navigation sidebar with New Session action, session list, account summary panel, version/about footer, and draggable resize splitter. | ✅ |
-| `Stage.tsx` | Core | Right main workspace rendering the hook banner, active session header/banner, and all managed terminals (visible for active tab only) or empty state. | ✅ |
-| `TerminalHost.test.tsx` | Test | Terminal component tests for focus management, background sizing, search, scroll-to-bottom, context menu, and themes. | — |
-| `TerminalHost.tsx` | Core | Per-session terminal container integrating search bar, jump-to-bottom, clear, context menu, theme syncing, and ResizeObserver fitting. | ✅ |
-| `TerminalContextMenu.tsx` | Helper | Terminal context menu providing copy, paste, select-all, find, and clear actions. | ✅ |
-| `TerminalSearchBar.tsx` | Helper | Floating search bar inside the terminal supporting match navigation and `Esc` focus return. | ✅ |
+| `LaunchMenu.tsx` | Core | Per-account menu opening any installed client (Antigravity desktop client, Antigravity IDE, IDE plugin) signed in as that account; running clients hot-switch. | ✅ |
+| `NavRail.tsx` | Core | Main navigation rail (Dashboard, Accounts) and version/about entry. | ✅ |
 | `TrayPopover.test.tsx` | Test | Menu bar tray popover tests covering slot display, collapsible cards, per-card refresh, verify links, and cooldown-gated auto-refresh. | — |
 | `TrayPopover.tsx` | Core | macOS menu bar tray popover displaying active Keychain slot, tiers, rotation badges, collapsible quota cards, single-account refresh, update jump action, and open-window actions. | ✅ |
-| `UpdateBanner.test.tsx` | Test | In-app updater banner tests covering one-click download, idle vs active-session restart confirmation, and failure retry fallback. | — |
+| `UpdateBanner.test.tsx` | Test | In-app updater banner tests covering one-click download and restart, and failure retry fallback. | — |
 | `UpdateBanner.tsx` | Core | Top workspace banner displaying new GitHub Releases and driving one-click download, verification, and safe restart updates. | ✅ |
-| `dialogs/` | Submodule | `dialogs` — Modal dialogs for New Session, Account Management, Add Account, About, and confirmation prompts. | [_ARCH.md](dialogs/_ARCH.md) |
+| `dialogs/` | Submodule | `dialogs` — Modal dialogs for Add Account, account discovery, RT view/import, and About. | [_ARCH.md](dialogs/_ARCH.md) |
+| `pages/` | Submodule | `pages`: Dashboard and Accounts pages, account table rows, and the shared page header. | [_ARCH.md](pages/_ARCH.md) |
 | `ui/` | Submodule | `ui` — Pure presentational primitives (`Button`, `Dialog`, `Icon`, `Switch`, `QuotaBar`, `Avatar`, `TierBadge`, `Gemini4Badge`, `Toasts`). | [_ARCH.md](ui/_ARCH.md) |
 
 ## Module Dependencies
 
-- Depends on: [`desktop/src/bridge`](../bridge/_ARCH.md), [`desktop/src/components/dialogs`](dialogs/_ARCH.md), [`desktop/src/components/ui`](ui/_ARCH.md), [`desktop/src/domain`](../domain/_ARCH.md), [`desktop/src/state`](../state/_ARCH.md), [`desktop/src/terminal`](../terminal/_ARCH.md)
+- Depends on: [`desktop/src/bridge`](../bridge/_ARCH.md), [`desktop/src/components/dialogs`](dialogs/_ARCH.md), [`desktop/src/components/ui`](ui/_ARCH.md), [`desktop/src/domain`](../domain/_ARCH.md), [`desktop/src/state`](../state/_ARCH.md)
 - Used by: [`desktop/src`](../_ARCH.md)
 - External libraries: `react`

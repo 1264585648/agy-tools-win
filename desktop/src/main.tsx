@@ -6,18 +6,17 @@
  * [POS] 前端入口。加载样式并把 App 挂到页面根节点。
  */
 
-import '@xterm/xterm/css/xterm.css';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { TrayPopover } from './components/TrayPopover';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/ui.css';
-import './styles/sidebar.css';
 import './styles/stage.css';
 import './styles/dialog.css';
 import './styles/dialogs.css';
 import './styles/accounts.css';
+import './styles/pages.css';
 import './styles/tray.css';
 
 const root = document.getElementById('root');

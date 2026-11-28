@@ -4,25 +4,14 @@
  *
  * [INPUT]
  * - domain/palette::ColorAssignments (POS: 账号配色)
- * - domain/types::AUTO (POS: 领域类型)
  * [OUTPUT]
- * - loadLaunch / saveLaunch: 上次启动的目录与账号
  * - loadColors / saveColors: 账号颜色
- * - LaunchPrefs: 启动偏好类型
- * [POS] 本地偏好。用 localStorage 记住上次的启动选择与账号颜色；读不出来就用默认值，绝不阻止
- *       应用启动。
+ * [POS] 本地偏好。用 localStorage 记住账号颜色；读不出来就用默认值，绝不阻止应用启动。
  */
 
 import type { ColorAssignments } from '../domain/palette';
-import { AUTO } from '../domain/types';
-import {
-  clampTerminalFontSize,
-  TERMINAL_FONT_SIZE,
-  type TerminalAppearance,
-} from '../terminal/theme';
 
 const PREFIX = 'agy.';
-const MAX_RECENT = 6;
 
 function read<T>(key: string, accepts: (value: unknown) => value is T, fallback: T): T {
   try {
@@ -43,116 +32,12 @@ function write(key: string, value: unknown): void {
   }
 }
 
-const isString = (value: unknown): value is string => typeof value === 'string';
-const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
-const isNumber = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value);
-const isStringArray = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every(isString);
 const isColorMap = (value: unknown): value is ColorAssignments =>
   typeof value === 'object' &&
   value !== null &&
   Object.values(value).every((entry) => typeof entry === 'number');
 
-export const SIDEBAR_WIDTH_DEFAULT = 300;
-export const SIDEBAR_WIDTH_MIN = 240;
-export const SIDEBAR_WIDTH_MAX = 440;
-
-export function clampSidebarWidth(width: number): number {
-  return Math.min(SIDEBAR_WIDTH_MAX, Math.max(SIDEBAR_WIDTH_MIN, Math.round(width)));
-}
-
-export const loadSidebarWidth = (): number =>
-  clampSidebarWidth(read('sidebarWidth', isNumber, SIDEBAR_WIDTH_DEFAULT));
-export const saveSidebarWidth = (width: number): void => {
-  write('sidebarWidth', clampSidebarWidth(width));
-};
-
-export const loadAccountsCompact = (): boolean => read('accountsCompact', isBoolean, false);
-export const saveAccountsCompact = (compact: boolean): void => {
-  write('accountsCompact', compact);
-};
-
-export const loadAccountsCollapsed = (): boolean => read('accountsCollapsed', isBoolean, true);
-export const saveAccountsCollapsed = (collapsed: boolean): void => {
-  write('accountsCollapsed', collapsed);
-};
-
-const isTerminalAppearance = (value: unknown): value is TerminalAppearance =>
-  value === 'auto' || value === 'dark' || value === 'light';
-
-export const loadTerminalAppearance = (): TerminalAppearance =>
-  read('terminalAppearance', isTerminalAppearance, 'auto');
-export const saveTerminalAppearance = (appearance: TerminalAppearance): void => {
-  write('terminalAppearance', appearance);
-};
-
-export const loadTerminalFontSize = (): number =>
-  clampTerminalFontSize(read('terminalFontSize', isNumber, TERMINAL_FONT_SIZE));
-export const saveTerminalFontSize = (size: number): void => {
-  write('terminalFontSize', clampTerminalFontSize(size));
-};
-
-export interface LaunchPrefs {
-  cwd: string;
-  recent: string[];
-  account: string;
-  model: string;
-}
-
-export function loadLaunch(): LaunchPrefs {
-  return {
-    cwd: read('cwd', isString, ''),
-    recent: read('recent', isStringArray, []),
-    account: read('account', isString, AUTO),
-    model: read('model', isString, ''),
-  };
-}
-
-export function saveLaunch(choice: { cwd: string; account: string; model: string }): void {
-  const recent = [choice.cwd, ...read('recent', isStringArray, []).filter((dir) => dir !== choice.cwd)];
-  write('cwd', choice.cwd);
-  write('recent', recent.slice(0, MAX_RECENT));
-  write('account', choice.account);
-  write('model', choice.model);
-}
-
 export const loadColors = (): ColorAssignments => read('colors', isColorMap, {});
 export const saveColors = (colors: ColorAssignments): void => {
   write('colors', colors);
-};
-
-export interface SavedSession {
-  id: string;
-  title: string;
-  cwd: string;
-  account: string;
-  model: string;
-  conversationId: string;
-  lastAccount: string;
-}
-
-const MAX_SAVED_SESSIONS = 12;
-
-function isSavedSession(value: unknown): value is SavedSession {
-  if (typeof value !== 'object' || value === null) return false;
-  const item = value as Record<string, unknown>;
-  return (
-    isString(item.id) &&
-    isString(item.title) &&
-    isString(item.cwd) &&
-    isString(item.account) &&
-    isString(item.model) &&
-    isString(item.conversationId) &&
-    item.conversationId !== '' &&
-    isString(item.lastAccount)
-  );
-}
-
-const isSavedSessionList = (value: unknown): value is SavedSession[] =>
-  Array.isArray(value) && value.every(isSavedSession);
-
-export const loadSavedSessions = (): SavedSession[] => read('sessions', isSavedSessionList, []);
-export const saveSavedSessions = (sessions: readonly SavedSession[]): void => {
-  write('sessions', sessions.slice(0, MAX_SAVED_SESSIONS));
 };

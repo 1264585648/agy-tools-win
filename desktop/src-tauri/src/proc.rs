@@ -2,12 +2,12 @@
 
 // [INPUT] 无项目内依赖
 // [OUTPUT]
-// - run: 运行并等待
+// - run / run_with_input: 运行并等待（可选写入标准输入）
 // - Output: 退出状态与两路输出
 // [POS] 带期限的子进程。运行子进程直到结束或超时（超时即杀掉），收集标准输出与错误输出，
 //       不等待仍握着管道的后台进程。
 
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
@@ -52,11 +52,34 @@ fn collect<R: Read + Send + 'static>(mut pipe: R) -> (Shared, JoinHandle<()>) {
 /// Output is gathered on the side and not waited for indefinitely: a login shell may leave
 /// background processes holding its pipes open long after it has exited.
 pub fn run(command: &mut Command, timeout: Duration) -> io::Result<Output> {
+    run_with_input(command, None, timeout)
+}
+
+/// Like `run`, but writes `input` to the child's stdin (then closes it) when one is given.
+/// Secrets go this way rather than on the command line, where other processes can read them.
+pub fn run_with_input(
+    command: &mut Command,
+    input: Option<&[u8]>,
+    timeout: Duration,
+) -> io::Result<Output> {
+    let stdin = if input.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    };
     let mut child = command
-        .stdin(Stdio::null())
+        .stdin(stdin)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
+    if let (Some(bytes), Some(mut pipe)) = (input, child.stdin.take()) {
+        // On its own thread: a child that never reads must not block us past the deadline.
+        // A child that exits without reading is reported through its status, not here.
+        let bytes = bytes.to_vec();
+        thread::spawn(move || {
+            let _ = pipe.write_all(&bytes);
+        });
+    }
     let (stdout, stdout_reader) = collect(child.stdout.take().expect("stdout is piped"));
     let (stderr, stderr_reader) = collect(child.stderr.take().expect("stderr is piped"));
 
@@ -156,19 +179,51 @@ mod windows_tests {
 
     #[test]
     fn captures_output_and_status() {
-        let output = run(&mut cmd("echo out& echo err 1>&2& exit /b 3"), Duration::from_secs(10))
-            .expect("runs");
+        let output = run(
+            &mut cmd("echo out& echo err 1>&2& exit /b 3"),
+            Duration::from_secs(10),
+        )
+        .expect("runs");
         assert_eq!(output.status.code(), Some(3));
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "out");
         assert_eq!(String::from_utf8_lossy(&output.stderr).trim(), "err");
     }
 
     #[test]
+    fn feeds_input_on_stdin() {
+        let output = run_with_input(
+            &mut cmd("more"),
+            Some(b"secret-line\r\n"),
+            Duration::from_secs(10),
+        )
+        .expect("runs");
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "secret-line");
+    }
+
+    #[test]
+    fn a_child_that_never_reads_still_times_out() {
+        let big = vec![b'x'; 4 * 1024 * 1024];
+        let started = Instant::now();
+        let error = run_with_input(
+            &mut cmd("ping -n 30 127.0.0.1 >nul"),
+            Some(&big),
+            Duration::from_millis(500),
+        )
+        .err()
+        .expect("times out");
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        assert!(started.elapsed() < Duration::from_secs(10));
+    }
+
+    #[test]
     fn kills_a_process_that_overstays() {
         let started = Instant::now();
-        let error = run(&mut cmd("ping -n 30 127.0.0.1 >nul"), Duration::from_millis(300))
-            .err()
-            .expect("times out");
+        let error = run(
+            &mut cmd("ping -n 30 127.0.0.1 >nul"),
+            Duration::from_millis(300),
+        )
+        .err()
+        .expect("times out");
         assert_eq!(error.kind(), io::ErrorKind::TimedOut);
         assert!(started.elapsed() < Duration::from_secs(10));
     }

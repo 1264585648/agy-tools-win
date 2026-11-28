@@ -3,7 +3,7 @@
  *
  * [INPUT]
  * - bridge/types::TraySummary (POS: 后端桥接口)
- * - domain/quota::HEALTH_TEXT, healthOf, remaining, selectable (POS: 额度读取与自动选号)
+ * - domain/quota::HEALTH_TEXT, healthOf, remaining, selectable (POS: 额度读取)
  * - domain/tier::tierMark (POS: 账号会员等级)
  * - domain/types::Account, AccountsSnapshot (POS: 领域类型)
  * [OUTPUT]

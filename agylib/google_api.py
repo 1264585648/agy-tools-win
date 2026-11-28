@@ -11,7 +11,7 @@ one Google accepts is remembered in the state folder. `AGY_OAUTH_CLIENT_ID` /
 - agylib.paths::AGY_BIN, STATE_DIR (POS: 文件路径常量)
 - agylib.settings::effective_proxy_url (POS: 代理配置)
 [OUTPUT]
-- Transport / HttpReply: 走本机代理的 HTTPS 请求
+- Transport / HttpReply: 走本机代理的 HTTPS 请求（POST / GET）
 - AccessToken / refresh_access_token: 用刷新令牌换取访问令牌
 - GoogleNetworkError / OAuthRefusedError: 网络失败 / 登录已失效
 [POS] Google 直连。所有直连 Google 的请求都经由此处（代理、超时、错误归类）。
@@ -71,7 +71,7 @@ class HttpReply:
 
 
 class Transport:
-    """HTTPS POSTs through the configured proxy (or directly when there is none)."""
+    """HTTPS requests through the configured proxy (or directly when there is none)."""
 
     def __init__(self, proxy_url: str | None = None, timeout: float = DEFAULT_TIMEOUT_SECONDS):
         proxies = {"http": proxy_url, "https": proxy_url} if proxy_url else {}
@@ -83,7 +83,12 @@ class Transport:
         return cls(effective_proxy_url())
 
     def post(self, url: str, body: bytes, headers: dict[str, str]) -> HttpReply:
-        request = urllib.request.Request(url, data=body, headers=headers, method="POST")
+        return self._send(urllib.request.Request(url, data=body, headers=headers, method="POST"))
+
+    def get(self, url: str, headers: dict[str, str]) -> HttpReply:
+        return self._send(urllib.request.Request(url, headers=headers, method="GET"))
+
+    def _send(self, request: urllib.request.Request) -> HttpReply:
         try:
             with self._opener.open(request, timeout=self._timeout) as response:
                 return HttpReply(response.status, response.read())

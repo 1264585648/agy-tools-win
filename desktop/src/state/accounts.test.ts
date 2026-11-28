@@ -41,30 +41,6 @@ describe('load', () => {
   });
 });
 
-describe('setRotation', () => {
-  it('shows the change at once and keeps it', async () => {
-    const bridge = installBridge();
-    await useAccounts.getState().load();
-
-    const saving = useAccounts.getState().setRotation('alice@gmail.com', false);
-    expect(accountOf(snapshot(), 'alice@gmail.com')?.in_rotation).toBe(false);
-    await saving;
-
-    expect(accountOf(await bridge.accounts(), 'alice@gmail.com')?.in_rotation).toBe(false);
-  });
-
-  it('goes back to what the backend says, and says so, when saving fails', async () => {
-    const bridge = installBridge();
-    await useAccounts.getState().load();
-    vi.spyOn(bridge, 'setRotation').mockRejectedValueOnce(new Error('没能保存'));
-
-    await useAccounts.getState().setRotation('alice@gmail.com', false);
-
-    expect(accountOf(snapshot(), 'alice@gmail.com')?.in_rotation).toBe(true);
-    expect(toasts()).toEqual(['没能保存']);
-  });
-});
-
 describe('remove', () => {
   it('drops the account from the list', async () => {
     installBridge();

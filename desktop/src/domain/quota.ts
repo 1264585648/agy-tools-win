@@ -1,21 +1,17 @@
 /**
- * Reading an account's quota: what is left, how healthy the account is, and which one auto
- * rotation would start on.
+ * Reading an account's quota: what is left and how healthy the account is.
  *
  * [INPUT]
- * - domain/catalog::capable (POS: 账号模型清单判定)
  * - domain/format::resetPassed (POS: 文案格式化)
  * - domain/types::Account, AccountsSnapshot, Bucket, Family, Quota, QuotaKey (POS: 领域类型)
  * [OUTPUT]
  * - familyOf / familyKeys / remaining / bucketPct / toneOf: 额度读取
- * - healthOf / selectable / rotationPool / autoPick / staleReason: 健康度、自动选号与失败说明
+ * - healthOf / selectable / staleReason: 健康度、可用性与失败说明
  * - AUTO_REFRESH_COOLDOWN_MS / hasDueAccount / needsAutoRefresh: 自动刷新冷却与缓存到期判定
  * - FAMILIES / FAMILY_LABEL / FAMILY_SHORT_LABEL / WINDOW_LABELS / LOW_PCT / HEALTHY_PCT: 文案与阈值
- * [POS] 额度读取与自动选号。读取账号还剩多少额度与健康度，并选出自动轮换会话应开始的账号（只考虑能
- *       运行所选模型的账号）。
+ * [POS] 额度读取。读取账号还剩多少额度、健康度与刷新时机。
  */
 
-import { capable } from './catalog';
 import { resetPassed } from './format';
 import type { Account, AccountsSnapshot, Bucket, Family, Quota, QuotaKey } from './types';
 
@@ -109,36 +105,9 @@ export const HEALTH_TEXT: Record<Exclude<AccountHealth, 'ok'>, string> = {
 /** Health values that rule an account out: a session pinned to it would be refused. */
 const REFUSED: readonly AccountHealth[] = ['login', 'region', 'unavailable'];
 
-/** Whether a session can be pinned to the account right now. */
+/** Whether the account can be used right now (Google has not refused it). */
 export function selectable(account: Account): boolean {
   return !REFUSED.includes(healthOf(account));
-}
-
-/** The accounts auto rotation moves between: the ones the user left in rotation and are selectable. */
-export function rotationPool(accounts: readonly Account[]): readonly Account[] {
-  return accounts.filter((account) => account.in_rotation && selectable(account));
-}
-
-/**
- * The account auto rotation starts on: the rotation member with the most quota left among
- * those that can run `modelId` (see `capable`).
- */
-export function autoPick(
-  accounts: readonly Account[],
-  family: Family | null,
-  now: number,
-  modelId = '',
-): Account | null {
-  let best: Account | null = null;
-  let bestPct = -1;
-  for (const account of capable(rotationPool(accounts), modelId)) {
-    const pct = remaining(account.quota, family, now) ?? 0;
-    if (pct > bestPct) {
-      best = account;
-      bestPct = pct;
-    }
-  }
-  return best;
 }
 
 export interface StaleReason {
