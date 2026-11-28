@@ -1,6 +1,7 @@
 /**
  * [INPUT]
  * - components/AccountRow::AccountRow (POS: 账号行)
+ * - components/dialogs/DiscoveredAccounts::importableCount (POS: 账号发现)
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Icon::Icon (POS: 图标)
  * - domain/format::ageLabel (POS: 文案格式化)
@@ -17,7 +18,7 @@
  * [OUTPUT]
  * - AccountsPanel: 账号概览
  * [POS] 账号概览。侧栏底部：默认收起为单行摘要栏，展开后列出两个家族的额度详情与数据新鲜度，
- *       可刷新额度、进入账号管理；没有账号时引导添加。
+ *       可刷新额度、进入账号管理；本机发现新账号时提示导入；没有账号时引导添加。
  */
 
 import { useState } from 'react';
@@ -26,6 +27,7 @@ import { WINDOW_LABELS, healthOf, remaining, toneOf } from '../domain/quota';
 import { currentAccount } from '../domain/session';
 import type { Account } from '../domain/types';
 import { useAccounts } from '../state/accounts';
+import { importableCount } from './dialogs/DiscoveredAccounts';
 import { openAccounts } from '../state/commands';
 import {
   loadAccountsCollapsed,
@@ -76,6 +78,7 @@ export function AccountsPanel() {
   const progress = useAccounts((state) => state.refresh);
   const refreshing = progress !== null;
   const refreshQuota = useAccounts((state) => state.refreshQuota);
+  const found = useAccounts((state) => importableCount(state.discovered));
   const sessions = useSessions((state) => state.sessions);
   const activeId = useSessions((state) => state.activeId);
   const openDialog = useUi((state) => state.open);
@@ -163,6 +166,16 @@ export function AccountsPanel() {
             icon={<Icon name="refresh" size={13} />}
             onClick={() => void refreshQuota(true)}
           />
+          {found > 0 && (
+            <Button
+              variant="ghost"
+              small
+              title={`在本机发现 ${String(found)} 个可导入的账号`}
+              onClick={openAccounts}
+            >
+              导入 {found}
+            </Button>
+          )}
           <Button variant="ghost" small onClick={openAccounts}>
             管理
           </Button>

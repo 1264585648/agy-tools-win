@@ -7,6 +7,7 @@
 - process_snapshot / process_alive / terminate_process / process_command_line /
   process_start_time: 进程枚举与查询
 - short_path: 8.3 短路径
+- file_version: 读取 PE 可执行文件的版本号
 - reset_console: 复位控制台输入输出模式
 [POS] Win32 绑定。osapi 包内唯一直接调用 Win32 API 的地方，函数签名全部显式声明以适配 64 位句柄。
 """
@@ -24,6 +25,7 @@ if sys.platform != "win32":  # pragma: no cover - guarded by callers
 _advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _ntdll = ctypes.WinDLL("ntdll")
+_version = ctypes.WinDLL("version", use_last_error=True)
 
 ERROR_NOT_FOUND = 1168
 _CRED_TYPE_GENERIC = 1
@@ -362,6 +364,74 @@ def short_path(path: str) -> str:
     if _GetShortPathNameW(path, buf, needed) == 0:
         return path
     return buf.value
+
+
+class _VsFixedFileInfo(ctypes.Structure):
+    _fields_ = [
+        ("dwSignature", wintypes.DWORD),
+        ("dwStrucVersion", wintypes.DWORD),
+        ("dwFileVersionMS", wintypes.DWORD),
+        ("dwFileVersionLS", wintypes.DWORD),
+        ("dwProductVersionMS", wintypes.DWORD),
+        ("dwProductVersionLS", wintypes.DWORD),
+        ("dwFileFlagsMask", wintypes.DWORD),
+        ("dwFileFlags", wintypes.DWORD),
+        ("dwFileOS", wintypes.DWORD),
+        ("dwFileType", wintypes.DWORD),
+        ("dwFileSubtype", wintypes.DWORD),
+        ("dwFileDateMS", wintypes.DWORD),
+        ("dwFileDateLS", wintypes.DWORD),
+    ]
+
+
+_GetFileVersionInfoSizeW = _bind(
+    _version,
+    "GetFileVersionInfoSizeW",
+    wintypes.DWORD,
+    wintypes.LPCWSTR,
+    ctypes.POINTER(wintypes.DWORD),
+)
+_GetFileVersionInfoW = _bind(
+    _version,
+    "GetFileVersionInfoW",
+    wintypes.BOOL,
+    wintypes.LPCWSTR,
+    wintypes.DWORD,
+    wintypes.DWORD,
+    ctypes.c_void_p,
+)
+_VerQueryValueW = _bind(
+    _version,
+    "VerQueryValueW",
+    wintypes.BOOL,
+    ctypes.c_void_p,
+    wintypes.LPCWSTR,
+    ctypes.POINTER(ctypes.c_void_p),
+    ctypes.POINTER(wintypes.UINT),
+)
+
+
+def file_version(path: str) -> str | None:
+    """PE FileVersion of an executable (e.g. '2.34.0'); None when absent or unreadable."""
+    dummy = wintypes.DWORD(0)
+    size = _GetFileVersionInfoSizeW(path, ctypes.byref(dummy))
+    if size == 0:
+        return None
+    buf = ctypes.create_string_buffer(size)
+    if not _GetFileVersionInfoW(path, 0, size, buf):
+        return None
+    ptr = ctypes.c_void_p()
+    length = wintypes.UINT(0)
+    if not _VerQueryValueW(buf, "\\", ctypes.byref(ptr), ctypes.byref(length)):
+        return None
+    if not ptr.value or length.value < ctypes.sizeof(_VsFixedFileInfo):
+        return None
+    info = ctypes.cast(ptr, ctypes.POINTER(_VsFixedFileInfo)).contents
+    major = (info.dwFileVersionMS >> 16) & 0xFFFF
+    minor = info.dwFileVersionMS & 0xFFFF
+    patch = (info.dwFileVersionLS >> 16) & 0xFFFF
+    build = info.dwFileVersionLS & 0xFFFF
+    return f"{major}.{minor}.{patch}.{build}" if build > 0 else f"{major}.{minor}.{patch}"
 
 
 _STD_INPUT_HANDLE = 0xFFFFFFF6  # (DWORD)-10

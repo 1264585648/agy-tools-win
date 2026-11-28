@@ -12,6 +12,9 @@
 
 import type {
   AccountsSnapshot,
+  ClientOpenResult,
+  ClientTarget,
+  DiscoveredAccount,
   Health,
   RecentConversation,
   SessionRequest,
@@ -58,6 +61,12 @@ export interface Bridge {
   conversations: () => Promise<RecentConversation[]>;
   setRotation: (email: string, enabled: boolean) => Promise<void>;
   removeAccount: (email: string) => Promise<void>;
+  /** Logins found on this machine that could join the pool. */
+  discoverAccounts: () => Promise<DiscoveredAccount[]>;
+  /** Imports the given new candidates (all of them for `null`); answers who was imported. */
+  importAccounts: (emails: string[] | null) => Promise<string[]>;
+  /** Opens or switches Antigravity desktop (`classic`), Antigravity IDE (`ide`), or plugin (`acp`). */
+  openClient: (target: ClientTarget, email?: string) => Promise<ClientOpenResult>;
   defaultDirectory: () => Promise<string>;
   pickDirectory: (start: string) => Promise<string | null>;
   openUrl: (url: string) => Promise<void>;

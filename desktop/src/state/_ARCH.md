@@ -13,6 +13,7 @@ Stores call `bridge` for backend actions and delegate business rules to `domain`
 | --- | --- | --- | --- |
 | `accounts.test.ts` | Test | Account store tests covering loading, rotation toggling, removal, country page launch, and active/yield-gated quota refreshes. | — |
 | `accounts.ts` | Core | Accounts Zustand store managing snapshot, account colors, window-focus gating, and full or single-account refresh orchestration. | ✅ |
+| `ide.ts` | Core | Desktop-client Zustand store: whether Antigravity is installed and who it is signed in as; opens it as a chosen account. | ✅ |
 | `commands.test.ts` | Test | User command tests for launch, close, quit, resume, and menu actions. | — |
 | `commands.ts` | Core | Unified action handlers triggered by menus, shortcuts, and buttons (new/resume/close session, in-app updates, dialogs, quit confirmation). | ✅ |
 | `prefs.ts` | Helper | Safe `localStorage` persistence for launch choices, account colors, sidebar width, collapse/compact flags, session tabs, and terminal appearance; corrupt values fall back cleanly. | ✅ |

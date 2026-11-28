@@ -60,6 +60,10 @@ def _print_to_terminal(line: str) -> None:
     print(line, file=sys.stderr, flush=True)
 
 
+# Shown while a quota refresh or account switch finishes with the login slot.
+_WAITING_FOR_SLOT = "正在等待额度刷新让出账号…"
+
+
 class Supervisor:
     def __init__(
         self,
@@ -170,7 +174,12 @@ class Supervisor:
     def _start_anchored(self, args: Sequence[str], anchor: Anchor) -> None:
         """Start agy on the anchor's account and give the slot back once agy has signed in."""
         self._report("starting", account=anchor.email)
-        with self._store.locked(self._settings.lock_timeout_seconds):
+
+        def waiting() -> None:
+            self._report("starting", _WAITING_FOR_SLOT, account=anchor.email)
+
+        with self._store.locked(self._settings.lock_timeout_seconds, on_wait=waiting):
+            self._report("starting", account=anchor.email)
             original = self._store.slot_raw()
             try:
                 self._store.activate(anchor.email)

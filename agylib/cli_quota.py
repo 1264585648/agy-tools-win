@@ -8,6 +8,8 @@
 - agylib.render::render_matrix_view, render_single_view (POS: 终端渲染)
 - agylib.terminal (POS: 终端复位)
 - agylib.usage_cache::needs_probe, UsageCache (POS: 额度缓存)
+- agylib.cloudcode::DirectQuotaSource (POS: 直连额度来源)
+- agylib.tools_quota::ToolsQuotaSource (POS: 外部额度来源)
 [OUTPUT]
 - main: agyq 命令行入口
 [POS] 额度概览命令。agyq：显示所有账号（缓存）或当前账号的额度，必要时先刷新。
@@ -23,12 +25,14 @@ from collections.abc import Sequence
 
 from agylib import terminal
 from agylib.accounts import AccountError, AccountStore, load_accounts
+from agylib.cloudcode import DirectQuotaSource
 from agylib.osapi import procs
 from agylib.paths import AGY_BIN, QUOTA_GEMINI_DIR
 from agylib.probe import prepare_quota_dir, query_usage
 from agylib.refresh import Progress, refresh_stale
 from agylib.render import render_matrix_view, render_single_view
 from agylib.settings import apply_proxy_env
+from agylib.tools_quota import ToolsQuotaSource
 from agylib.usage_cache import UsageCache, needs_probe
 
 _CLEAR_LINE = "\r\033[K"
@@ -112,6 +116,8 @@ def main(argv: Sequence[str]) -> int:
                 requested_at=requested_at,
                 on_progress=_show_progress,
                 on_wait=_announce_wait,
+                tools=ToolsQuotaSource(),
+                direct=DirectQuotaSource(),
             )
         except AccountError as exc:
             print(exc.for_journal(), file=sys.stderr)

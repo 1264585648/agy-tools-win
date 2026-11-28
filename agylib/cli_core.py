@@ -10,6 +10,8 @@ failure). The long ones (refresh, add-account) print one `{"event": ...}` object
 - agylib.add_account::AccountAdder, AddAccountCancelledError, AddAccountError, recover_slot (POS:
   添加账号流程)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
+- agylib.ide::all_status, open_client, VALID_TARGETS (POS: 客户端与 IDE 控制)
+- agylib.discovery (POS: 账号发现)
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
 - agylib.hooks (POS: agy 钩子配置)
 - agylib.inventory (POS: 账号清单快照)
@@ -22,6 +24,8 @@ failure). The long ones (refresh, add-account) print one `{"event": ...}` object
 - agylib.selection::pick_account (POS: 换号选择)
 - agylib.session_status::SessionStatus (POS: 会话状态文件)
 - agylib.supervisor::Supervisor (POS: 会话监管器)
+- agylib.cloudcode::DirectQuotaSource (POS: 直连额度来源)
+- agylib.tools_quota::ToolsQuotaSource (POS: 外部额度来源)
 - agylib.usage_cache::UsageCache (POS: 额度缓存)
 [OUTPUT]
 - main: agy-core 命令行入口
@@ -41,7 +45,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from agylib import hooks, inventory, roster
+from agylib import discovery, hooks, ide, inventory, roster
 from agylib.accounts import (
     AccountError,
     AccountStore,
@@ -55,6 +59,7 @@ from agylib.add_account import (
     recover_slot,
 )
 from agylib.catalog import ModelCatalog
+from agylib.cloudcode import DirectQuotaSource
 from agylib.conversation_meta import SummaryReader
 from agylib.errors import UserFacingError
 from agylib.journal import Journal, desktop_notification
@@ -77,6 +82,7 @@ from agylib.refresh import Progress, RefreshYieldedError, refresh_stale
 from agylib.selection import pick_account
 from agylib.session_status import SessionStatus
 from agylib.supervisor import Supervisor
+from agylib.tools_quota import ToolsQuotaSource
 from agylib.usage_cache import UsageCache
 
 _EXIT_CANCELLED = 130
@@ -102,6 +108,12 @@ class Environment:
     hooks_file: Path = HOOKS_FILE
     hook_bin: Path = HOOK_BIN
     cli_data_dir: Path | None = CLI_DATA_DIR
+    discovery_places: discovery.Places | None = None  # None: look on this machine
+    # Antigravity Tools data folders to take recent quota from; None: look on this machine.
+    tools_dirs: list[Path] | None = None
+    # Override detected client installs (classic / ide) or ACP dir in tests.
+    client_installs: Mapping[str, ide.IdeInstall | None] | None = None
+    acp_dir: Path | None = None
 
 
 Handler = Callable[[argparse.Namespace, Environment], int]
@@ -145,6 +157,12 @@ def _install_hook(_args: argparse.Namespace, env: Environment) -> int:
 
 
 def _accounts(_args: argparse.Namespace, env: Environment) -> int:
+    clients = ide.all_status(
+        env.store,
+        installs=env.client_installs,
+        acp_dir=env.acp_dir,
+        accounts_file=env.accounts_file,
+    )
     _emit(
         inventory.snapshot(
             env.store,
@@ -153,6 +171,7 @@ def _accounts(_args: argparse.Namespace, env: Environment) -> int:
             env.manual_only_file,
             env.cache_path,
             env.models_cache,
+            clients=clients,
         )
     )
     return 0
@@ -170,6 +189,22 @@ def _rotation(args: argparse.Namespace, env: Environment) -> int:
         return 1
     roster.set_rotation(args.email, args.state == "on", env.manual_only_file)
     _emit({"ok": True})
+    return 0
+
+
+def _discover(_args: argparse.Namespace, env: Environment) -> int:
+    candidates = discovery.discover(env.store, env.discovery_places, env.accounts_file)
+    _emit({"candidates": [candidate.to_json() for candidate in candidates]})
+    return 0
+
+
+def _import_accounts(args: argparse.Namespace, env: Environment) -> int:
+    emails = None if args.all else args.emails
+    if emails == []:
+        _emit({"error": "请指定要导入的账号，或使用 --all"})
+        return 1
+    imported = discovery.import_accounts(emails, env.store, env.discovery_places, env.accounts_file)
+    _emit({"imported": imported})
     return 0
 
 
@@ -208,6 +243,8 @@ def _refresh(args: argparse.Namespace, env: Environment) -> int:
             on_progress=progress,
             cache_path=env.cache_path,
             catalog_path=env.models_cache,
+            tools=ToolsQuotaSource(env.tools_dirs),
+            direct=DirectQuotaSource(),
         )
     except RefreshYieldedError:
         _emit({"event": "yielded"})
@@ -255,7 +292,44 @@ def _prune_logs(directory: Path) -> None:
             continue
 
 
+def _launch_client(args: argparse.Namespace, env: Environment) -> int:
+    target: ide.ClientTarget = args.target
+    account = (args.account or "").strip()
+    email: str | None = None
+    if account == AUTO:
+        email = choose_account(
+            AUTO,
+            args.model,
+            load_accounts(env.accounts_file),
+            load_rotation_pool(env.accounts_file, env.manual_only_file),
+            UsageCache.load(env.cache_path).last_known(),
+            ModelCatalog.load(env.models_cache),
+        )
+    elif account:
+        if account not in load_accounts(env.accounts_file):
+            _emit({"error": f"账号 {account} 不在账号列表中"})
+            return 1
+        email = account
+    install = env.client_installs.get(target) if env.client_installs is not None else None
+    result = ide.open_client(
+        env.store,
+        email,
+        target=target,
+        install=install,
+        acp_dir=env.acp_dir,
+        on_step=lambda step: _emit({"event": "progress", "step": step}),
+        force=args.force,
+    )
+    _emit({"event": "done", **result})
+    return 0
+
+
 def _launch(args: argparse.Namespace, env: Environment) -> int:
+    if args.target != "cli":
+        return _launch_client(args, env)
+    if not args.account or not args.status_file:
+        _emit({"error": "启动终端会话需要指定 --account 与 --status-file"})
+        return _EXIT_NOT_STARTED
     status_file = Path(args.status_file)
     status = SessionStatus(status_file, "auto" if args.account == AUTO else "pinned", args.model)
     try:
@@ -319,16 +393,33 @@ def _parser() -> argparse.ArgumentParser:
     rotation.add_argument("state", choices=("on", "off"))
     rotation.set_defaults(run=_rotation)
 
+    commands.add_parser("discover").set_defaults(run=_discover)
+    import_accounts = commands.add_parser("import-accounts")
+    import_accounts.add_argument("emails", nargs="*")
+    import_accounts.add_argument("--all", action="store_true", help="every new account found")
+    import_accounts.set_defaults(run=_import_accounts)
+
     remove = commands.add_parser("remove")
     remove.add_argument("email")
     remove.set_defaults(run=_remove)
 
     launch = commands.add_parser("launch")
-    launch.add_argument("--account", required=True, help="an e-mail, or 'auto' to rotate")
-    launch.add_argument("--status-file", required=True)
+    launch.add_argument(
+        "--target",
+        choices=("cli", *ide.VALID_TARGETS),
+        default="cli",
+        help="what to open: cli (agy terminal), classic (desktop), ide (Antigravity IDE), acp",
+    )
+    launch.add_argument("--account", default="", help="an e-mail, 'auto' to rotate, or empty")
+    launch.add_argument("--status-file", default="")
     launch.add_argument("--model", default="")
     launch.add_argument("--cwd", default=".")
     launch.add_argument("--resume", default="", help="conversation id to reopen")
+    launch.add_argument(
+        "--force",
+        action="store_true",
+        help="switching a client: end it outright when it will not quit (unsaved edits are lost)",
+    )
     launch.set_defaults(run=_launch)
     return parser
 

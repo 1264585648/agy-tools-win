@@ -5,7 +5,8 @@
 [OUTPUT]
 - CloudMeta / CloudMetaCollector: 订阅等级、地区码、默认模型与模型标签元数据
 - relay_for: 启动只读旁路中继并收集响应元数据
-- parse_load_code_assist / parse_user_info / parse_available_models: 端点响应解析
+- parse_load_code_assist / parse_user_info / parse_available_models / parse_agent_models:
+  端点响应解析
 [POS] Cloud Code 旁路采集。在 agy 探测期间用本机回环中继透传请求，零额外请求地提取账号会员类型、
       地区码与模型标签。
 """
@@ -38,6 +39,8 @@ class CloudMeta:
     region_code: str = ""
     default_model: str = ""
     model_tags: Mapping[str, str] = field(default_factory=dict)
+    # The models agy offers for selection, in its order: what `agy models` would list.
+    agent_models: tuple[tuple[str, str], ...] = ()
 
 
 def _str_field(obj: object, key: str) -> str:
@@ -83,6 +86,28 @@ def parse_available_models(payload: object) -> tuple[str, dict[str, str]]:
     return (default_model, tags)
 
 
+def parse_agent_models(payload: object) -> tuple[tuple[str, str], ...]:
+    """`(model_id, display_name)` pairs of `fetchAvailableModels`' agent model list.
+
+    agy builds `agy models` from `agentModelSorts` (ids, in order) and `models` (names).
+    """
+    if not isinstance(payload, dict):
+        return ()
+    sorts, models = payload.get("agentModelSorts"), payload.get("models")
+    if not isinstance(sorts, list) or not isinstance(models, dict):
+        return ()
+    ids: list[str] = []
+    for sort in sorts:
+        groups = sort.get("groups") if isinstance(sort, dict) else None
+        for group in groups if isinstance(groups, list) else []:
+            members = group.get("modelIds") if isinstance(group, dict) else None
+            for model_id in members if isinstance(members, list) else []:
+                if isinstance(model_id, str) and model_id not in ids:
+                    ids.append(model_id)
+    pairs = ((model_id, _str_field(models.get(model_id), "displayName")) for model_id in ids)
+    return tuple((model_id, name) for model_id, name in pairs if name)
+
+
 class CloudMetaCollector:
     """Thread-safe accumulator for metadata observed across Cloud Code requests."""
 
@@ -93,6 +118,7 @@ class CloudMetaCollector:
         self._region_code = ""
         self._default_model = ""
         self._model_tags: dict[str, str] = {}
+        self._agent_models: tuple[tuple[str, str], ...] = ()
 
     def observe(self, path: str, body: bytes) -> None:
         try:
@@ -114,6 +140,9 @@ class CloudMetaCollector:
                     self._default_model = default_model
                 if tags:
                     self._model_tags.update(tags)
+                agent_models = parse_agent_models(payload)
+                if agent_models:
+                    self._agent_models = agent_models
 
     def snapshot(self) -> CloudMeta:
         with self._lock:
@@ -123,6 +152,7 @@ class CloudMetaCollector:
                 region_code=self._region_code,
                 default_model=self._default_model,
                 model_tags=dict(self._model_tags),
+                agent_models=self._agent_models,
             )
 
 

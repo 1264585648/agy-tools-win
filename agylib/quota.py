@@ -5,12 +5,14 @@
 - parse_usage / Usage: 解析额度报告
 - AccountQuota / Bucket: 单账号额度与各窗口额度
 - family_of_group: 额度分组名所属的家族（gemini 或 claude）
+- REGION_REFUSAL / VERIFY_URL: 识别 Google 的地区拒绝与账号验证链接
 [POS] 额度模型与解析。额度的数据结构，以及 agy /usage 报告的解析器。
 """
 
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Literal, NamedTuple, cast, get_args
@@ -23,6 +25,10 @@ FAMILIES = ("gemini", "claude")
 _WINDOW_LETTER = {"weekly": "w", "5h": "5"}
 # How a group's description introduces the models that share its limits.
 _MEMBERS_PREFIX = "Models within this group: "
+# How Google's refusal for an unserved location reads in error text.
+REGION_REFUSAL = re.compile(r"not (?:currently )?available in your location")
+# Google account verification link sometimes returned with "not eligible".
+VERIFY_URL = re.compile(r"https://accounts\.google\.com/[^\s\"'\\]+")
 
 # `unsupported_region` is Google saying the account's location is not served; `ineligible` is
 # any other refusal of the account.

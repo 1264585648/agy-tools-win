@@ -68,6 +68,50 @@ pub async fn remove_account(email: String) -> Result<Value, String> {
     blocking(move || core::run_json(&["remove", &email])).await
 }
 
+/// Open or switch Antigravity desktop (`classic`), Antigravity IDE (`ide`), or IDE plugin (`acp`).
+#[tauri::command]
+pub async fn open_client(target: String, email: Option<String>) -> Result<Value, String> {
+    blocking(move || match target.as_str() {
+        "classic" | "ide" | "acp" => match email {
+            // `--account=` form: whatever the e-mail looks like, it is never read as an option.
+            Some(email) if !email.trim().is_empty() => core::run_json(&[
+                "launch",
+                "--target",
+                &target,
+                &format!("--account={}", email.trim()),
+            ]),
+            _ => core::run_json(&["launch", "--target", &target]),
+        },
+        _ => Err(format!("不支持的客户端类型：{target}")),
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn discover_accounts() -> Result<Value, String> {
+    blocking(|| core::run_json(&["discover"])).await
+}
+
+/// `None` imports every new account the core finds.
+#[tauri::command]
+pub async fn import_accounts(emails: Option<Vec<String>>) -> Result<Value, String> {
+    blocking(move || {
+        let mut args = vec!["import-accounts".to_string()];
+        match emails {
+            None => args.push("--all".to_string()),
+            Some(list) if list.is_empty() => return Ok(json!({ "imported": [] })),
+            Some(list) => {
+                // Whatever an e-mail looks like, it is never read as an option.
+                args.push("--".to_string());
+                args.extend(list);
+            }
+        }
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        core::run_json(&refs)
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn default_directory() -> Result<String, String> {
     blocking(|| Ok(shell_env::home())).await

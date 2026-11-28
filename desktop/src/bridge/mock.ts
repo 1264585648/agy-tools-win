@@ -17,6 +17,8 @@
 import { AUTO } from '../domain/types';
 import type {
   AccountsSnapshot,
+  ClientsStatus,
+  DiscoveredAccount,
   Health,
   RecentConversation,
   SessionRequest,
@@ -41,6 +43,10 @@ export interface MockOptions {
   homeDirectory?: string;
   conversations?: RecentConversation[];
   update?: ReleaseUpdate | null;
+  /** Logins the simulated machine has lying around; none by default. */
+  discovered?: DiscoveredAccount[];
+  /** Override detected Antigravity desktop / IDE / ACP clients. */
+  clients?: ClientsStatus;
 }
 
 export interface MockControls {
@@ -89,6 +95,17 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
   const delay = options.delay ?? 0;
   const home = options.homeDirectory ?? '/Users/me';
   let snapshot = options.snapshot ?? sampleSnapshot();
+  if (!snapshot.clients) {
+    snapshot = {
+      ...snapshot,
+      clients: options.clients ?? {
+        classic: { installed: true, running: false, email: '', target: 'classic', version: '2.34.0' },
+        ide: { installed: true, running: false, email: '', target: 'ide' },
+        acp: { installed: false, running: false, email: '', target: 'acp' },
+      },
+    };
+  }
+  const discovered = options.discovered ?? [];
   const refresh = new Listeners<[RefreshEvent]>();
   const adding = new Listeners<[AddAccountEvent]>();
   const status = new Listeners<[string, SessionStatus]>();
@@ -219,6 +236,55 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
     removeAccount: (email) => {
       snapshot = { ...snapshot, accounts: snapshot.accounts.filter((item) => item.email !== email) };
       return answer(undefined);
+    },
+    openClient: (target, email) => {
+      const current = snapshot.clients?.[target];
+      const wasRunning = current?.running ?? false;
+      const switched = email !== undefined && email !== '' && email !== current?.email;
+      const hotSwitched = switched && (wasRunning || target === 'acp');
+      if (snapshot.clients) {
+        snapshot = {
+          ...snapshot,
+          clients: {
+            ...snapshot.clients,
+            [target]: {
+              ...snapshot.clients[target],
+              running: target === 'acp' ? wasRunning : true,
+              email: email ?? snapshot.clients[target].email,
+            },
+          },
+        };
+      }
+      return answer({
+        target,
+        started: target !== 'acp' && (!wasRunning || (switched && !hotSwitched)),
+        switched,
+        hot_switched: hotSwitched,
+        email: email ?? current?.email ?? '',
+        running: target === 'acp' ? wasRunning : true,
+      });
+    },
+    discoverAccounts: () => {
+      const pooled = new Set(snapshot.accounts.map((item) => item.email));
+      return answer(
+        discovered.map((item) =>
+          pooled.has(item.email) ? { ...item, status: 'in_pool' as const } : item,
+        ),
+      );
+    },
+    importAccounts: (emails) => {
+      const pooled = new Set(snapshot.accounts.map((item) => item.email));
+      const chosen = discovered.filter(
+        (item) =>
+          item.status === 'new' &&
+          !pooled.has(item.email) &&
+          (emails === null || emails.includes(item.email)),
+      );
+      snapshot = {
+        ...snapshot,
+        accounts: [...snapshot.accounts, ...chosen.map((item) => account(item.email))],
+      };
+      return answer(chosen.map((item) => item.email));
     },
     defaultDirectory: () => answer(home),
     pickDirectory: () => answer(`${home}/projects/picked-folder`),

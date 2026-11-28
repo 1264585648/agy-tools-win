@@ -13,6 +13,9 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import type {
   AccountsSnapshot,
+  ClientOpenResult,
+  ClientTarget,
+  DiscoveredAccount,
   Health,
   RecentConversation,
   SessionRequest,
@@ -38,6 +41,9 @@ interface Commands {
   conversations: { args: undefined; result: { conversations: RecentConversation[] } };
   set_rotation: { args: { email: string; enabled: boolean }; result: undefined };
   remove_account: { args: { email: string }; result: undefined };
+  discover_accounts: { args: undefined; result: { candidates: DiscoveredAccount[] } };
+  open_client: { args: { target: ClientTarget; email: string | null }; result: ClientOpenResult };
+  import_accounts: { args: { emails: string[] | null }; result: { imported: string[] } };
   default_directory: { args: undefined; result: string };
   start_refresh: { args: { force: boolean; email: string | null }; result: undefined };
   start_add_account: { args: undefined; result: undefined };
@@ -117,6 +123,9 @@ export const tauriBridge: Bridge = {
   conversations: async () => (await call('conversations')).conversations,
   setRotation: (email, enabled) => call('set_rotation', { email, enabled }),
   removeAccount: (email) => call('remove_account', { email }),
+  discoverAccounts: async () => (await call('discover_accounts')).candidates,
+  importAccounts: async (emails) => (await call('import_accounts', { emails })).imported,
+  openClient: (target, email) => call('open_client', { target, email: email ?? null }),
   defaultDirectory: () => call('default_directory'),
   pickDirectory: async (start) => {
     const chosen = await open({ directory: true, multiple: false, defaultPath: start });

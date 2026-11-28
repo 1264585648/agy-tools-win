@@ -60,7 +60,7 @@ flowchart TB
 
 ### Quota Probing & Cache
 
-- `run_agy` runs `agy` inside a private `--gemini_dir` with an `open` stub that intercepts Google OAuth redirects: when a refresh token fails, `agy` attempts to launch a browser and block forever, which the stub immediately translates into `oauth_prompt`. Runs in its own process group with a 40s timeout (`PROBE_TIMEOUT_SECONDS`). Possible outcomes: `exited`, `oauth_prompt`, `timeout`, or `yielded`.
+- `run_agy` runs `agy` inside a private `--gemini_dir` with an `open` stub that intercepts Google OAuth redirects: when a refresh token fails, `agy` attempts to launch a browser and block forever, which the stub immediately translates into `oauth_prompt`. Runs in its own process group with a 60s timeout (`PROBE_TIMEOUT_SECONDS`). Possible outcomes: `exited`, `oauth_prompt`, `timeout`, or `yielded`.
 - Quota reports map to four buckets: `gw`, `g5` (Gemini weekly and 5h), and `cw`, `c5` (Claude/GPT weekly and 5h). Groups containing `gemini` belong to `gemini`; all others belong to `claude` (`family_of_group`). Listed models under each group share that family bucket (`members`), while unlisted separate groups display independently (`separate`).
 - Session model families are mapped via `selection.family_of`: `gemini` for `gemini*`, `claude` for `claude*` or `gpt*`, otherwise `None`.
 - Cache TTL tiers (`usage_cache._lifetime`):

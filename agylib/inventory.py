@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 
 from agylib.accounts import (
@@ -101,6 +102,8 @@ def snapshot(
     manual_only_file: Path = MANUAL_ONLY_FILE,
     cache_path: Path = QUOTA_CACHE,
     catalog_path: Path = MODELS_CACHE,
+    *,
+    clients: Mapping[str, object] | None = None,
 ) -> JsonObject:
     """Every listed account in list order, and the account the slot holds right now."""
     pool = load_rotation_pool(accounts_file, manual_only_file)
@@ -111,7 +114,10 @@ def snapshot(
     except AccountError:
         slot_email = None
     emails = load_accounts(accounts_file)
-    return {
+    data: JsonObject = {
         "slot_email": slot_email,
         "accounts": [_account(store, cache, catalog, pool, email, now) for email in emails],
     }
+    if clients is not None:
+        data["clients"] = clients
+    return data

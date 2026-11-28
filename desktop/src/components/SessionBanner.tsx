@@ -16,6 +16,7 @@
 
 import { localPart } from '../domain/format';
 import { connectionProblemOf, isRotating, phaseOf } from '../domain/session';
+import { AUTO } from '../domain/types';
 import type { Session } from '../domain/types';
 import { openAccounts, resumeSession } from '../state/commands';
 import { useSessions } from '../state/sessions';
@@ -39,6 +40,19 @@ function useContent(session: Session): BannerContent | null {
     void resumeSession(session, session.account).catch(() => undefined);
   };
   switch (phaseOf(session)) {
+    case 'starting': {
+      // agy itself can take half a minute to come up (antivirus scans its large binary).
+      const who = status?.account
+        ? localPart(status.account)
+        : session.account === AUTO
+          ? '自动轮换'
+          : localPart(session.account);
+      return {
+        tone: 'info',
+        text: status?.message || `正在启动 agy（${who}），可能要半分钟…`,
+        actions: [],
+      };
+    }
     case 'exhausted':
       return isRotating(session)
         ? {

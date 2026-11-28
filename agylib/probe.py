@@ -29,7 +29,7 @@ from agylib.osapi import browser, procs
 from agylib.paths import AGY_BIN, PROBE_BIN_DIR, QUOTA_GEMINI_DIR, REAL_GEMINI_DIR
 from agylib.settings import apply_proxy_env
 
-PROBE_TIMEOUT_SECONDS = 40
+PROBE_TIMEOUT_SECONDS = 60
 MODELS_TIMEOUT_SECONDS = 30
 OAUTH_MARKER_ENV = browser.MARKER_ENV
 _POLL_SECONDS = 0.25
@@ -88,9 +88,7 @@ def _kill_group(proc: subprocess.Popen[str]) -> None:
 
 
 def _nonempty_meta(meta: CloudMeta) -> CloudMeta | None:
-    if meta.tier_id or meta.tier_name or meta.region_code or meta.default_model or meta.model_tags:
-        return meta
-    return None
+    return meta if meta != CloudMeta() else None
 
 
 def run_agy(

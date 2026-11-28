@@ -14,7 +14,7 @@ the slot at that instant.
 [OUTPUT]
 - AccountStore: 读写槽位、读取登录备份、跨进程槽位锁（可让出）
 - load_accounts / load_rotation_pool: 读取账号列表与轮换名单
-- parse_login / email_of: 解析登录凭据
+- parse_login / email_of / decode_login: 解析登录凭据（decode_login 给出完整 JSON）
 - AccountError: 账号相关失败（自 agylib.errors 转出）
 [POS] 凭据槽位与账号仓库。agy 当前登录所在的系统凭据槽位、各账号的登录备份、账号列表与自动轮换名单；
       换号期间持有跨进程槽位锁。
@@ -68,7 +68,8 @@ class Login:
     refresh_token: str  # identifies one sign-in grant; "" when absent
 
 
-def parse_login(raw: str) -> Login:
+def decode_login(raw: str) -> dict[str, object]:
+    """The whole slot value as a JSON object (plain JSON or go-keyring base64)."""
     stripped = raw.strip()
     if stripped.startswith("{") and not stripped.startswith(_KEYRING_PREFIX):
         try:
@@ -83,6 +84,11 @@ def parse_login(raw: str) -> Login:
             raise AccountError(_DAMAGED_LOGIN, f"login is not base64 JSON: {exc}") from exc
     if not isinstance(payload, dict):
         raise AccountError(_DAMAGED_LOGIN, "login is not a JSON object")
+    return payload
+
+
+def parse_login(raw: str) -> Login:
+    payload = decode_login(raw)
     email = payload.get("id_token_email")
     method = payload.get("auth_method")
     token = payload.get("token")

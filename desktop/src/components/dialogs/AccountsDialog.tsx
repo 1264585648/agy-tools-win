@@ -1,6 +1,7 @@
 /**
  * [INPUT]
  * - components/dialogs/AccountCard::AccountCard (POS: 账号卡片)
+ * - components/dialogs/DiscoveredAccounts::DiscoveredAccounts (POS: 账号发现)
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Dialog::Dialog (POS: 对话框外壳)
  * - components/ui/Gemini4Badge::Gemini4Badge (POS: Gemini 4 徽标)
@@ -8,13 +9,15 @@
  * - domain/gemini4::countGemini4 (POS: Gemini 4 支持判定)
  * - domain/region::latestEgressRegion (POS: 账号地区)
  * - state/accounts::useAccounts (POS: 账号状态)
+ * - state/ide::useIde (POS: 桌面客户端状态)
  * - state/ui::useUi (POS: 界面状态)
  * - state/useNow::useNow (POS: 当前时间钩子)
  * [OUTPUT]
  * - AccountsDialog: 账号管理对话框
- * [POS] 账号管理对话框。账号卡片列表、立即刷新额度与添加账号入口。
+ * [POS] 账号管理对话框。账号卡片列表、本机发现的可导入账号、立即刷新额度与添加账号入口。
  */
 
+import { useEffect } from 'react';
 import { countGemini4 } from '../../domain/gemini4';
 import { latestEgressRegion } from '../../domain/region';
 import { useAccounts } from '../../state/accounts';
@@ -25,6 +28,7 @@ import { Dialog } from '../ui/Dialog';
 import { Gemini4Badge } from '../ui/Gemini4Badge';
 import { Icon } from '../ui/Icon';
 import { AccountCard } from './AccountCard';
+import { DiscoveredAccounts } from './DiscoveredAccounts';
 
 export function AccountsDialog({ inert }: { inert: boolean }) {
   const close = useUi((state) => state.close);
@@ -35,6 +39,11 @@ export function AccountsDialog({ inert }: { inert: boolean }) {
   const refreshing = useAccounts((state) => state.refresh !== null);
   const refreshQuota = useAccounts((state) => state.refreshQuota);
   const now = useNow(30_000);
+  const discover = useAccounts((state) => state.discover);
+
+  useEffect(() => {
+    void discover();
+  }, [discover]);
 
   return (
     <Dialog
@@ -93,6 +102,7 @@ export function AccountsDialog({ inert }: { inert: boolean }) {
           添加账号
         </Button>
       </div>
+      <DiscoveredAccounts />
       {accounts.length === 0 ? (
         <p className="notice">还没有账号。点「添加账号」，用浏览器登录一次 Google 账号即可。</p>
       ) : (

@@ -41,13 +41,40 @@
   flex: none;
 }
 .sidebar__new {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   padding: 0 14px 10px;
 }
-.sidebar__new .btn {
+.sidebar__new > .btn {
   width: 100%;
   height: 36px;
   justify-content: flex-start;
   border-radius: var(--radius);
+}
+.sidebar__clients {
+  display: flex;
+  gap: 6px;
+}
+.sidebar__clients .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 28px;
+  justify-content: flex-start;
+  border-radius: var(--radius-sm, 6px);
+  font-size: 12px;
+}
+.sidebar__client-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--text-3);
+  opacity: 0.45;
+  flex: none;
+}
+.sidebar__client-dot.is-running {
+  background: var(--ok, #22c55e);
+  opacity: 1;
 }
 .sidebar__shortcut {
   margin-left: auto;

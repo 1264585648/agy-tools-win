@@ -14,6 +14,7 @@
  * - domain/region::REGION_MARK, regionOf, RESTRICTED_NOTE (POS: 账号地区)
  * - domain/types::Account, Family (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
+ * - state/ide::useIde (POS: 桌面客户端状态)
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
  * - AccountCard: 账号卡片
@@ -21,7 +22,7 @@
  *       重新登录与移除。
  */
 
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { getBridge } from '../../bridge';
 import { resetLabel, localPart } from '../../domain/format';
 import { hasGemini4, isGemini4, modelsOf } from '../../domain/gemini4';
@@ -39,8 +40,15 @@ import {
   toneOf,
 } from '../../domain/quota';
 import { REGION_MARK, RESTRICTED_NOTE, regionOf } from '../../domain/region';
-import type { Account, Family } from '../../domain/types';
+import type { Account, ClientTarget, Family } from '../../domain/types';
 import { useAccounts } from '../../state/accounts';
+import {
+  CLIENT_LABELS,
+  CLIENT_SHORT_LABELS,
+  installedTargets,
+  useIde,
+} from '../../state/ide';
+import type { InstalledTarget } from '../../state/ide';
 import { useUi } from '../../state/ui';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
@@ -103,10 +111,129 @@ function Quotas({ account, now }: { account: Account; now: number }) {
   );
 }
 
+function ClientSwitchControl({
+  email,
+  targets,
+  opening,
+  onSelect,
+}: {
+  email: string;
+  targets: readonly InstalledTarget[];
+  opening: { target: ClientTarget; email: string } | null;
+  onSelect: (target: ClientTarget) => void;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointer = (event: MouseEvent) => {
+      if (!boxRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
+
+  if (targets.length === 0) return null;
+
+  if (targets.length === 1) {
+    const [only] = targets;
+    if (!only) return null;
+    const { target, status } = only;
+    const signedIn = status.email === email;
+    const shortName = CLIENT_SHORT_LABELS[target];
+    const fullName = CLIENT_LABELS[target];
+    const label =
+      target === 'acp'
+        ? signedIn
+          ? '同步到 IDE 插件'
+          : '在 IDE 插件中使用'
+        : signedIn
+          ? `打开${shortName}`
+          : `在${shortName}中使用`;
+    return (
+      <Button
+        small
+        variant="ghost"
+        icon={<Icon name="terminal" size={13} />}
+        busy={opening?.target === target && opening.email === email}
+        disabled={opening !== null}
+        title={
+          signedIn
+            ? `${fullName}当前登录的就是这个账号`
+            : `切换到这个账号并使用 ${fullName}（运行中优先无感热切，不关闭窗口）`
+        }
+        onClick={() => {
+          onSelect(target);
+        }}
+      >
+        {label}
+      </Button>
+    );
+  }
+
+  const busyHere = opening?.email === email;
+  return (
+    <div ref={boxRef} className="client-switch">
+      <Button
+        small
+        variant="ghost"
+        icon={<Icon name="rotate" size={13} />}
+        busy={busyHere}
+        disabled={opening !== null}
+        aria-expanded={menuOpen}
+        aria-haspopup="menu"
+        title="选择要切换或拉起的目标（Antigravity 客户端 / IDE / 插件）"
+        onClick={() => {
+          setMenuOpen((prev) => !prev);
+        }}
+      >
+        切换客户端
+      </Button>
+      {menuOpen && (
+        <div className="client-switch__menu" role="menu" aria-label="选择目标客户端">
+          {targets.map(({ target, status }) => {
+            const signedIn = status.email === email;
+            return (
+              <button
+                key={target}
+                type="button"
+                role="menuitem"
+                className={`client-switch__item${signedIn ? ' is-active' : ''}`}
+                onClick={() => {
+                  setMenuOpen(false);
+                  onSelect(target);
+                }}
+              >
+                <span className="client-switch__label">{CLIENT_LABELS[target]}</span>
+                <span className="client-switch__state">
+                  {signedIn ? '当前账号' : status.running ? '热切' : target === 'acp' ? '同步' : '拉起'}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function AccountCard({ account, now }: { account: Account; now: number }) {
   const setRotation = useAccounts((state) => state.setRotation);
   const remove = useAccounts((state) => state.remove);
   const openCountryPage = useAccounts((state) => state.openCountryPage);
+  const clients = useAccounts((state) => state.snapshot?.clients);
+  const opening = useIde((state) => state.opening);
+  const openClient = useIde((state) => state.open);
+  const availableClients = installedTargets(clients);
+  const activeClients = availableClients.filter(({ status }) => status.email === account.email);
   const refreshQuota = useAccounts((state) => state.refreshQuota);
   const refreshState = useAccounts((state) => state.refresh);
   const refreshBusy = refreshState !== null;
@@ -138,6 +265,11 @@ export function AccountCard({ account, now }: { account: Account; now: number })
               </span>
             )}
             <Gemini4Badge support={hasGemini4(account)} />
+            {activeClients.map(({ target }) => (
+              <span key={target} className="account-card__client-badge">
+                {CLIENT_SHORT_LABELS[target]}当前
+              </span>
+            ))}
             {collapsed && (
               <span className="account-card__summary">
                 {showQuota
@@ -244,6 +376,14 @@ export function AccountCard({ account, now }: { account: Account; now: number })
                 >
                   刷新
                 </Button>
+                <ClientSwitchControl
+                  email={account.email}
+                  targets={availableClients}
+                  opening={opening}
+                  onSelect={(target) => {
+                    void openClient(target, account.email);
+                  }}
+                />
                 {verifyUrl && (
                   <Button
                     small

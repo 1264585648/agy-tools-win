@@ -27,6 +27,11 @@ Cross-module designs are documented in the two architecture guides below:
 | `cli_core.py` | Core | `agy-core` CLI entrypoint backing the desktop app: single-JSON short commands, streaming JSONL tasks, and supervised `launch`. | ✅ |
 | `cli_quota.py` | Helper | `agyq` quota overview CLI displaying single or multi-account cached/live quota matrices. | ✅ |
 | `cloud_relay.py` | Core | Read-only local loopback relay during `agy` probes, passively extracting subscription tier, region code, and model tags. | ✅ |
+| `cloudcode.py` | Core | Direct quota source (as Antigravity Tools does): refreshes each saved login's access token and asks Cloud Code `loadCodeAssist` / `fetchUserInfo` / `retrieveUserQuotaSummary` / `fetchAvailableModels` in parallel, with agy's own User-Agent; undecided accounts fall back to the agy probe. | ✅ |
+| `google_api.py` | Core | HTTPS transport through the configured proxy, and the OAuth refresh-token exchange shared by quota refresh and the IDE switch. | ✅ |
+| `ide.py` | Core | Antigravity desktop client: locate the install, close / start it, and open it signed in as a chosen account without touching the keychain slot. | ✅ |
+| `ide_state.py` | Core | Writes a login into the IDE's `state.vscdb` (`antigravityUnifiedStateSync.*` rows, Antigravity Tools format), after a backup. | ✅ |
+| `pbwire.py` | Util | Minimal protobuf wire encoding/decoding for the IDE's unified-state topics. | ✅ |
 | `conversation_meta.py` | Core | Conversation metadata reader extracting conversation IDs, titles, run status, and structured 401/network errors from `agy` logs and summaries. | ✅ |
 | `errors.py` | Helper | User-facing error base class separating readable UI/CLI copy from internal log details. | ✅ |
 | `events.py` | Core | Stop hook event parser classifying quota exhaustion and auth/network failures via incremental line tailing. | ✅ |

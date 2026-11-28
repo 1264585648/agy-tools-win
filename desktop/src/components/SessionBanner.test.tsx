@@ -88,3 +88,21 @@ describe('SessionBanner connectionProblem', () => {
     expect(updated && connectionProblemOf(updated)).toBeNull();
   });
 });
+
+describe('SessionBanner starting', () => {
+  it('says agy is starting, naming the account, so a blank terminal is not a hang', () => {
+    render(<SessionBanner session={runningSession({ state: 'starting' })} />);
+    expect(screen.getByRole('status')).toHaveTextContent('正在启动 agy（alice），可能要半分钟…');
+  });
+
+  it('says what it waits for when a refresh holds the account', () => {
+    const session = runningSession({ state: 'starting', message: '正在等待额度刷新让出账号…' });
+    render(<SessionBanner session={session} />);
+    expect(screen.getByRole('status')).toHaveTextContent('正在等待额度刷新让出账号…');
+  });
+
+  it('calls an automatic session by its mode before an account is chosen', () => {
+    render(<SessionBanner session={{ ...runningSession(), status: null }} />);
+    expect(screen.getByRole('status')).toHaveTextContent('正在启动 agy（自动轮换）');
+  });
+});

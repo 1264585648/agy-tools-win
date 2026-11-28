@@ -4,7 +4,7 @@
  * - domain/palette::assignColors, ColorAssignments (POS: 账号配色)
  * - domain/quota::hasDueAccount, healthOf, needsAutoRefresh, staleReason (POS: 额度读取与自动选号)
  * - domain/region::countryPageUrl (POS: 账号地区)
- * - domain/types::Account, AccountsSnapshot (POS: 领域类型)
+ * - domain/types::Account, AccountsSnapshot, DiscoveredAccount (POS: 领域类型)
  * - state/prefs::loadColors, saveColors (POS: 本地偏好)
  * - state/ui::errorMessage, useUi (POS: 界面状态)
  * [OUTPUT]
@@ -12,6 +12,7 @@
  * - accountOf: 按邮箱取账号
  * - isWindowActive: 当前窗口是否处于前台可见且聚焦状态
  * [POS] 账号状态。账号快照、账号颜色与额度刷新进度；刷新、轮换开关、移除账号都经桥完成。
+ *       另外记着本机发现的可导入账号，并负责导入。
  */
 
 import { create } from 'zustand';
@@ -23,7 +24,7 @@ import type { ColorAssignments } from '../domain/palette';
 import { hasDueAccount, healthOf, needsAutoRefresh, staleReason } from '../domain/quota';
 import { countryPageUrl } from '../domain/region';
 import { traySummary } from '../domain/tray';
-import type { Account, AccountsSnapshot } from '../domain/types';
+import type { Account, AccountsSnapshot, DiscoveredAccount } from '../domain/types';
 import { loadColors, saveColors } from './prefs';
 import { errorMessage, useUi } from './ui';
 
@@ -50,6 +51,13 @@ interface AccountsState {
   remove: (email: string) => Promise<void>;
   /** Opens Google's page naming the country the account is associated with. */
   openCountryPage: (email: string) => Promise<void>;
+  /** Logins found elsewhere on this machine, as of the last look. */
+  discovered: DiscoveredAccount[];
+  importing: boolean;
+  /** Looks again; quiet on failure, since nothing depends on it. */
+  discover: () => Promise<void>;
+  /** Imports the given new candidates, or all of them for `null`. */
+  importDiscovered: (emails: string[] | null) => Promise<void>;
   syncTray: () => void;
 }
 
@@ -157,9 +165,12 @@ export const useAccounts = create<AccountsState>()((set, get) => {
     colors: loadColors(),
     refresh: null,
     refreshedAt: 0,
+    discovered: [],
+    importing: false,
 
     load: async () => {
       apply(await getBridge().accounts());
+      void get().discover();
     },
 
     reload: async () => {
@@ -233,6 +244,7 @@ export const useAccounts = create<AccountsState>()((set, get) => {
       try {
         await getBridge().removeAccount(email);
         await get().reload();
+        void get().discover();
       } catch (error) {
         useUi.getState().notify(errorMessage(error), 'error');
       }
@@ -243,6 +255,35 @@ export const useAccounts = create<AccountsState>()((set, get) => {
         await getBridge().openUrl(countryPageUrl(email));
       } catch {
         useUi.getState().notify('没能打开链接', 'error');
+      }
+    },
+
+    discover: async () => {
+      try {
+        set({ discovered: await getBridge().discoverAccounts() });
+      } catch {
+        // Discovery is a convenience; the accounts themselves are unaffected.
+      }
+    },
+
+    importDiscovered: async (emails) => {
+      if (get().importing) return;
+      set({ importing: true });
+      const ui = useUi.getState();
+      try {
+        const imported = await getBridge().importAccounts(emails);
+        await get().reload();
+        await get().discover();
+        if (imported.length === 0) {
+          ui.notify('没有需要导入的账号', 'info');
+        } else {
+          ui.notify(`已导入 ${String(imported.length)} 个账号`, 'success');
+          void get().refreshQuota(true);
+        }
+      } catch (error) {
+        ui.notify(errorMessage(error), 'error');
+      } finally {
+        set({ importing: false });
       }
     },
 

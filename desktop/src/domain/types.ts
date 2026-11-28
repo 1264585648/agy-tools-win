@@ -66,9 +66,54 @@ export interface Account {
   available_models?: Model[];
 }
 
+export type ClientTarget = 'classic' | 'ide' | 'acp';
+
+/** Status of one installed Antigravity client target (desktop, IDE, or ACP plugin). */
+export interface ClientStatus {
+  installed: boolean;
+  running: boolean;
+  /** The account it is signed in as; "" when unknown. */
+  email: string;
+  target?: ClientTarget;
+  version?: string;
+  exe?: string;
+  data_dir?: string;
+}
+
+export interface ClientsStatus {
+  classic: ClientStatus;
+  ide: ClientStatus;
+  acp: ClientStatus;
+}
+
 export interface AccountsSnapshot {
   slot_email: string | null;
   accounts: Account[];
+  clients?: ClientsStatus;
+}
+
+/** What opening or switching a desktop/IDE/ACP client did. */
+export interface ClientOpenResult {
+  target: ClientTarget;
+  /** False when it was already running (either left alone or hot-switched in place). */
+  started: boolean;
+  /** Whether the client was switched to another account. */
+  switched: boolean;
+  /** True when the switch succeeded by restarting only language_server / acp_server. */
+  hot_switched?: boolean;
+  email?: string;
+  running?: boolean;
+}
+
+/** A login found elsewhere on this machine (agy itself, Antigravity Tools …). */
+export interface DiscoveredAccount {
+  email: string;
+  /** `new`: can be imported; `in_pool`: already an account here; `blocked`: see `reason`. */
+  status: 'new' | 'in_pool' | 'blocked';
+  reason: string;
+  tier: string;
+  sources: string[];
+  locations: string[];
 }
 
 export interface Model {

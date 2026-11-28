@@ -4,17 +4,24 @@
  * - components/SessionList::SessionList (POS: 会话列表)
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Icon::Icon (POS: 图标)
+ * - domain/format::localPart (POS: 文案格式化)
  * - domain/updateCheck::CURRENT_VERSION (POS: 当前应用版本)
+ * - state/accounts::useAccounts (POS: 账号状态)
  * - state/commands::openAbout, openNewSession (POS: 用户命令)
+ * - state/ide::CLIENT_LABELS, CLIENT_SHORT_LABELS, launchableTargets, useIde (POS: 客户端与 IDE 启动)
  * - state/prefs::SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN (POS: 本地偏好)
  * [OUTPUT]
  * - Sidebar: 侧栏
- * [POS] 侧栏。左侧栏：新建会话按钮、会话列表、账号概览、底部版本与关于入口，以及拖拽调节宽度分隔条。
+ * [POS] 侧栏。左侧栏：新建会话按钮、Antigravity 客户端 / IDE 启动入口、会话列表、账号概览、
+ *       底部版本与关于入口，以及拖拽调节宽度分隔条。
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { localPart } from '../domain/format';
 import { CURRENT_VERSION } from '../domain/updateCheck';
+import { useAccounts } from '../state/accounts';
 import { openAbout, openNewSession } from '../state/commands';
+import { CLIENT_LABELS, CLIENT_SHORT_LABELS, launchableTargets, useIde } from '../state/ide';
 import { SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN } from '../state/prefs';
 import { AccountsPanel } from './AccountsPanel';
 import { SessionList } from './SessionList';
@@ -31,6 +38,10 @@ interface SidebarProps {
 export function Sidebar({ width = SIDEBAR_WIDTH_DEFAULT, onResize, onResizeEnd }: SidebarProps) {
   const [dragging, setDragging] = useState(false);
   const latestWidth = useRef(width);
+  const clients = useAccounts((state) => state.snapshot?.clients);
+  const opening = useIde((state) => state.opening);
+  const openClient = useIde((state) => state.open);
+  const launchables = launchableTargets(clients);
 
   useEffect(() => {
     latestWidth.current = width;
@@ -68,6 +79,38 @@ export function Sidebar({ width = SIDEBAR_WIDTH_DEFAULT, onResize, onResizeEnd }
           新建会话
           <kbd className="sidebar__shortcut">{shortcutLabel('N')}</kbd>
         </Button>
+        {launchables.length > 0 && (
+          <div className="sidebar__clients" role="group" aria-label="启动桌面应用">
+            {launchables.map(({ target, status }) => {
+              const label =
+                launchables.length === 1
+                  ? `打开 ${CLIENT_LABELS[target]}`
+                  : `打开${CLIENT_SHORT_LABELS[target]}`;
+              const who = status.email ? `当前账号：${localPart(status.email)}` : '未识别当前账号';
+              const stateHint = status.running ? `运行中 · ${who}` : `未运行 · ${who}`;
+              return (
+                <Button
+                  key={target}
+                  small
+                  busy={opening?.target === target && opening.email === ''}
+                  disabled={opening !== null}
+                  title={`${CLIENT_LABELS[target]}（${stateHint}）；要切换账号请在「账号管理」里选择`}
+                  icon={
+                    <span
+                      className={`sidebar__client-dot${status.running ? ' is-running' : ''}`}
+                      aria-hidden="true"
+                    />
+                  }
+                  onClick={() => {
+                    void openClient(target);
+                  }}
+                >
+                  {label}
+                </Button>
+              );
+            })}
+          </div>
+        )}
       </div>
       <SessionList />
       <AccountsPanel />
