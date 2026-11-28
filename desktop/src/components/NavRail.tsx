@@ -7,7 +7,7 @@
  * [OUTPUT]
  * - NavRail: 主导航
  * - PAGE_LABELS: 各页面名称
- * [POS] 主导航。最左侧的窄栏：仪表盘与账号两个页面，底部版本与关于。
+ * [POS] 主导航。最左侧的窄栏：仪表盘、账号与设置三个页面，底部版本与关于。
  */
 
 import { CURRENT_VERSION } from '../domain/updateCheck';
@@ -20,11 +20,13 @@ import type { IconName } from './ui/Icon';
 export const PAGE_LABELS: Record<Page, string> = {
   dashboard: '仪表盘',
   accounts: '账号',
+  settings: '设置',
 };
 
 const PAGE_ICONS: Record<Page, IconName> = {
   dashboard: 'dashboard',
   accounts: 'users',
+  settings: 'settings',
 };
 
 export function NavRail() {

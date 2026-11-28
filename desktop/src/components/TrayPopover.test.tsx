@@ -10,15 +10,38 @@ beforeEach(() => {
 });
 
 describe('TrayPopover', () => {
+  it('switches the client to another account in one click', async () => {
+    const bridge = installBridge();
+    const openClient = vi.spyOn(bridge, 'openClient');
+    const user = userEvent.setup();
+
+    render(<TrayPopover />);
+    await waitFor(() => {
+      expect(screen.getByText('客户端：alice')).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: '切换到 alice@gmail.com' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '切换到 dave@gmail.com' })).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: '切换到 bob.work@gmail.com' }));
+
+    await waitFor(() => {
+      expect(openClient).toHaveBeenCalledWith('classic', 'bob.work@gmail.com', true);
+    });
+    await waitFor(() => {
+      expect(screen.getByText('客户端：bob.work')).toBeInTheDocument();
+    });
+  });
+
+
   it('renders active slot, tiers, dual quota windows, and sane freshness', async () => {
     installBridge();
 
     render(<TrayPopover />);
 
     await waitFor(() => {
-      expect(screen.getByText('槽位：alice')).toBeInTheDocument();
+      expect(screen.getByText('客户端：alice')).toBeInTheDocument();
     });
-    expect(screen.getByText('当前槽位')).toBeInTheDocument();
+    expect(screen.getByText('使用中')).toBeInTheDocument();
     expect(screen.getByText('Ultra')).toBeInTheDocument();
     expect(screen.getAllByText('Pro')).toHaveLength(2);
     expect(screen.queryByText('地区可用')).not.toBeInTheDocument();
@@ -37,7 +60,7 @@ describe('TrayPopover', () => {
 
     render(<TrayPopover />);
     await waitFor(() => {
-      expect(screen.getByText('槽位：alice')).toBeInTheDocument();
+      expect(screen.getByText('客户端：alice')).toBeInTheDocument();
     });
 
     await user.click(screen.getByRole('button', { name: '收起 alice' }));
@@ -54,7 +77,7 @@ describe('TrayPopover', () => {
 
     const { unmount } = render(<TrayPopover />);
     await waitFor(() => {
-      expect(screen.getByText('槽位：alice')).toBeInTheDocument();
+      expect(screen.getByText('客户端：alice')).toBeInTheDocument();
     });
     expect(freshStart).not.toHaveBeenCalled();
     unmount();

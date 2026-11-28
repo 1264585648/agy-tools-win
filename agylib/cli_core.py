@@ -9,10 +9,12 @@ failure). The long ones (refresh, add-account) print one `{"event": ...}` object
   钥匙串槽位与账号仓库)
 - agylib.add_account::AccountAdder, AddAccountCancelledError, AddAccountError, recover_slot (POS:
   添加账号流程)
+- agylib.account_meta (POS: 账号备注)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
 - agylib.ide::all_status, open_client, VALID_TARGETS (POS: 客户端与 IDE 控制)
 - agylib.discovery (POS: 账号发现)
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
+- agylib.file_mutex::held, MutexTimeoutError (POS: 跨进程互斥)
 - agylib.hooks (POS: agy 钩子配置)
 - agylib.inventory (POS: 账号清单快照)
 - agylib.journal::desktop_notification, Journal (POS: 切换日志与提醒)
@@ -46,7 +48,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from agylib import discovery, hooks, ide, inventory, roster, tokens
+from agylib import account_meta, discovery, hooks, ide, inventory, roster, tokens
 from agylib.accounts import (
     AccountError,
     AccountStore,
@@ -63,12 +65,15 @@ from agylib.catalog import ModelCatalog
 from agylib.cloudcode import DirectQuotaSource
 from agylib.conversation_meta import SummaryReader
 from agylib.errors import UserFacingError
+from agylib.file_mutex import MutexTimeoutError, held
 from agylib.journal import Journal, desktop_notification
 from agylib.launch import AUTO, Anchor, LaunchError, choose_account
 from agylib.paths import (
+    ACCOUNT_META_FILE,
     ACCOUNTS_FILE,
     AGY_BIN,
     CLI_DATA_DIR,
+    CLIENT_SWITCH_LOCK,
     EVENTS_DIR,
     HOOK_BIN,
     HOOKS_FILE,
@@ -90,6 +95,8 @@ _EXIT_CANCELLED = 130
 _EXIT_NOT_STARTED = 2
 _LOG_KEEP_SECONDS = 3 * 24 * 3600
 _NOTIFICATION_TITLE = "Agy 管家"
+# A switch (close, rewrite, restart) takes seconds; a second one waits for it rather than racing.
+_SWITCH_WAIT_SECONDS = 45.0
 
 
 @dataclass(frozen=True)
@@ -112,6 +119,8 @@ class Environment:
     discovery_places: discovery.Places | None = None  # None: look on this machine
     # Antigravity Tools data folders to take recent quota from; None: look on this machine.
     tools_dirs: list[Path] | None = None
+    meta_file: Path = ACCOUNT_META_FILE
+    switch_lock: Path = CLIENT_SWITCH_LOCK
     # Override detected client installs (classic / ide) or ACP dir in tests.
     client_installs: Mapping[str, ide.IdeInstall | None] | None = None
     acp_dir: Path | None = None
@@ -164,17 +173,25 @@ def _accounts(_args: argparse.Namespace, env: Environment) -> int:
         acp_dir=env.acp_dir,
         accounts_file=env.accounts_file,
     )
-    _emit(
-        inventory.snapshot(
-            env.store,
-            time.time(),
-            env.accounts_file,
-            env.manual_only_file,
-            env.cache_path,
-            env.models_cache,
-            clients=clients,
-        )
+    snapshot = inventory.snapshot(
+        env.store,
+        time.time(),
+        env.accounts_file,
+        env.manual_only_file,
+        env.cache_path,
+        env.models_cache,
+        clients=clients,
     )
+    notes = account_meta.load_meta(env.meta_file)
+    accounts = snapshot.get("accounts")
+    if isinstance(accounts, list):
+        snapshot["accounts"] = [
+            {**entry, **notes.get(str(entry.get("email")), account_meta.AccountMeta()).to_json()}
+            if isinstance(entry, dict)
+            else entry
+            for entry in accounts
+        ]
+    _emit(snapshot)
     return 0
 
 
@@ -231,9 +248,27 @@ def _import_tokens(_args: argparse.Namespace, env: Environment) -> int:
 
 
 def _remove(args: argparse.Namespace, env: Environment) -> int:
-    roster.remove_account(args.email, env.accounts_file, env.manual_only_file)
-    env.store.delete_backup(args.email)
-    _emit({"ok": True})
+    removed: list[str] = []
+    try:
+        for email in args.emails:
+            roster.remove_account(email, env.accounts_file, env.manual_only_file)
+            env.store.delete_backup(email)
+            removed.append(email)
+    finally:
+        # Whatever was removed loses its notes too, even when a later one failed.
+        if removed:
+            account_meta.forget_meta(removed, env.meta_file)
+    _emit({"ok": True, "removed": removed})
+    return 0
+
+
+def _set_meta(_args: argparse.Namespace, env: Environment) -> int:
+    email, tags, note = account_meta.parse_meta_request(sys.stdin.read())
+    if email not in load_accounts(env.accounts_file):
+        _emit({"error": f"账号 {email} 不在账号列表中"})
+        return 1
+    meta = account_meta.set_meta(email, tags, note, env.meta_file)
+    _emit({"email": email, **meta.to_json()})
     return 0
 
 
@@ -333,15 +368,22 @@ def _launch_client(args: argparse.Namespace, env: Environment) -> int:
             return 1
         email = account
     install = env.client_installs.get(target) if env.client_installs is not None else None
-    result = ide.open_client(
-        env.store,
-        email,
-        target=target,
-        install=install,
-        acp_dir=env.acp_dir,
-        on_step=lambda step: _emit({"event": "progress", "step": step}),
-        force=args.force,
-    )
+    try:
+        # The main window, the tray window and a scheduled check may all switch at once.
+        with held(env.switch_lock, _SWITCH_WAIT_SECONDS):
+            result = ide.open_client(
+                env.store,
+                email,
+                target=target,
+                install=install,
+                acp_dir=env.acp_dir,
+                on_step=lambda step: _emit({"event": "progress", "step": step}),
+                force=args.force,
+                launch=not args.no_start,
+            )
+    except MutexTimeoutError:
+        _emit({"error": "另一个切换正在进行，请稍后再试"})
+        return 1
     _emit({"event": "done", **result})
     return 0
 
@@ -433,8 +475,11 @@ def _parser() -> argparse.ArgumentParser:
     ).set_defaults(run=_import_tokens)
 
     remove = commands.add_parser("remove")
-    remove.add_argument("email")
+    remove.add_argument("emails", nargs="+")
     remove.set_defaults(run=_remove)
+    commands.add_parser(
+        "set-meta", help="save an account's tags and note, read as JSON on stdin"
+    ).set_defaults(run=_set_meta)
 
     launch = commands.add_parser("launch")
     launch.add_argument(
@@ -448,6 +493,11 @@ def _parser() -> argparse.ArgumentParser:
     launch.add_argument("--model", default="")
     launch.add_argument("--cwd", default=".")
     launch.add_argument("--resume", default="", help="conversation id to reopen")
+    launch.add_argument(
+        "--no-start",
+        action="store_true",
+        help="switching a client that is not running: replace its sign-in but do not start it",
+    )
     launch.add_argument(
         "--force",
         action="store_true",

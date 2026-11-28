@@ -777,11 +777,14 @@ def open_client(
     on_step: Step | None = None,
     gemini_dir: Path | None = None,
     force: bool = False,
+    launch: bool = True,
 ) -> dict[str, object]:
     """Open or switch `classic` (Desktop), `ide` (Antigravity IDE), or `acp` (IDE plugin).
 
     With `force`, a client that will not quit politely is ended outright (unsaved edits are
-    lost) so the switch still happens.
+    lost) so the switch still happens. With `launch` off, a client that is not running only
+    has its sign-in replaced and is not started; a running one is switched in place or not at
+    all (it is never closed and restarted).
     """
     step = on_step or (lambda _message: None)
     proxy = effective_proxy_url()
@@ -849,6 +852,10 @@ def open_client(
                     f"没能热切换 {_TARGET_LABEL[target]} 的账号，请重试", str(exc)
                 ) from exc
 
+            if not launch:
+                # Switch-only promises not to restart anything; closing the window could lose work.
+                label = _TARGET_LABEL[target]
+                raise IdeError(f"{label} 正在运行，无法在不重启的情况下切换，请手动切换或先关闭它")
             step("closing")
             closed = close(found)
             if not closed and force:
@@ -880,6 +887,15 @@ def open_client(
                 ) from exc
             except (OSError, sqlite3.Error, AccountError) as exc:
                 raise IdeError(f"没能切换 {_TARGET_LABEL[target]} 的账号", str(exc)) from exc
+            if not launch:
+                return {
+                    "target": target,
+                    "started": False,
+                    "switched": True,
+                    "hot_switched": False,
+                    "email": email,
+                    "running": False,
+                }
 
         step("starting")
         pid = start(found, proxy)
@@ -892,14 +908,14 @@ def open_client(
             "pid": pid,
         }
 
-    if is_running:
+    if is_running or not launch:
         return {
             "target": target,
             "started": False,
             "switched": False,
             "hot_switched": False,
             "email": email or current,
-            "running": True,
+            "running": is_running,
         }
 
     step("starting")

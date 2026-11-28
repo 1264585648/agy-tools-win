@@ -17,8 +17,9 @@ Zero dependency on React or the backend, enabling isolated unit testing.
 | `format.ts` | Helper | Presentation helpers formatting timestamps, countdown durations, filesystem paths, and account display labels. | ✅ |
 | `gemini4.test.ts` | Test | Tests for Gemini 4 Neon/Carbon capability checks and aggregate account counts. | — |
 | `gemini4.ts` | Core | Determines whether an account's model catalog supports both Gemini 4 Neon and Gemini 4 Carbon (`null` when unknown). | ✅ |
+| `lowQuota.ts` | Core | Whether an account is below the low-quota threshold on the watched family, and the best account to take over. | ✅ |
 | `overview.test.ts` | Test | Account filters and dashboard statistics / recommendations. | — |
-| `overview.ts` | Core | Account search/filter rules and dashboard counts, family averages and recommended accounts. | ✅ |
+| `overview.ts` | Core | Account search (email, tags, note), filters and sorting, and dashboard counts, family averages and recommended accounts. | ✅ |
 | `palette.test.ts` | Test | Account color assignment and persistence parsing tests. | — |
 | `palette.ts` | Helper | Deterministic per-account color palette assignments consistent across avatars and quota bars. | ✅ |
 | `quota.test.ts` | Test | Quota calculation, health classification, auto-pick scoring, and refresh gating tests. | — |

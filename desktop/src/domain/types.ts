@@ -61,6 +61,9 @@ export interface Account {
   default_model?: string;
   /** The models agy lets this account select; absent until agy has listed them for it. */
   available_models?: Model[];
+  /** The user's own labels for the account. */
+  tags?: string[];
+  note?: string;
 }
 
 export type ClientTarget = 'classic' | 'ide' | 'acp';

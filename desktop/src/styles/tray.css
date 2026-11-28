@@ -338,3 +338,21 @@ html.is-tray body {
   gap: 6px;
   flex: none;
 }
+
+/* Quick switch from the tray. */
+.tray-switch {
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+.tray-switch:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+.tray-switch:disabled {
+  opacity: 0.45;
+}

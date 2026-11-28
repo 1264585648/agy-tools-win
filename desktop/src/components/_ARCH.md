@@ -13,10 +13,10 @@ Components read `state` and `domain`, calling `bridge` directly only for one-sho
 | --- | --- | --- | --- |
 | `BootScreen.tsx` | Helper | Startup splash screen showing progress or actionable blocking errors with retry. | ✅ |
 | `DialogHost.tsx` | Core | Modal stack renderer isolating interaction to the topmost dialog. | ✅ |
-| `LaunchMenu.tsx` | Core | Per-account menu opening any installed client (Antigravity desktop client, Antigravity IDE, IDE plugin) signed in as that account; running clients hot-switch. | ✅ |
-| `NavRail.tsx` | Core | Main navigation rail (Dashboard, Accounts) and version/about entry. | ✅ |
+| `NavRail.tsx` | Core | Main navigation rail (Dashboard, Accounts, Settings) and version/about entry. | ✅ |
+| `SwitchControl.tsx` | Core | One-click 「切换」 to the account on the client chosen in settings (「使用中」 for the current one), with a menu for other clients and switch-without-opening. | ✅ |
 | `TrayPopover.test.tsx` | Test | Menu bar tray popover tests covering slot display, collapsible cards, per-card refresh, verify links, and cooldown-gated auto-refresh. | — |
-| `TrayPopover.tsx` | Core | macOS menu bar tray popover displaying active Keychain slot, tiers, rotation badges, collapsible quota cards, single-account refresh, update jump action, and open-window actions. | ✅ |
+| `TrayPopover.tsx` | Core | Tray popover: the switch target's current account, every account's tier and dual-window quota, and one-click 「切换」 per account. | ✅ |
 | `UpdateBanner.test.tsx` | Test | In-app updater banner tests covering one-click download and restart, and failure retry fallback. | — |
 | `UpdateBanner.tsx` | Core | Top workspace banner displaying new GitHub Releases and driving one-click download, verification, and safe restart updates. | ✅ |
 | `dialogs/` | Submodule | `dialogs` — Modal dialogs for Add Account, account discovery, RT view/import, and About. | [_ARCH.md](dialogs/_ARCH.md) |

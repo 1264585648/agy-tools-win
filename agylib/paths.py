@@ -3,7 +3,7 @@
 [INPUT]
 - agylib.osapi::IS_WINDOWS (POS: 系统适配层)
 [OUTPUT]
-- 路径常量: ACCOUNTS_FILE、QUOTA_CACHE、MODELS_CACHE、STATE_DIR、SETTINGS_FILE 等
+- 路径常量: ACCOUNTS_FILE、QUOTA_CACHE、ACCOUNT_META_FILE、MODELS_CACHE、STATE_DIR、SETTINGS_FILE 等
 [POS] 文件路径常量。所有 agy 工具共用的文件与目录位置（跨平台支持 Windows 与 macOS）。
 """
 
@@ -65,6 +65,8 @@ LEGACY_TOOLS_DIR = _HOME / ".antigravity_tools"
 PROBE_BIN_DIR = STATE_DIR / "probe-bin"
 LOCK_FILE = STATE_DIR / "slot.lock"
 QUOTA_CACHE = STATE_DIR / "quota_cache.json"
+ACCOUNT_META_FILE = STATE_DIR / "account-meta.json"
+CLIENT_SWITCH_LOCK = STATE_DIR / "client-switch.lock"
 # Names the account to put back if a sign-in attempt dies while the slot is empty.
 SLOT_OWNER_FILE = STATE_DIR / "slot-owner"
 EVENTS_DIR = STATE_DIR / "events"

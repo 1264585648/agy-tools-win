@@ -83,7 +83,8 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
     snapshot = {
       ...snapshot,
       clients: options.clients ?? {
-        classic: { installed: true, running: false, email: '', target: 'classic', version: '2.34.0' },
+        // Desktop client 2.x shares agy's sign-in, so it starts out on the slot's account.
+        classic: { installed: true, running: false, email: snapshot.slot_email ?? '', target: 'classic', version: '2.34.0' },
         ide: { installed: true, running: false, email: '', target: 'ide' },
         acp: { installed: false, running: false, email: '', target: 'acp' },
       },
@@ -126,15 +127,25 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
     controls,
     health: () => answer(options.health ?? { agy_installed: true, hook_problem: null, recovered_login: false }),
     accounts: () => answer(structuredClone(snapshot)),
-    removeAccount: (email) => {
-      snapshot = { ...snapshot, accounts: snapshot.accounts.filter((item) => item.email !== email) };
+    removeAccounts: (emails) => {
+      snapshot = { ...snapshot, accounts: snapshot.accounts.filter((item) => !emails.includes(item.email)) };
       return answer(undefined);
     },
-    openClient: (target, email) => {
+    setAccountMeta: (email, tags, note) => {
+      if (tags.some((tag) => tag.length > 24)) return Promise.reject(new Error('标签最长 24 个字'));
+      snapshot = {
+        ...snapshot,
+        accounts: snapshot.accounts.map((item) => (item.email === email ? { ...item, tags, note } : item)),
+      };
+      return answer(undefined);
+    },
+    openClient: (target, email, launch = true) => {
       const current = snapshot.clients?.[target];
       const wasRunning = current?.running ?? false;
       const switched = email !== undefined && email !== '' && email !== current?.email;
       const hotSwitched = switched && (wasRunning || target === 'acp');
+      // Switch-only leaves a stopped client stopped.
+      const running = target === 'acp' ? wasRunning : wasRunning || launch;
       if (snapshot.clients) {
         snapshot = {
           ...snapshot,
@@ -142,7 +153,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
             ...snapshot.clients,
             [target]: {
               ...snapshot.clients[target],
-              running: target === 'acp' ? wasRunning : true,
+              running,
               email: email ?? snapshot.clients[target].email,
             },
           },
@@ -150,11 +161,11 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
       }
       return answer({
         target,
-        started: target !== 'acp' && (!wasRunning || (switched && !hotSwitched)),
+        started: running && !wasRunning,
         switched,
         hot_switched: hotSwitched,
         email: email ?? current?.email ?? '',
-        running: target === 'acp' ? wasRunning : true,
+        running,
       });
     },
     discoverAccounts: () => {

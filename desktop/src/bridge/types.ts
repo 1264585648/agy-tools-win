@@ -53,7 +53,10 @@ export interface TraySummary {
 export interface Bridge {
   health: () => Promise<Health>;
   accounts: () => Promise<AccountsSnapshot>;
-  removeAccount: (email: string) => Promise<void>;
+  /** Removes the accounts from the manager (their saved logins and notes too). */
+  removeAccounts: (emails: string[]) => Promise<void>;
+  /** Replaces an account's tags and note. */
+  setAccountMeta: (email: string, tags: string[], note: string) => Promise<void>;
   /** Logins found on this machine that could join the pool. */
   discoverAccounts: () => Promise<DiscoveredAccount[]>;
   /** Imports the given new candidates (all of them for `null`); answers who was imported. */
@@ -66,7 +69,8 @@ export interface Bridge {
   /** Adds accounts from pasted refresh tokens (plain lines or an exported JSON). */
   importTokens: (text: string) => Promise<TokenImportResult[]>;
   /** Opens or switches Antigravity desktop (`classic`), Antigravity IDE (`ide`), or plugin (`acp`). */
-  openClient: (target: ClientTarget, email?: string) => Promise<ClientOpenResult>;
+  /** With `launch: false`, a client that is not running is switched but not started. */
+  openClient: (target: ClientTarget, email?: string, launch?: boolean) => Promise<ClientOpenResult>;
   openUrl: (url: string) => Promise<void>;
 
   /** Progress arrives through `onRefresh`; the promise settles once the run has started. */

@@ -93,10 +93,10 @@ describe('AccountsPage', () => {
 
   it('moves focus into a menu and gives it back to its button on Escape', async () => {
     const { user } = await showPage();
-    const trigger = within(rowOf('bob.work@gmail.com')).getByRole('button', { name: '用 bob.work@gmail.com 打开客户端' });
+    const trigger = within(rowOf('bob.work@gmail.com')).getByRole('button', { name: 'bob.work@gmail.com 的更多切换方式' });
 
     await user.click(trigger);
-    expect(screen.getByRole('menuitem', { name: /Antigravity 客户端/ })).toHaveFocus();
+    expect(screen.getByRole('menuitem', { name: '切换并打开 Antigravity 客户端' })).toHaveFocus();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
@@ -130,27 +130,48 @@ describe('AccountsPage', () => {
     expect(writeText).toHaveBeenCalledWith(token);
   });
 
-  it('opens a client signed in as the account', async () => {
+  it('switches with one click and marks the account in use', async () => {
     const { bridge, user } = await showPage();
     const openClient = vi.spyOn(bridge, 'openClient');
-    const carol = within(rowOf('carol@gmail.com'));
 
-    await user.click(carol.getByRole('button', { name: '用 carol@gmail.com 打开客户端' }));
-    const menu = screen.getByRole('menu', { name: '用 carol@gmail.com 打开客户端' });
-    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
-      'Antigravity 客户端切换并打开',
-      'Antigravity IDE切换并打开',
-    ]);
-    await user.click(within(menu).getByRole('menuitem', { name: /Antigravity IDE/ }));
+    const alice = rowOf('alice@gmail.com');
+    expect(alice).toHaveAttribute('aria-current', 'true');
+    expect(within(alice).getByText('使用中')).toBeInTheDocument();
+    expect(within(alice).queryByRole('button', { name: '切换到 alice@gmail.com' })).not.toBeInTheDocument();
+
+    await user.click(within(rowOf('carol@gmail.com')).getByRole('button', { name: '切换到 carol@gmail.com' }));
     await waitFor(() => {
-      expect(openClient).toHaveBeenCalledWith('ide', 'carol@gmail.com');
+      expect(openClient).toHaveBeenCalledWith('classic', 'carol@gmail.com', true);
+    });
+    await waitFor(() => {
+      expect(rowOf('carol@gmail.com')).toHaveAttribute('aria-current', 'true');
+    });
+  });
+
+  it('offers the other clients and switching without opening', async () => {
+    const { bridge, user } = await showPage();
+    const openClient = vi.spyOn(bridge, 'openClient');
+
+    await user.click(within(rowOf('carol@gmail.com')).getByRole('button', { name: 'carol@gmail.com 的更多切换方式' }));
+    const menu = screen.getByRole('menu', { name: 'carol@gmail.com 的更多切换方式' });
+    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      '切换并打开 Antigravity 客户端',
+      '只切换 Antigravity 客户端，不打开',
+      '切换并打开 Antigravity IDE',
+      '只切换 Antigravity IDE，不打开',
+    ]);
+    await user.click(within(menu).getByRole('menuitem', { name: '只切换 Antigravity IDE，不打开' }));
+    await waitFor(() => {
+      expect(openClient).toHaveBeenCalledWith('ide', 'carol@gmail.com', false);
     });
   });
 
   it('will not switch a client to an account whose login has expired', async () => {
     const { user } = await showPage();
+    const dave = within(rowOf('dave@gmail.com'));
 
-    await user.click(within(rowOf('dave@gmail.com')).getByRole('button', { name: '用 dave@gmail.com 打开客户端' }));
+    expect(dave.getByRole('button', { name: '切换到 dave@gmail.com' })).toBeDisabled();
+    await user.click(dave.getByRole('button', { name: 'dave@gmail.com 的更多切换方式' }));
     for (const item of screen.getAllByRole('menuitem')) expect(item).toBeDisabled();
   });
 
@@ -165,9 +186,53 @@ describe('AccountsPage', () => {
     await useAccounts.getState().load();
     render(<AccountsPage />);
     const user = userEvent.setup();
+    const bob = within(rowOf('bob.work@gmail.com'));
 
-    await user.click(within(rowOf('bob.work@gmail.com')).getByRole('button', { name: '用 bob.work@gmail.com 打开客户端' }));
+    expect(bob.getByRole('button', { name: '切换到 bob.work@gmail.com' })).toBeDisabled();
+    await user.click(bob.getByRole('button', { name: 'bob.work@gmail.com 的更多切换方式' }));
     expect(screen.getByRole('menuitem', { name: '本机没有找到 Antigravity 客户端' })).toBeDisabled();
+  });
+
+  it('sorts by what is left', async () => {
+    const { user } = await showPage();
+
+    await user.selectOptions(screen.getByRole('combobox', { name: '排序' }), 'gemini');
+    expect(emailsShown()).toEqual(['carol@gmail.com', 'alice@gmail.com', 'bob.work@gmail.com', 'dave@gmail.com']);
+    await user.selectOptions(screen.getByRole('combobox', { name: '排序' }), 'email');
+    expect(emailsShown()).toEqual(['alice@gmail.com', 'bob.work@gmail.com', 'carol@gmail.com', 'dave@gmail.com']);
+  });
+
+  it('tags an account and finds it by tag', async () => {
+    const { user } = await showPage();
+
+    await user.click(within(rowOf('carol@gmail.com')).getByRole('button', { name: 'carol@gmail.com 的更多操作' }));
+    await user.click(screen.getByRole('menuitem', { name: '编辑标签与备注' }));
+    const dialog = await screen.findByRole('dialog', { name: '标签与备注' });
+    await user.type(within(dialog).getByRole('textbox', { name: '标签' }), '备用，测试 中');
+    await user.type(within(dialog).getByRole('textbox', { name: '备注' }), '月底到期');
+    await user.click(within(dialog).getByRole('button', { name: '保存' }));
+
+    await waitFor(() => {
+      expect(within(rowOf('carol@gmail.com')).getByText('备用')).toBeInTheDocument();
+    });
+    expect(within(rowOf('carol@gmail.com')).getByText('月底到期')).toBeInTheDocument();
+    await user.type(screen.getByRole('searchbox', { name: '搜索邮箱' }), '测试 中');
+    expect(emailsShown()).toEqual(['carol@gmail.com']);
+  });
+
+  it('removes several accounts at once after confirming', async () => {
+    const { user } = await showPage();
+
+    await user.click(screen.getByRole('checkbox', { name: '选择 carol@gmail.com' }));
+    await user.click(screen.getByRole('checkbox', { name: '选择 dave@gmail.com' }));
+    await user.click(screen.getByRole('button', { name: '移除所选' }));
+    const dialog = await screen.findByRole('dialog', { name: '移除 2 个账号？' });
+    await user.click(within(dialog).getByRole('button', { name: '移除' }));
+
+    await waitFor(() => {
+      expect(emailsShown()).toEqual(['alice@gmail.com', 'bob.work@gmail.com']);
+    });
+    expect(screen.queryByRole('button', { name: '移除所选' })).not.toBeInTheDocument();
   });
 
   it('removes an account after confirming', async () => {

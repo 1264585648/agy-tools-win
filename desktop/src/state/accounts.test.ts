@@ -34,7 +34,7 @@ describe('load', () => {
     await useAccounts.getState().load();
     const before = useAccounts.getState().colors['carol@gmail.com'];
 
-    await bridge.removeAccount('alice@gmail.com');
+    await bridge.removeAccounts(['alice@gmail.com']);
     await useAccounts.getState().reload();
 
     expect(useAccounts.getState().colors['carol@gmail.com']).toBe(before);
@@ -54,12 +54,49 @@ describe('remove', () => {
   it('reports a failure and keeps the list', async () => {
     const bridge = installBridge();
     await useAccounts.getState().load();
-    vi.spyOn(bridge, 'removeAccount').mockRejectedValueOnce(new Error('移除失败'));
+    vi.spyOn(bridge, 'removeAccounts').mockRejectedValueOnce(new Error('移除失败'));
 
     await useAccounts.getState().remove('dave@gmail.com');
 
     expect(accountOf(snapshot(), 'dave@gmail.com')).toBeDefined();
     expect(toasts()).toEqual(['移除失败']);
+  });
+});
+
+describe('removeMany', () => {
+  it('drops every chosen account in one go', async () => {
+    const bridge = installBridge();
+    await useAccounts.getState().load();
+    const remove = vi.spyOn(bridge, 'removeAccounts');
+
+    expect(await useAccounts.getState().removeMany(['bob.work@gmail.com', 'dave@gmail.com'])).toBe(true);
+
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(snapshot()?.accounts.map((account) => account.email)).toEqual(['alice@gmail.com', 'carol@gmail.com']);
+  });
+
+  it('does nothing for an empty choice', async () => {
+    installBridge();
+    expect(await useAccounts.getState().removeMany([])).toBe(false);
+  });
+});
+
+describe('setMeta', () => {
+  it('saves tags and a note and shows them', async () => {
+    installBridge();
+    await useAccounts.getState().load();
+
+    expect(await useAccounts.getState().setMeta('bob.work@gmail.com', ['主力'], '公司')).toBe(true);
+
+    expect(accountOf(snapshot(), 'bob.work@gmail.com')).toMatchObject({ tags: ['主力'], note: '公司' });
+  });
+
+  it('reports what the backend refused', async () => {
+    installBridge();
+    await useAccounts.getState().load();
+
+    expect(await useAccounts.getState().setMeta('bob.work@gmail.com', ['x'.repeat(30)], '')).toBe(false);
+    expect(toasts()).toEqual(['标签最长 24 个字']);
   });
 });
 

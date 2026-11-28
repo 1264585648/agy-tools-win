@@ -10,12 +10,14 @@ Full-window pages reached from the navigation rail: the dashboard and the accoun
 
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `AccountTableRow.tsx` | Core | One account row: selection, tier/rotation/where-signed-in badges, Gemini and Claude 5-hour/weekly quota, status, launch menu, refresh, RT, and more actions (rotation, country page, verify, re-login, remove). | ✅ |
-| `AccountsPage.test.tsx` | Test | Listing, search and filters, RT export of selected/all, masked RT view and copy, client launch menu (incl. expired logins and no installed client), removal, RT import. | — |
-| `AccountsPage.tsx` | Core | Accounts table with search, filters, bulk RT export, refresh, add / import (browser sign-in, machine discovery, pasted RT). | ✅ |
+| `AccountTableRow.tsx` | Core | One account row: selection, current-account highlight, tier/client badges, tags and note, Gemini and Claude 5-hour/weekly quota, status, 「切换」, refresh, RT, and more (tags/note, country page, verify, re-login, remove). | ✅ |
+| `AccountsPage.test.tsx` | Test | Listing, search, filters, sorting, one-click switch and switch-only, expired logins, tags, RT export/view/import, single and batch removal. | — |
+| `AccountsPage.tsx` | Core | Accounts table with search (email, tags, note), filters, sorting, batch RT export and removal, refresh, add / import (browser sign-in, machine discovery, pasted RT). | ✅ |
 | `ClientsCard.tsx` | Core | Installed clients with running state and signed-in account: open as is, or pick an account to switch to and open. | ✅ |
-| `DashboardPage.tsx` | Core | Counts, per-family average and recommended account with one-click open, the clients card, and quota at a glance. | ✅ |
+| `CurrentAccountCard.tsx` | Core | Dashboard head: which account the switch target uses, its quota, and one click to the account with the most left. | ✅ |
+| `DashboardPage.tsx` | Core | Current account card, counts, per-family average and recommended account with 「切换」, the clients card, and quota at a glance. | ✅ |
 | `PageHeader.tsx` | Helper | Page title, subtitle and actions; draggable window region. | ✅ |
+| `SettingsPage.tsx` | Core | Switch target and switch-then-open; background quota check interval, low-quota threshold and watched family, alert and auto-switch toggles. | ✅ |
 
 ## Module Dependencies
 

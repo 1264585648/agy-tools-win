@@ -49,7 +49,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::health,
             commands::accounts,
-            commands::remove_account,
+            commands::remove_accounts,
+            commands::set_account_meta,
             commands::open_client,
             commands::discover_accounts,
             commands::import_accounts,

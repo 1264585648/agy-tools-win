@@ -16,6 +16,7 @@ Cross-module designs are documented in the two architecture guides below:
 | `ACCOUNT_ROTATION_SYSTEM.md` | Doc | Account rotation architecture: exhaustion detection, selection, slot swapping, and pinned vs. automatic modes. | — |
 | `MODEL_CATALOG_SYSTEM.md` | Doc | Per-account model catalog design: data sources, cache cadence, and selection rules across launch, handoff, and UI. | — |
 | `__init__.py` | Helper | Package entrypoint; validates Python minimum version on import with a clear error message. | ✅ |
+| `account_meta.py` | Core | Per-account tags and note in one JSON file: cleaned and length-limited, written under a cross-process lock via a unique temp file; a damaged file reads as empty. | ✅ |
 | `accounts.py` | Core | Keychain slot and account store: active `agy` slot, per-account login backups, roster/pool loading, and cross-process slot lock. | ✅ |
 | `add_account.py` | Core | Account onboarding flow: clears a temporary slot to drive `agy`'s built-in Google OAuth login and saves backup + roster entries. | ✅ |
 | `agy_process.py` | Core | `agy` subprocess wrapper: starts `agy` with event files, stops gracefully, and reaps child helper processes. | ✅ |
@@ -24,7 +25,7 @@ Cross-module designs are documented in the two architecture guides below:
 | `catalog.py` | Core | Per-account model catalog persistence, fetch timestamps, and consecutive failure tracking (`agy models`). | ✅ |
 | `cli_account.py` | Helper | CLI account commands: `agy-who` and `agy-use` to print or switch the active `agy` login. | ✅ |
 | `cli_auto.py` | Core | `agy-auto` CLI entrypoint: decides supervision eligibility and handles hook installation, `--selftest`, and `--status`. | ✅ |
-| `cli_core.py` | Core | `agy-core` CLI entrypoint backing the desktop app: single-JSON short commands, streaming JSONL tasks, and supervised `launch`. | ✅ |
+| `cli_core.py` | Core | `agy-core` entry: accounts snapshot (with tags/notes), refresh, add/import/remove (several at once), set-meta (stdin JSON), RT tokens/export/import, client launch (`--no-start` switches without starting). | ✅ |
 | `cli_quota.py` | Helper | `agyq` quota overview CLI displaying single or multi-account cached/live quota matrices. | ✅ |
 | `cloud_relay.py` | Core | Read-only local loopback relay during `agy` probes, passively extracting subscription tier, region code, and model tags. | ✅ |
 | `cloudcode.py` | Core | Direct quota source (as Antigravity Tools does): refreshes each saved login's access token and asks Cloud Code `loadCodeAssist` / `fetchUserInfo` / `retrieveUserQuotaSummary` / `fetchAvailableModels` in parallel, with agy's own User-Agent; undecided accounts fall back to the agy probe. | ✅ |
@@ -36,6 +37,7 @@ Cross-module designs are documented in the two architecture guides below:
 | `errors.py` | Helper | User-facing error base class separating readable UI/CLI copy from internal log details. | ✅ |
 | `events.py` | Core | Stop hook event parser classifying quota exhaustion and auth/network failures via incremental line tailing. | ✅ |
 | `fakecloud.py` | Helper | Local stub Cloud Code server returning quota exhaustion on model calls for hook contract self-testing. | ✅ |
+| `file_mutex.py` | Helper | Cross-process mutex on a lock file with a wait deadline (client switching, account notes). | ✅ |
 | `guard.py` | Core | Unsupervised session warning emitter ensuring minimal startup latency and non-blocking execution. | ✅ |
 | `hooks.py` | Core | Installs, checks, and uninstalls `agy-auto`'s `Stop` and `PreInvocation` entries in `~/.gemini/config/hooks.json`. | ✅ |
 | `inventory.py` | Core | Builds desktop account inventory snapshots combining login presence, rotation state, tier, region, quotas, and model catalogs. | ✅ |

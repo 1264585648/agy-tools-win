@@ -11,7 +11,7 @@
  * - useAccounts: 账号状态仓库
  * - accountOf: 按邮箱取账号
  * - isWindowActive: 当前窗口是否处于前台可见且聚焦状态
- * [POS] 账号状态。账号快照、账号颜色与额度刷新进度；刷新、轮换开关、移除账号都经桥完成。
+ * [POS] 账号状态。账号快照、账号颜色与额度刷新进度；刷新、移除账号、标签备注都经桥完成。
  *       另外记着本机发现的可导入账号，并负责导入。
  */
 
@@ -45,9 +45,14 @@ interface AccountsState {
   refreshedAt: number;
   load: () => Promise<void>;
   reload: () => Promise<void>;
-  refreshQuota: (force?: boolean, email?: string) => Promise<void>;
+  /** `quiet`: a scheduled check of one account; its outcome is not announced. */
+  refreshQuota: (force?: boolean, email?: string, quiet?: boolean) => Promise<void>;
   handleRefresh: (event: RefreshEvent) => void;
   remove: (email: string) => Promise<void>;
+  /** Removes several accounts at once; true when it went through. */
+  removeMany: (emails: readonly string[]) => Promise<boolean>;
+  /** Saves an account's tags and note; true when it went through. */
+  setMeta: (email: string, tags: string[], note: string) => Promise<boolean>;
   /** Opens Google's page naming the country the account is associated with. */
   openCountryPage: (email: string) => Promise<void>;
   /** Logins found elsewhere on this machine, as of the last look. */
@@ -127,7 +132,7 @@ export const useAccounts = create<AccountsState>()((set, get) => {
     syncTrayWith(snapshot);
   };
 
-  const runRefresh = async (force: boolean, bypassCooldown: boolean, email?: string) => {
+  const runRefresh = async (force: boolean, bypassCooldown: boolean, email?: string, quiet = false) => {
     const { refresh, snapshot, refreshedAt } = get();
     if (refresh) return;
     if (!force) {
@@ -139,7 +144,7 @@ export const useAccounts = create<AccountsState>()((set, get) => {
       if (!ready) return;
     }
     clearYieldRetry();
-    manualRefresh = force;
+    manualRefresh = force && !quiet;
     yieldedRefresh = false;
     set({
       refresh:
@@ -180,7 +185,7 @@ export const useAccounts = create<AccountsState>()((set, get) => {
       }
     },
 
-    refreshQuota: (force = false, email) => runRefresh(force, false, email),
+    refreshQuota: (force = false, email, quiet = false) => runRefresh(force, false, email, quiet),
 
     handleRefresh: (event) => {
       switch (event.event) {
@@ -223,12 +228,30 @@ export const useAccounts = create<AccountsState>()((set, get) => {
     },
 
     remove: async (email) => {
+      await get().removeMany([email]);
+    },
+
+    removeMany: async (emails) => {
+      if (emails.length === 0) return false;
       try {
-        await getBridge().removeAccount(email);
+        await getBridge().removeAccounts([...emails]);
         await get().reload();
         void get().discover();
+        return true;
       } catch (error) {
         useUi.getState().notify(errorMessage(error), 'error');
+        return false;
+      }
+    },
+
+    setMeta: async (email, tags, note) => {
+      try {
+        await getBridge().setAccountMeta(email, tags, note);
+        await get().reload();
+        return true;
+      } catch (error) {
+        useUi.getState().notify(errorMessage(error), 'error');
+        return false;
       }
     },
 

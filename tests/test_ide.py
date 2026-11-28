@@ -200,6 +200,58 @@ class OpenClientTest(unittest.TestCase):
         self.mocks["start"].assert_called_once()
         self.assertEqual(self.store.slot_raw(), slot)
 
+    def test_switch_only_replaces_the_sign_in_without_starting(self) -> None:
+        result = ide.open_client(
+            self.store,
+            "b@x.com",
+            target="classic",
+            install=self.install,
+            transport=FakeTransport(),
+            gemini_dir=self.gemini_dir,
+            launch=False,
+        )
+        self.assertEqual((result["switched"], result["started"]), (True, False))
+        self.assertEqual(signed_in_email(self.install.state_db), "b@x.com")
+        self.mocks["start"].assert_not_called()
+
+    def test_switch_only_with_nothing_to_switch_does_nothing(self) -> None:
+        ide.open_client(self.store, None, target="classic", install=self.install, launch=False)
+        self.mocks["start"].assert_not_called()
+
+    def test_switch_only_still_hot_switches_a_running_client(self) -> None:
+        self.mocks["running_pids"].return_value = [100]
+        self.mocks["language_server_pids"].side_effect = [[201], [305]]
+        with mock.patch.object(ide.procs, "kill"), mock.patch.object(ide.time, "sleep"):
+            result = ide.open_client(
+                self.store,
+                "b@x.com",
+                target="ide",
+                install=self.ide_install,
+                transport=FakeTransport(),
+                gemini_dir=self.gemini_dir,
+                launch=False,
+            )
+        self.assertEqual(result["hot_switched"], True)
+        self.mocks["start"].assert_not_called()
+
+    def test_switch_only_never_restarts_a_running_client_it_cannot_hot_switch(self) -> None:
+        self.mocks["running_pids"].return_value = [100]
+        with (
+            mock.patch.object(ide, "hot_switch", return_value=False),
+            self.assertRaises(ide.IdeError),
+        ):
+            ide.open_client(
+                self.store,
+                "b@x.com",
+                target="classic",
+                install=self.install,
+                transport=FakeTransport(),
+                gemini_dir=self.gemini_dir,
+                launch=False,
+            )
+        self.mocks["close"].assert_not_called()
+        self.mocks["start"].assert_not_called()
+
     def test_classic_v2_and_ide_dual_write_keyring_and_sqlite(self) -> None:
         v2 = ide.IdeInstall(
             self.install.exe, self.install.data_dir, target="classic", version="2.34.0"

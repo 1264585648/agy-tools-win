@@ -1,7 +1,7 @@
 /**
  * [INPUT]
  * - bridge::getBridge (POS: 后端桥入口)
- * - components/LaunchMenu::LaunchMenu (POS: 启动菜单)
+ * - components/SwitchControl::SwitchControl (POS: 切换按钮)
  * - components/ui/* (POS: 头像、按钮、徽标、图标、菜单、额度条)
  * - domain/format::compactResetLabel, resetLabel (POS: 文案格式化)
  * - domain/gemini4::hasGemini4 (POS: Gemini 4 支持判定)
@@ -14,8 +14,8 @@
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
  * - AccountTableRow: 账号表格中的一行
- * [POS] 账号行。勾选框、账号与所在客户端、两个家族的 5 小时 / 每周额度、状态，以及打开客户端、刷新、
- *       查看 RT 与更多操作（所属国家、验证、重新登录、移除）。
+ * [POS] 账号行。勾选框、账号与所在客户端、标签备注、两个家族的 5 小时 / 每周额度、状态（当前账号高亮），以及「切换」、刷新、
+ *       查看 RT 与更多操作（标签备注、所属国家、验证、重新登录、移除）。
  */
 
 import { useState } from 'react';
@@ -38,7 +38,7 @@ import type { Account, ClientsStatus, Family } from '../../domain/types';
 import { useAccounts } from '../../state/accounts';
 import { CLIENT_SHORT_LABELS, installedTargets } from '../../state/ide';
 import { useUi } from '../../state/ui';
-import { LaunchMenu } from '../LaunchMenu';
+import { SwitchControl } from '../SwitchControl';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { Gemini4Badge } from '../ui/Gemini4Badge';
@@ -101,14 +101,35 @@ function WhereBadges({ account, clients }: { account: Account; clients?: Clients
   );
 }
 
+function Labels({ account }: { account: Account }) {
+  const tags = account.tags ?? [];
+  if (tags.length === 0 && !account.note) return null;
+  return (
+    <span className="acct-table__labels">
+      {tags.map((tag) => (
+        <span key={tag} className="tag-chip">
+          {tag}
+        </span>
+      ))}
+      {account.note && (
+        <span className="acct-table__note" title={account.note}>
+          {account.note}
+        </span>
+      )}
+    </span>
+  );
+}
+
 interface RowProps {
   account: Account;
   now: number;
   selected: boolean;
+  /** The account the switch target is signed in as right now. */
+  current: boolean;
   onSelect: (selected: boolean) => void;
 }
 
-export function AccountTableRow({ account, now, selected, onSelect }: RowProps) {
+export function AccountTableRow({ account, now, selected, current, onSelect }: RowProps) {
   const clients = useAccounts((state) => state.snapshot?.clients);
   const refreshState = useAccounts((state) => state.refresh);
   const refreshQuota = useAccounts((state) => state.refreshQuota);
@@ -125,6 +146,13 @@ export function AccountTableRow({ account, now, selected, onSelect }: RowProps) 
     health === 'login' || account.quota.failure === 'auth_failed' || staleReason(account.quota)?.suggestRelogin === true;
 
   const more: MenuItem[] = [
+    {
+      key: 'meta',
+      label: '编辑标签与备注',
+      run: () => {
+        openDialog({ kind: 'account-meta', email: account.email });
+      },
+    },
     {
       key: 'country',
       label: '查看所属国家',
@@ -153,7 +181,17 @@ export function AccountTableRow({ account, now, selected, onSelect }: RowProps) 
   ];
 
   return (
-    <tr className={`acct-table__row${health === 'ok' ? '' : ' is-muted'}${selected ? ' is-selected' : ''}`}>
+    <tr
+      className={[
+        'acct-table__row',
+        health === 'ok' ? '' : 'is-muted',
+        selected ? 'is-selected' : '',
+        current ? 'is-current' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      aria-current={current ? 'true' : undefined}
+    >
       <td className="acct-table__check">
         <input
           type="checkbox"
@@ -174,8 +212,9 @@ export function AccountTableRow({ account, now, selected, onSelect }: RowProps) 
             <span className="acct-table__tags">
               <TierBadge tier={account.tier} />
               <Gemini4Badge support={hasGemini4(account)} compact />
-                <WhereBadges account={account} clients={clients} />
+              <WhereBadges account={account} clients={clients} />
             </span>
+            <Labels account={account} />
           </div>
         </div>
       </td>
@@ -201,7 +240,7 @@ export function AccountTableRow({ account, now, selected, onSelect }: RowProps) 
           </span>
         ) : (
           <>
-            <LaunchMenu account={account} clients={clients} />
+            <SwitchControl account={account} clients={clients} />
             <Button
               small
               variant="ghost"

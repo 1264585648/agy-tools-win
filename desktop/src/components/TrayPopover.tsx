@@ -14,10 +14,13 @@
  * - domain/types::Account, Family (POS: 领域类型)
  * - domain/updateCheck::ReleaseUpdate (POS: 更新类型)
  * - state/accounts::isWindowActive, useAccounts (POS: 账号状态)
+ * - state/ide::CLIENT_SHORT_LABELS, currentEmailOf, switchTargetOf, useIde (POS: 客户端与 IDE 启动)
+ * - state/settings::useSettings (POS: 用户设置)
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
  * - TrayPopover: 状态栏悬浮卡片视图
- * [POS] 状态栏悬浮卡片。展示当前槽位、各账号会员等级、Gemini 4 标记以及 5 小时/每周双窗口额度进度条与重置倒计时。
+ * [POS] 状态栏悬浮卡片。展示客户端当前账号、各账号会员等级、Gemini 4 标记以及 5 小时/每周双窗口额度进度条
+ *       与重置倒计时；每个账号可一键「切换」（托盘快速切号）。
  */
 
 import { useEffect, useState } from 'react';
@@ -39,6 +42,8 @@ import {
 import type { Account, Family } from '../domain/types';
 import type { ReleaseUpdate } from '../domain/updateCheck';
 import { isWindowActive, useAccounts } from '../state/accounts';
+import { CLIENT_SHORT_LABELS, currentEmailOf, switchTargetOf, useIde } from '../state/ide';
+import { useSettings } from '../state/settings';
 import { useUi } from '../state/ui';
 import { Avatar } from './ui/Avatar';
 import { Button } from './ui/Button';
@@ -106,8 +111,9 @@ function PopoverAccountCard({
   const refreshing =
     refreshState !== null &&
     (refreshState.targetEmail === undefined || refreshState.targetEmail === account.email);
-  const inRotation =
-    account.in_rotation && health !== 'login' && health !== 'region' && health !== 'unavailable';
+  const opening = useIde((state) => state.opening);
+  const switchTo = useIde((state) => state.switchTo);
+  const canSwitch = account.has_login && health !== 'login';
 
   const noteActions =
     needsRefresh || needsRelogin || verifyUrl ? (
@@ -158,8 +164,20 @@ function PopoverAccountCard({
             <span className="tray-card__name" title={account.email}>
               {localPart(account.email)}
             </span>
-            {isSlot && <span className="tray-pill tray-pill--active">当前槽位</span>}
+            {isSlot && <span className="tray-pill tray-pill--active">使用中</span>}
             <div className="tray-card__top-actions">
+              {!isSlot && (
+                <button
+                  type="button"
+                  className="tray-switch"
+                  aria-label={`切换到 ${account.email}`}
+                  title={canSwitch ? '把客户端切换到这个账号' : '这个账号需要重新登录后才能切换'}
+                  disabled={opening !== null || !canSwitch}
+                  onClick={() => void switchTo(account.email)}
+                >
+                  {opening?.email === account.email ? '切换中…' : '切换'}
+                </button>
+              )}
               <button
                 type="button"
                 className="tray-refresh"
@@ -191,7 +209,6 @@ function PopoverAccountCard({
           <div className="tray-card__badges">
             <TierBadge tier={account.tier} />
             <Gemini4Badge support={hasGemini4(account)} />
-            {inRotation && <span className="tray-rot-pill">自动轮换</span>}
             {stale && (
               <span
                 className={`tray-stale ${stale.suggestRelogin ? 'is-urgent' : ''}`}
@@ -301,7 +318,9 @@ export function TrayPopover() {
   }, []);
 
   const accounts = snapshot?.accounts ?? [];
-  const slotEmail = snapshot?.slot_email ?? null;
+  const preferred = useSettings((state) => state.switchTarget);
+  const target = switchTargetOf(snapshot?.clients, preferred);
+  const slotEmail = currentEmailOf(snapshot?.clients, preferred) || null;
   const busy = refresh !== null;
   const allSpinning = refresh !== null && refresh.targetEmail === undefined;
   const checkedAt = Math.max(0, ...accounts.map((account) => account.quota.checked_at ?? 0));
@@ -324,7 +343,11 @@ export function TrayPopover() {
         <div className="tray-header__title">
           <span className="tray-header__brand">Agy 管家</span>
           <span className="tray-header__slot">
-            {slotEmail ? `槽位：${localPart(slotEmail)}` : '未登录'}
+            {target === null
+              ? '未找到客户端'
+              : slotEmail
+                ? `${CLIENT_SHORT_LABELS[target]}：${localPart(slotEmail)}`
+                : `${CLIENT_SHORT_LABELS[target]}：未识别账号`}
           </span>
         </div>
         <div className="tray-header__actions">

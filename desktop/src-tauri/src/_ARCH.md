@@ -11,7 +11,7 @@
 
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `commands.rs` | Core | Tauri command handlers delegating short queries (`health`, `accounts`, `remove_account`, client launch, account discovery/import, RT view/export/import), streaming jobs, and in-app updates off the main thread with human-readable error strings. | ✅ |
+| `commands.rs` | Core | Tauri command handlers delegating short queries (`health`, `accounts`, `remove_accounts`, `set_account_meta`, client launch with optional switch-only, account discovery/import, RT view/export/import), streaming jobs, and in-app updates off the main thread with human-readable error strings. | ✅ |
 | `core.rs` | Core | Python core executor resolving `agy-core` (app bundle resources or dev tree) and running short JSON subcommands under the user's login shell environment, optionally feeding stdin (pasted tokens never go on the command line). | ✅ |
 | `lib.rs` | Core | App builder registering plugins, commands, native menu & tray icon, and teardown cleanup of streaming jobs and the updater. | ✅ |
 | `main.rs` | Helper | Binary entrypoint invoking `lib::run` with Windows console suppression in release builds. | ✅ |

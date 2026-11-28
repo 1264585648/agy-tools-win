@@ -11,7 +11,7 @@ Ordered global CSS stylesheets imported in sequence by `main.tsx`: design tokens
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
 | `accounts.css` | Helper | Discovered-account import list and the egress IP note. | — |
-| `pages.css` | Helper | App shell with navigation rail, page header, dropdown menu, accounts table, RT dialogs, and dashboard cards. | — |
+| `pages.css` | Helper | App shell, navigation rail, page header, menus, accounts table and switch control, tags, RT dialogs, dashboard and current-account cards, settings. | — |
 | `base.css` | Helper | Global base typography, reset rules, and top-level flex layout. | — |
 | `dialog.css` | Helper | Shared modal dialog container, backdrop, header/footer, and form field styles. | — |
 | `dialogs.css` | Helper | Boot splash, notices, add-account flow and discovered-account styles. | — |

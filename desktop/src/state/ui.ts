@@ -12,14 +12,16 @@
 import { create } from 'zustand';
 import type { ReleaseUpdate } from '../domain/updateCheck';
 
-/** The main views: an overview and the account list. */
-export type Page = 'dashboard' | 'accounts';
-export const PAGES: readonly Page[] = ['dashboard', 'accounts'];
+/** The main views: an overview, the account list, and the settings. */
+export type Page = 'dashboard' | 'accounts' | 'settings';
+export const PAGES: readonly Page[] = ['dashboard', 'accounts', 'settings'];
 
 export type Dialog =
   | { kind: 'add-account' }
   | { kind: 'account-token'; email: string }
   | { kind: 'import-tokens' }
+  | { kind: 'account-meta'; email: string }
+  | { kind: 'remove-accounts'; emails: string[] }
   | { kind: 'about' };
 
 export type UpdateState =

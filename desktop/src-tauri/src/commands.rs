@@ -8,7 +8,8 @@
 // - stream::Kind, Started, Streams (POS: 流式核心命令)
 // - updater::UpdateInfo, Updater (POS: 应用内更新器)
 // [OUTPUT]
-// - health / accounts / remove_account / open_client / discover_accounts / import_accounts: 转交核心的短命令
+// - health / accounts / remove_accounts / set_account_meta / open_client / discover_accounts /
+//   import_accounts: 转交核心的短命令
 // - account_tokens / export_tokens / import_tokens: 查看、导出与导入刷新令牌（RT）
 // - start_refresh / start_add_account / submit_auth_code / cancel_add_account: 流式任务
 // - check_update / prepare_update / apply_update: 检查、下载并应用版本更新
@@ -44,25 +45,56 @@ pub async fn accounts() -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub async fn remove_account(email: String) -> Result<Value, String> {
-    blocking(move || core::run_json(&["remove", &email])).await
+pub async fn remove_accounts(emails: Vec<String>) -> Result<Value, String> {
+    let args = with_emails(vec!["remove".into()], emails);
+    if args.len() == 1 {
+        return Err("请先选择要移除的账号".to_string());
+    }
+    blocking(move || run_args(&args, None, core::SHORT_COMMAND_TIMEOUT)).await
+}
+
+/// Saves an account's tags and note; sent as JSON over stdin so any text is taken literally.
+#[tauri::command]
+pub async fn set_account_meta(
+    email: String,
+    tags: Vec<String>,
+    note: String,
+) -> Result<Value, String> {
+    let body = json!({ "email": email, "tags": tags, "note": note }).to_string();
+    blocking(move || {
+        run_args(
+            &["set-meta".to_string()],
+            Some(body.as_bytes()),
+            core::SHORT_COMMAND_TIMEOUT,
+        )
+    })
+    .await
 }
 
 /// Open or switch Antigravity desktop (`classic`), Antigravity IDE (`ide`), or IDE plugin (`acp`).
 #[tauri::command]
-pub async fn open_client(target: String, email: Option<String>) -> Result<Value, String> {
-    blocking(move || match target.as_str() {
-        "classic" | "ide" | "acp" => match email {
+/// `launch: false` switches a client that is not running without starting it.
+pub async fn open_client(
+    target: String,
+    email: Option<String>,
+    launch: Option<bool>,
+) -> Result<Value, String> {
+    if !matches!(target.as_str(), "classic" | "ide" | "acp") {
+        return Err(format!("不支持的客户端类型：{target}"));
+    }
+    blocking(move || {
+        let mut args = vec!["launch".to_string(), "--target".to_string(), target];
+        if let Some(email) = email
+            .map(|e| e.trim().to_string())
+            .filter(|e| !e.is_empty())
+        {
             // `--account=` form: whatever the e-mail looks like, it is never read as an option.
-            Some(email) if !email.trim().is_empty() => core::run_json(&[
-                "launch",
-                "--target",
-                &target,
-                &format!("--account={}", email.trim()),
-            ]),
-            _ => core::run_json(&["launch", "--target", &target]),
-        },
-        _ => Err(format!("不支持的客户端类型：{target}")),
+            args.push(format!("--account={email}"));
+        }
+        if launch == Some(false) {
+            args.push("--no-start".to_string());
+        }
+        run_args(&args, None, core::SHORT_COMMAND_TIMEOUT)
     })
     .await
 }

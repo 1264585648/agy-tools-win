@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - components/LaunchMenu::LaunchMenu (POS: 启动菜单)
+ * - components/SwitchControl::SwitchControl (POS: 切换按钮)
  * - components/pages/PageHeader::PageHeader (POS: 页面标题栏)
  * - components/ui/* (POS: 头像、按钮、图标、额度条、徽标)
  * - domain/format::localPart (POS: 文案格式化)
@@ -9,12 +9,13 @@
  * - domain/types::Account, ClientTarget (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
  * - components/pages/ClientsCard::ClientsCard (POS: 客户端卡片)
+ * - components/pages/CurrentAccountCard::CurrentAccountCard (POS: 当前账号)
  * - state/commands::openAccounts (POS: 用户命令)
  * - state/useNow::useNow (POS: 当前时间钩子)
  * [OUTPUT]
  * - DashboardPage: 仪表盘
- * [POS] 仪表盘。账号数量统计、两个家族的平均剩余与推荐账号（可一键用它启动）、各客户端当前登录的
- *       账号（可切换账号打开），以及全部账号的额度速览。
+ * [POS] 仪表盘。顶部是当前账号与一键切换，下面是账号数量统计、两个家族的平均剩余与推荐账号（可一键
+ *       切换）、各客户端当前登录的账号（可切换账号打开），以及全部账号的额度速览。
  */
 
 import { localPart } from '../../domain/format';
@@ -25,13 +26,14 @@ import { useAccounts } from '../../state/accounts';
 import { openAccounts } from '../../state/commands';
 import { useUi } from '../../state/ui';
 import { useNow } from '../../state/useNow';
-import { LaunchMenu } from '../LaunchMenu';
+import { SwitchControl } from '../SwitchControl';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
 import { QuotaBar } from '../ui/QuotaBar';
 import { TierBadge } from '../ui/TierBadge';
 import { ClientsCard } from './ClientsCard';
+import { CurrentAccountCard } from './CurrentAccountCard';
 import { PageHeader } from './PageHeader';
 
 function Stat({ label, value, tone }: { label: string; value: number; tone?: string }) {
@@ -66,7 +68,7 @@ function FamilyCard({ family, average, best }: {
             <span title={best.account.email}>{localPart(best.account.email)}</span>
           </div>
           <span className={`family-card__pct tone-${toneOf(best.pct)}`}>{best.pct}%</span>
-          <LaunchMenu account={best.account} clients={clients} variant="primary" />
+          <SwitchControl account={best.account} clients={clients} />
         </div>
       ) : (
         <p className="muted">暂时没有可用的账号</p>
@@ -145,6 +147,7 @@ export function DashboardPage() {
         </Button>
       </PageHeader>
       <div className="page__body dashboard">
+        <CurrentAccountCard />
         <div className="stats">
           <Stat label="账号" value={stats.total} />
           <Stat label="可用" value={stats.usable} tone="good" />

@@ -5,26 +5,31 @@
  * - components/pages/PageHeader::PageHeader (POS: 页面标题栏)
  * - components/ui/Button::Button, Icon::Icon, Menu::Menu (POS: 按钮、图标、下拉菜单)
  * - domain/format::ageLabel (POS: 文案格式化)
- * - domain/overview::AccountFilter, filterAccounts, FILTER_LABELS (POS: 账号总览)
+ * - domain/overview::AccountFilter, AccountSort, filterAccounts, FILTER_LABELS, SORT_LABELS,
+ *   sortAccounts (POS: 账号总览)
  * - domain/quota::FAMILIES, FAMILY_LABEL (POS: 额度读取)
  * - domain/region::latestEgressRegion (POS: 账号地区)
  * - state/accounts::useAccounts (POS: 账号状态)
+ * - state/ide::currentEmailOf (POS: 客户端与 IDE 启动)
+ * - state/settings::useSettings (POS: 用户设置)
  * - state/tokens::exportTokens (POS: 刷新令牌操作)
  * - state/ui::useUi (POS: 界面状态)
  * - state/useNow::useNow (POS: 当前时间钩子)
  * [OUTPUT]
  * - AccountsPage: 账号页
- * [POS] 账号页。全部账号的表格：搜索与筛选、勾选后批量导出 RT，刷新额度，添加账号（浏览器登录、
- *       本机发现、粘贴 RT），每行可用这个账号启动任一客户端。
+ * [POS] 账号页。全部账号的表格：搜索（邮箱、标签、备注）、筛选与排序，当前账号高亮、一键切换；勾选后批量
+ *       导出 RT 或移除；刷新额度，添加账号（浏览器登录、本机发现、粘贴 RT）。
  */
 
 import { useEffect, useMemo, useState } from 'react';
 import { ageLabel } from '../../domain/format';
-import { FILTER_LABELS, filterAccounts } from '../../domain/overview';
-import type { AccountFilter } from '../../domain/overview';
+import { FILTER_LABELS, SORT_LABELS, filterAccounts, sortAccounts } from '../../domain/overview';
+import type { AccountFilter, AccountSort } from '../../domain/overview';
 import { FAMILIES, FAMILY_LABEL } from '../../domain/quota';
 import { latestEgressRegion } from '../../domain/region';
 import { useAccounts } from '../../state/accounts';
+import { currentEmailOf } from '../../state/ide';
+import { useSettings } from '../../state/settings';
 import { exportTokens } from '../../state/tokens';
 import { useUi } from '../../state/ui';
 import { useNow } from '../../state/useNow';
@@ -59,8 +64,15 @@ export function AccountsPage() {
   const now = useNow(30_000);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<AccountFilter>('all');
+  const [sort, setSort] = useState<AccountSort>('list');
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const shown = useMemo(() => filterAccounts(accounts, query, filter, now), [accounts, query, filter, now]);
+  const clients = useAccounts((state) => state.snapshot?.clients);
+  const preferred = useSettings((state) => state.switchTarget);
+  const current = currentEmailOf(clients, preferred);
+  const shown = useMemo(
+    () => sortAccounts(filterAccounts(accounts, query, filter, now), sort, now),
+    [accounts, query, filter, sort, now],
+  );
   const egress = latestEgressRegion(accounts);
 
   useEffect(() => {
@@ -144,7 +156,7 @@ export function AccountsPage() {
             <Icon name="search" size={14} />
             <input
               type="search"
-              placeholder="搜索邮箱"
+              placeholder="搜索邮箱、标签、备注"
               aria-label="搜索邮箱"
               value={query}
               onChange={(event) => {
@@ -167,8 +179,36 @@ export function AccountsPage() {
               </button>
             ))}
           </div>
+          <label className="acct-toolbar__sort">
+            <span className="muted">排序</span>
+            <select
+              className="select"
+              aria-label="排序"
+              value={sort}
+              onChange={(event) => {
+                setSort(event.target.value as AccountSort);
+              }}
+            >
+              {(Object.keys(SORT_LABELS) as AccountSort[]).map((key) => (
+                <option key={key} value={key}>
+                  {SORT_LABELS[key]}
+                </option>
+              ))}
+            </select>
+          </label>
           <span className="acct-toolbar__spacer" />
           {chosen.length > 0 && <span className="muted">已选 {chosen.length} 个</span>}
+          {chosen.length > 0 && (
+            <Button
+              variant="danger"
+              icon={<Icon name="trash" />}
+              onClick={() => {
+                openDialog({ kind: 'remove-accounts', emails: chosen });
+              }}
+            >
+              移除所选
+            </Button>
+          )}
           <Button
             disabled={accounts.length === 0}
             icon={<Icon name="arrowDown" />}
@@ -213,6 +253,7 @@ export function AccountsPage() {
                     account={account}
                     now={now}
                     selected={selected.has(account.email)}
+                    current={account.email === current}
                     onSelect={(on) => {
                       toggle(account.email, on);
                     }}

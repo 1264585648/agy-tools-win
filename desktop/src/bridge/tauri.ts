@@ -37,9 +37,13 @@ const GENERIC_FAILURE = '操作没有成功，请再试一次';
 interface Commands {
   health: { args: undefined; result: Health };
   accounts: { args: undefined; result: AccountsSnapshot };
-  remove_account: { args: { email: string }; result: undefined };
+  remove_accounts: { args: { emails: string[] }; result: undefined };
+  set_account_meta: { args: { email: string; tags: string[]; note: string }; result: undefined };
   discover_accounts: { args: undefined; result: { candidates: DiscoveredAccount[] } };
-  open_client: { args: { target: ClientTarget; email: string | null }; result: ClientOpenResult };
+  open_client: {
+    args: { target: ClientTarget; email: string | null; launch: boolean | null };
+    result: ClientOpenResult;
+  };
   import_accounts: { args: { emails: string[] | null }; result: { imported: string[] } };
   account_tokens: { args: { emails: string[] }; result: { tokens: AccountToken[] } };
   export_tokens: { args: { path: string; emails: string[] }; result: TokenExport };
@@ -98,7 +102,12 @@ function subscribe<K extends keyof Events>(
 export const tauriBridge: Bridge = {
   health: () => call('health'),
   accounts: () => call('accounts'),
-  removeAccount: (email) => call('remove_account', { email }),
+  removeAccounts: async (emails) => {
+    await call('remove_accounts', { emails });
+  },
+  setAccountMeta: async (email, tags, note) => {
+    await call('set_account_meta', { email, tags, note });
+  },
   discoverAccounts: async () => (await call('discover_accounts')).candidates,
   importAccounts: async (emails) => (await call('import_accounts', { emails })).imported,
   accountTokens: async (emails) => (await call('account_tokens', { emails })).tokens,
@@ -112,7 +121,8 @@ export const tauriBridge: Bridge = {
     return call('export_tokens', { path, emails });
   },
   importTokens: async (text) => (await call('import_tokens', { text })).results,
-  openClient: (target, email) => call('open_client', { target, email: email ?? null }),
+  openClient: (target, email, launch) =>
+    call('open_client', { target, email: email ?? null, launch: launch ?? null }),
   openUrl: (url) => openUrl(url),
 
   startRefresh: (force, email) => call('start_refresh', { force, email: email ?? null }),
