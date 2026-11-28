@@ -1,3 +1,22 @@
+# Agy 管家 for Windows
+
+Windows port of [lyleway/agy-tools](https://github.com/lyleway/agy-tools): a multi-account manager and quota monitor for Antigravity (the `agy` CLI, the Antigravity client and the IDE).
+
+**[Homepage](https://1264585648.github.io/agy-tools-win/) · [Download](https://1264585648.github.io/agy-tools-win/download.html) · [Releases](https://github.com/1264585648/agy-tools-win/releases/latest)**
+
+![Dashboard](docs/assets/dashboard.jpg)
+
+- Direct Cloud Code quota queries for every saved account (about 5 s for 7 accounts, without starting `agy` or switching logins).
+- Open the Antigravity client, the IDE or ACP as any account from one click; expired logins are greyed out.
+- Discover and import accounts already signed in on this machine (agy, Antigravity Tools), plus bulk RT export and import.
+- Logins stay in Windows Credential Manager.
+
+Requires Windows 10/11 x64, Python 3.10+ on `PATH` and the official `agy` CLI. Grab the installer from [Releases](https://github.com/1264585648/agy-tools-win/releases/latest); the Windows section below covers the CLI tools and building from source.
+
+---
+
+*The upstream macOS README follows.*
+
 # agy-tools (Agy Manager)
 
 A macOS multi-account desktop manager and quota monitor for the official Antigravity CLI (`agy`).

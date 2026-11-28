@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>下载 Agy 管家 for Windows</title>
+  <link rel="icon" href="assets/icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="nav">
+      <a class="brand" href="./"><img src="assets/icon.png" alt="">Agy 管家</a>
+      <nav class="nav-links">
+        <a href="./">首页</a>
+        <a href="./#features">功能</a>
+        <a href="download.html" aria-current="page">下载</a>
+        <a href="https://github.com/1264585648/agy-tools-win">GitHub</a>
+      </nav>
+    </header>
+
+    <section style="padding-top:32px">
+      <h2>下载</h2>
+      <p class="lead">适用于 Windows 10 / 11 x64。</p>
+
+      <div class="card dl-card">
+        <div>
+          <h3 id="dl-title" style="margin:0 0 4px">Agy 管家 安装包</h3>
+          <div class="dl-meta" id="dl-meta">正在读取最新版本…</div>
+        </div>
+        <a class="btn primary" id="dl-btn" href="https://github.com/1264585648/agy-tools-win/releases/latest">下载安装包</a>
+      </div>
+      <p class="small" id="dl-hash"></p>
+
+      <h2 style="margin-top:48px">安装</h2>
+      <ol class="steps">
+        <li><b>准备环境</b>：安装 <a href="https://www.python.org/downloads/windows/">Python 3.10+</a>，并勾选“Add python.exe to PATH”。另外需要官方 <code>agy</code> CLI（默认位置 <code>%LOCALAPPDATA%\agy\bin\agy.exe</code>）。</li>
+        <li><b>运行安装包</b>：双击 <code>AgyManager_x.y.z_x64-setup.exe</code>。安装包没有代码签名，SmartScreen 拦截时点“更多信息 → 仍要运行”。</li>
+        <li><b>添加账号</b>：打开 Agy 管家，在“账号 → 导入”里自动发现本机已登录的账号，或者用“添加账号”登录新账号。</li>
+        <li><b>（可选）命令行工具和 hooks</b>：要用 <code>agy-auto</code>、<code>agyq</code>、<code>agy-use</code> 等命令行工具，下载源码后运行：
+          <pre>powershell -ExecutionPolicy Bypass -File install.ps1          # CLI + agy hooks
+powershell -ExecutionPolicy Bypass -File install.ps1 -NoHook  # 只装 CLI</pre>
+        </li>
+      </ol>
+
+      <h2 style="margin-top:48px">全部文件</h2>
+      <p class="lead">历史版本和更新说明见 <a href="https://github.com/1264585648/agy-tools-win/releases">GitHub Releases</a>。</p>
+      <table class="assets">
+        <thead><tr><th>文件</th><th>大小</th><th>下载次数</th></tr></thead>
+        <tbody id="assets"><tr><td colspan="3" class="small">加载中…</td></tr></tbody>
+      </table>
+    </section>
+  </div>
+
+  <footer>
+    <div class="wrap">
+      移植自 <a href="https://github.com/lyleway/agy-tools">lyleway/agy-tools</a>，按 MIT 协议发布。本项目是非官方工具，与 Google 无关。
+    </div>
+  </footer>
+
+  <script>
+    (async () => {
+      const repo = '1264585648/agy-tools-win';
+      const meta = document.getElementById('dl-meta');
+      const fmt = n => n > 1048576 ? (n / 1048576).toFixed(2) + ' MB' : Math.round(n / 1024) + ' KB';
+      const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      try {
+        const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const rel = await res.json();
+        const setup = rel.assets.find(a => /setup\.exe$/i.test(a.name));
+        const date = new Date(rel.published_at).toLocaleDateString('zh-CN');
+        document.getElementById('dl-title').textContent = `Agy 管家 ${rel.tag_name}`;
+        if (setup) {
+          document.getElementById('dl-btn').href = setup.browser_download_url;
+          meta.innerHTML = `<b>${esc(setup.name)}</b> · ${fmt(setup.size)} · 发布于 ${date}`;
+          const sum = rel.assets.find(a => a.name === setup.name + '.sha256');
+          if (setup.digest) document.getElementById('dl-hash').innerHTML = `<span class="hash">SHA-256: ${esc(setup.digest.replace(/^sha256:/, ''))}</span>`;
+          else if (sum) document.getElementById('dl-hash').innerHTML = `<a href="${esc(sum.browser_download_url)}">SHA-256 校验文件</a>`;
+        } else {
+          meta.textContent = `发布于 ${date}`;
+        }
+        document.getElementById('assets').innerHTML = rel.assets.map(a =>
+          `<tr><td><a href="${esc(a.browser_download_url)}">${esc(a.name)}</a></td><td>${fmt(a.size)}</td><td>${a.download_count}</td></tr>`
+        ).join('') || '<tr><td colspan="3" class="small">暂无文件</td></tr>';
+      } catch (e) {
+        meta.textContent = '没能读取版本信息，点击按钮去 GitHub Releases 下载。';
+        document.getElementById('assets').innerHTML = `<tr><td colspan="3"><a href="https://github.com/${repo}/releases/latest">打开 GitHub Releases</a></td></tr>`;
+      }
+    })();
+  </script>
+</body>
+</html>

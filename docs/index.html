@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agy 管家 for Windows — Antigravity 多账号管理与额度监控</title>
+  <meta name="description" content="Windows 上的 Antigravity 多账号管理器：额度一览、一键切换账号打开客户端/IDE、RT 导入导出。">
+  <link rel="icon" href="assets/icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="nav">
+      <a class="brand" href="./"><img src="assets/icon.png" alt="">Agy 管家</a>
+      <nav class="nav-links">
+        <a href="./" aria-current="page">首页</a>
+        <a href="#features">功能</a>
+        <a href="download.html">下载</a>
+        <a href="https://github.com/1264585648/agy-tools-win">GitHub</a>
+      </nav>
+    </header>
+
+    <div class="hero">
+      <h1>一个窗口管好所有<br>Antigravity 账号</h1>
+      <p>看清每个账号的 Gemini / Claude 额度，选一个账号直接打开 Antigravity 客户端或 IDE。不跑代理、不改协议，直接用官方客户端。</p>
+      <div class="btns">
+        <a class="btn primary" href="download.html">下载 Windows 版</a>
+        <a class="btn" href="https://github.com/1264585648/agy-tools-win">查看源码</a>
+      </div>
+      <p class="small" style="margin-top:14px">Windows 10 / 11 · x64 · 开源（MIT）</p>
+      <div class="shot"><img src="assets/dashboard.jpg" alt="Agy 管家仪表盘：当前账号、额度汇总、客户端与额度速览" width="1280" height="617"></div>
+    </div>
+  </div>
+
+  <section id="features">
+    <div class="wrap">
+      <h2>功能</h2>
+      <p class="lead">额度在前台看，换账号在后台办。</p>
+      <div class="grid">
+        <div class="card"><h3>额度直查</h3><p>用已保存的登录凭据直接查询 Cloud Code 额度，7 个账号约 5 秒刷完，不用启动 agy，也不用切换登录。</p></div>
+        <div class="card"><h3>一键切换打开</h3><p>每个账号都能直接打开 Antigravity 客户端、IDE 或 ACP。登录失效的账号会自动置灰。</p></div>
+        <div class="card"><h3>5 小时 / 每周窗口</h3><p>Gemini 和 Claude·GPT 分组显示剩余比例与重置倒计时，还会标出 Ultra / Pro / Free 等级。</p></div>
+        <div class="card"><h3>推荐账号</h3><p>按模型分组挑出余量最多的账号，额度低和异常的账号单独列出。</p></div>
+        <div class="card"><h3>导入已有账号</h3><p>自动发现本机 agy 登录和 Antigravity Tools 数据目录里的账号，一次导入。</p></div>
+        <div class="card"><h3>RT 导入导出</h3><p>refresh token 可批量导出成 JSON、批量导入，换电脑时迁移账号更方便。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap two">
+      <div>
+        <h2>账号一览</h2>
+        <p class="lead">支持搜索、按状态筛选和排序。每个账号单独刷新，也能单独导出 RT。</p>
+        <div class="note">登录凭据保存在 Windows 凭据管理器里，不上传到任何服务器。</div>
+        <a class="btn primary" href="download.html">去下载</a>
+      </div>
+      <div class="shot" style="margin:0"><img src="assets/accounts.jpg" alt="账号页：每个账号的 Gemini 与 Claude 额度、状态和切换按钮" width="1280" height="617"></div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      Agy 管家 for Windows 移植自 <a href="https://github.com/lyleway/agy-tools">lyleway/agy-tools</a>，按 MIT 协议发布。本项目是非官方工具，与 Google 无关。
+    </div>
+  </footer>
+</body>
+</html>
