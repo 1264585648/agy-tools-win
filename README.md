@@ -13,6 +13,8 @@ Windows port of [lyleway/agy-tools](https://github.com/lyleway/agy-tools): a mul
 
 Requires Windows 10/11 x64, Python 3.10+ on `PATH` and the official `agy` CLI. Grab the installer from [Releases](https://github.com/1264585648/agy-tools-win/releases/latest); the Windows section below covers the CLI tools and building from source.
 
+**Releasing:** bump `version` in `desktop/src-tauri/tauri.conf.json` (plus `desktop/package.json` and `desktop/src-tauri/Cargo.toml`), commit, then push a matching tag (`git tag v1.2.0 && git push github v1.2.0`). The Release workflow runs the tests, builds the NSIS installer and publishes it with a SHA-256 file. Running the workflow by hand only builds the installer as an artifact.
+
 ---
 
 *The upstream macOS README follows.*
