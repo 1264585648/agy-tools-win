@@ -111,6 +111,12 @@ class AccountTokensTest(unittest.TestCase):
         )
         self.assertEqual(tokens.parse_token_text(out.read_text(encoding="utf-8")), [RT_A, RT_B])
 
+    def test_export_writes_plain_text_lines_for_txt(self) -> None:
+        out = self.fx.dir / "rt.txt"
+        found = tokens.account_tokens(self.fx.store, [], self.fx.accounts_file)
+        self.assertEqual(tokens.export_tokens(found, out), 2)
+        self.assertEqual(out.read_text(encoding="utf-8").splitlines(), [RT_A, RT_B])
+
     def test_export_of_nothing_is_refused(self) -> None:
         with self.assertRaises(tokens.TokenError):
             tokens.export_tokens([], self.fx.dir / "rt.json")
@@ -127,6 +133,11 @@ class ParseTokenTextTest(unittest.TestCase):
 
     def test_json_list_of_strings(self) -> None:
         self.assertEqual(tokens.parse_token_text(json.dumps([RT_B])), [RT_B])
+
+    def test_concatenated_antigravity_tools_files(self) -> None:
+        a = json.dumps({"email": "a@x.com", "token": {"refresh_token": RT_A}})
+        b = json.dumps({"email": "b@x.com", "token": {"refresh_token": RT_B}})
+        self.assertEqual(tokens.parse_token_text(f"{a}\n{b}"), [RT_A, RT_B])
 
     def test_nothing_recognisable(self) -> None:
         self.assertEqual(tokens.parse_token_text("hello world"), [])

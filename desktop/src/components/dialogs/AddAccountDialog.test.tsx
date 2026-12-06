@@ -183,4 +183,21 @@ describe('AddAccountDialog', () => {
     expect(await screen.findByText('找不到核心程序')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '重试' })).toBeInTheDocument();
   });
+
+  it('switches to RT tab, cancels OAuth, and imports accounts by refresh token', async () => {
+    const { bridge, user } = await openDialog();
+    const cancel = vi.spyOn(bridge, 'cancelAddAccount');
+    await codeField();
+
+    await user.click(screen.getByRole('tab', { name: 'RT 添加' }));
+    expect(cancel).toHaveBeenCalledTimes(1);
+
+    await user.type(screen.getByRole('textbox', { name: '刷新令牌' }), '1//0gGOODTOKEN1234567890123456');
+    await user.click(screen.getByRole('button', { name: '导入' }));
+
+    expect(await screen.findByText('imported1@gmail.com（新账号）')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(accountOf(useAccounts.getState().snapshot, 'imported1@gmail.com')).toBeDefined();
+    });
+  });
 });

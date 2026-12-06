@@ -287,6 +287,26 @@
   align-items: center;
   gap: 4px;
 }
+.acct-table__region {
+  white-space: nowrap;
+}
+.region-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-sunken);
+  font-size: 11.5px;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease);
+}
+.region-pill:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+}
 .acct-table__quota {
   width: 21%;
   min-width: 170px;

@@ -115,7 +115,10 @@ export const tauriBridge: Bridge = {
     const stamp = new Date().toISOString().slice(0, 10);
     const path = await save({
       defaultPath: `agy-refresh-tokens-${stamp}.json`,
-      filters: [{ name: 'JSON', extensions: ['json'] }],
+      filters: [
+        { name: 'JSON（Antigravity Tools 兼容）', extensions: ['json'] },
+        { name: '纯文本 RT（每行一个）', extensions: ['txt'] },
+      ],
     });
     if (typeof path !== 'string' || path === '') return null;
     return call('export_tokens', { path, emails });

@@ -51,7 +51,7 @@ from agylib.google_api import (
 USERINFO_URL = "https://www.googleapis.com/oauth2/v2/userinfo"
 # Google refresh tokens: "1//" then base64url text. Long enough to never match prose.
 _TOKEN = re.compile(r"1//[A-Za-z0-9_\-]{20,}")
-_MAX_IMPORT = 50
+_MAX_IMPORT = 200
 _PARALLEL = 8
 
 
@@ -111,14 +111,17 @@ def account_tokens(
 
 
 def export_tokens(tokens: Sequence[AccountToken], out: Path) -> int:
-    """Write `tokens` to `out` as the importable JSON array; answers how many were written."""
+    """Write `tokens` to `out` as JSON (default) or one RT per line for `.txt`."""
     if not tokens:
         raise TokenError("所选账号没有可导出的刷新令牌")
-    body = json.dumps(
-        [{"email": token.email, "refresh_token": token.refresh_token} for token in tokens],
-        ensure_ascii=False,
-        indent=2,
-    )
+    if out.suffix.lower() == ".txt":
+        body = "\n".join(token.refresh_token for token in tokens)
+    else:
+        body = json.dumps(
+            [{"email": token.email, "refresh_token": token.refresh_token} for token in tokens],
+            ensure_ascii=False,
+            indent=2,
+        )
     staged = out.with_name(f".{out.name}.tmp")
     try:
         out.parent.mkdir(parents=True, exist_ok=True)

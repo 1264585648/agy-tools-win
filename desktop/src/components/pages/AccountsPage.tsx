@@ -130,7 +130,7 @@ export function AccountsPage() {
           items={[
             {
               key: 'rt',
-              label: '粘贴 RT 导入',
+              label: '批量导入 RT（粘贴 / 文件）',
               run: () => {
                 openDialog({ kind: 'import-tokens' });
               },
@@ -156,7 +156,7 @@ export function AccountsPage() {
             <Icon name="search" size={14} />
             <input
               type="search"
-              placeholder="搜索邮箱、标签、备注"
+              placeholder="搜索邮箱、地区、标签、备注"
               aria-label="搜索邮箱"
               value={query}
               onChange={(event) => {
@@ -239,6 +239,7 @@ export function AccountsPage() {
                     />
                   </th>
                   <th>账号</th>
+                  <th>地区</th>
                   {FAMILIES.map((family) => (
                     <th key={family}>{FAMILY_LABEL[family]}</th>
                   ))}

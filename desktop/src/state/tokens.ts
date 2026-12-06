@@ -23,6 +23,14 @@ export function maskToken(token: string): string {
   return `${token.slice(0, 8)}${'•'.repeat(12)}${token.slice(-6)}`;
 }
 
+const TOKEN_PATTERN = /1\/\/[A-Za-z0-9_-]{20,}/g;
+
+/** Counts distinct Google refresh tokens present in pasted text or loaded file contents. */
+export function countTokensInText(text: string): number {
+  const matches = text.match(TOKEN_PATTERN);
+  return matches ? new Set(matches).size : 0;
+}
+
 export async function copyText(text: string, what: string): Promise<boolean> {
   const ui = useUi.getState();
   try {

@@ -18,6 +18,7 @@
 import { localPart } from '../../domain/format';
 import { bestReplacement } from '../../domain/lowQuota';
 import { FAMILIES, FAMILY_LABEL, HEALTH_TEXT, healthOf, remaining, toneOf } from '../../domain/quota';
+import { accountRegionDisplay } from '../../domain/region';
 import { useAccounts } from '../../state/accounts';
 import { openAccounts } from '../../state/commands';
 import { CLIENT_LABELS, switchTargetOf, useIde } from '../../state/ide';
@@ -35,6 +36,7 @@ export function CurrentAccountCard() {
   const watch = useSettings((state) => state.watchFamily);
   const opening = useIde((state) => state.opening);
   const switchTo = useIde((state) => state.switchTo);
+  const openCountryPage = useAccounts((state) => state.openCountryPage);
   const now = useNow(30_000);
   const clients = snapshot?.clients;
   const accounts = snapshot?.accounts ?? [];
@@ -63,6 +65,21 @@ export function CurrentAccountCard() {
             <Avatar email={current.email} size={36} />
             <span className="current-card__email">{current.email}</span>
             <TierBadge tier={current.tier} />
+            {(current.region_code || current.quota.state === 'unsupported_region') && (() => {
+              const region = accountRegionDisplay(current);
+              const toneClass = region.tone === 'muted' ? 'muted' : `tone-${region.tone}`;
+              return (
+                <button
+                  type="button"
+                  className={`region-pill ${toneClass}`}
+                  title={region.title}
+                  onClick={() => void openCountryPage(current.email)}
+                >
+                  <span>{region.text}</span>
+                  <Icon name="external" size={11} />
+                </button>
+              );
+            })()}
           </div>
         ) : (
           <div className="current-card__identity">

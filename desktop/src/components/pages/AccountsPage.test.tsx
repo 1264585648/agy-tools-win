@@ -246,6 +246,25 @@ describe('AccountsPage', () => {
       expect(screen.queryByText('carol@gmail.com')).not.toBeInTheDocument();
     });
   });
+  it('shows each account region and opens Google country page when clicked', async () => {
+    const { bridge, user } = await showPage();
+    const open = vi.spyOn(bridge, 'openUrl');
+
+    const regionBtn = within(rowOf('alice@gmail.com')).getByRole('button', {
+      name: /查看 alice@gmail\.com 所属地区/,
+    });
+    expect(regionBtn).toHaveTextContent(/US/);
+    await user.click(regionBtn);
+    expect(open).toHaveBeenCalledWith(expect.stringContaining('country-association-form'));
+    expect(open).toHaveBeenCalledWith(expect.stringContaining('authuser=alice%40gmail.com'));
+  });
+
+  it('filters accounts by region code', async () => {
+    const { user } = await showPage();
+
+    await user.type(screen.getByRole('searchbox', { name: '搜索邮箱' }), 'JP');
+    expect(emailsShown()).toEqual(['carol@gmail.com']);
+  });
 });
 
 describe('ImportTokensDialog', () => {
@@ -253,8 +272,8 @@ describe('ImportTokensDialog', () => {
     const { user } = await showPage();
 
     await user.click(screen.getByRole('button', { name: '导入账号' }));
-    await user.click(screen.getByRole('menuitem', { name: '粘贴 RT 导入' }));
-    const dialog = await screen.findByRole('dialog', { name: '通过 RT 导入账号' });
+    await user.click(screen.getByRole('menuitem', { name: '批量导入 RT（粘贴 / 文件）' }));
+    const dialog = await screen.findByRole('dialog', { name: '通过 RT 批量导入账号' });
     await user.type(within(dialog).getByRole('textbox', { name: '刷新令牌' }), '1//0gGOODGOODGOOD\n1//0gdeaddeaddead');
     await user.click(within(dialog).getByRole('button', { name: '导入' }));
 
@@ -263,6 +282,25 @@ describe('ImportTokensDialog', () => {
     expect(within(results).getByText('令牌已失效或被撤销')).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByText('imported1@gmail.com')).toBeInTheDocument();
+    });
+  });
+
+  it('loads refresh tokens from a selected JSON file', async () => {
+    const { user } = await showPage();
+
+    await user.click(screen.getByRole('button', { name: '导入账号' }));
+    await user.click(screen.getByRole('menuitem', { name: '批量导入 RT（粘贴 / 文件）' }));
+    const dialog = await screen.findByRole('dialog', { name: '通过 RT 批量导入账号' });
+    const file = new File(
+      [JSON.stringify([{ email: 'x@gmail.com', refresh_token: '1//0gFILETOKEN1234567890123456' }])],
+      'accounts.json',
+      { type: 'application/json' },
+    );
+    const input = within(dialog).getByLabelText('选择导入文件');
+    await user.upload(input, file);
+
+    await waitFor(() => {
+      expect(within(dialog).getByText('已识别 1 个 RT')).toBeInTheDocument();
     });
   });
 });

@@ -13,12 +13,15 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import type { TokenImportResult } from '../../domain/types';
+import { importTokens } from '../../state/tokens';
 import { useNow } from '../../state/useNow';
 import { useUi } from '../../state/ui';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
 import { Spinner } from '../ui/Spinner';
+import { TokenImportPanel } from './ImportTokensDialog';
 import { useAddAccountFlow } from './useAddAccountFlow';
 import type { AddAccountPhase } from './useAddAccountFlow';
 
@@ -150,7 +153,54 @@ function Outcome({
   );
 }
 
-export function AddAccountDialog({ inert }: { inert: boolean }) {
+type AddMode = 'oauth' | 'rt';
+
+function ModeTabs({
+  mode,
+  disabled,
+  onChange,
+}: {
+  mode: AddMode;
+  disabled: boolean;
+  onChange: (next: AddMode) => void;
+}) {
+  return (
+    <div className="segmented add-account__tabs" role="tablist" aria-label="添加账号方式">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={mode === 'oauth'}
+        className={mode === 'oauth' ? 'is-active' : undefined}
+        disabled={disabled}
+        onClick={() => {
+          onChange('oauth');
+        }}
+      >
+        浏览器登录
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={mode === 'rt'}
+        className={mode === 'rt' ? 'is-active' : undefined}
+        disabled={disabled}
+        onClick={() => {
+          onChange('rt');
+        }}
+      >
+        RT 添加
+      </button>
+    </div>
+  );
+}
+
+function OAuthAddDialog({
+  inert,
+  onSwitchToRt,
+}: {
+  inert: boolean;
+  onSwitchToRt: () => void;
+}) {
   const close = useUi((state) => state.close);
   const { phase, submitCode, reopen, retry } = useAddAccountFlow();
 
@@ -171,7 +221,14 @@ export function AddAccountDialog({ inert }: { inert: boolean }) {
     );
 
   return (
-    <Dialog title="添加账号" inert={inert} onClose={close} width={500} footer={footer}>
+    <Dialog title="添加账号" inert={inert} onClose={close} width={540} footer={footer}>
+      <ModeTabs
+        mode="oauth"
+        disabled={phase.kind === 'sign-in' && phase.checking}
+        onChange={(next) => {
+          if (next === 'rt') onSwitchToRt();
+        }}
+      />
       {phase.kind === 'starting' && <Busy text="正在准备…" />}
       {phase.kind === 'waiting' && (
         <Busy text="正在等待其他操作完成…" hint="另一个操作正在使用登录信息，通常几秒钟后就会继续。" />
@@ -198,5 +255,83 @@ export function AddAccountDialog({ inert }: { inert: boolean }) {
       )}
       {phase.kind === 'failed' && <Outcome tone="low" title="没有添加成功" detail={phase.message} />}
     </Dialog>
+  );
+}
+
+function RtAddDialog({
+  inert,
+  onSwitchToOAuth,
+}: {
+  inert: boolean;
+  onSwitchToOAuth: () => void;
+}) {
+  const close = useUi((state) => state.close);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [results, setResults] = useState<TokenImportResult[]>([]);
+
+  const run = async () => {
+    setBusy(true);
+    try {
+      setResults(await importTokens(text));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog
+      title="添加账号"
+      inert={inert}
+      dismissible={!busy}
+      onClose={close}
+      width={540}
+      footer={
+        <>
+          <Button disabled={busy} onClick={close}>
+            {results.length > 0 ? '完成' : '取消'}
+          </Button>
+          <Button
+            variant="primary"
+            busy={busy}
+            disabled={text.trim() === ''}
+            onClick={() => void run()}
+          >
+            导入
+          </Button>
+        </>
+      }
+    >
+      <ModeTabs
+        mode="rt"
+        disabled={busy}
+        onChange={(next) => {
+          if (next === 'oauth') onSwitchToOAuth();
+        }}
+      />
+      <TokenImportPanel text={text} busy={busy} results={results} onChangeText={setText} />
+    </Dialog>
+  );
+}
+
+export function AddAccountDialog({ inert }: { inert: boolean }) {
+  const [mode, setMode] = useState<AddMode>('oauth');
+  if (mode === 'rt') {
+    return (
+      <RtAddDialog
+        inert={inert}
+        onSwitchToOAuth={() => {
+          setMode('oauth');
+        }}
+      />
+    );
+  }
+  return (
+    <OAuthAddDialog
+      inert={inert}
+      onSwitchToRt={() => {
+        setMode('rt');
+      }}
+    />
   );
 }

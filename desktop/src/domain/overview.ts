@@ -14,6 +14,7 @@
  */
 
 import { FAMILIES, LOW_PCT, healthOf, remaining, selectable } from './quota';
+import { regionLabel } from './region';
 import type { Account, Family } from './types';
 
 export type AccountFilter = 'all' | 'usable' | 'low' | 'problem';
@@ -52,9 +53,13 @@ export function filterAccounts(
 ): Account[] {
   const needle = query.trim().toLowerCase();
   const found = (account: Account) =>
-    [account.email, account.note ?? '', ...(account.tags ?? [])].some((text) =>
-      text.toLowerCase().includes(needle),
-    );
+    [
+      account.email,
+      account.region_code ?? '',
+      regionLabel(account.region_code),
+      account.note ?? '',
+      ...(account.tags ?? []),
+    ].some((text) => text.toLowerCase().includes(needle));
   return accounts.filter((account) => (needle === '' || found(account)) && matches(account, filter, now));
 }
 

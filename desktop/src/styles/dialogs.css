@@ -60,6 +60,15 @@
   color: var(--tone);
 }
 
+.add-account__tabs {
+  margin-bottom: 12px;
+}
+.token-import__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 8px;
+}
 .steps {
   padding-top: 8px;
 }

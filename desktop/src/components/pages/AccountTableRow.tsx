@@ -33,7 +33,7 @@ import {
   staleReason,
   toneOf,
 } from '../../domain/quota';
-import { RESTRICTED_NOTE } from '../../domain/region';
+import { RESTRICTED_NOTE, accountRegionDisplay } from '../../domain/region';
 import type { Account, ClientsStatus, Family } from '../../domain/types';
 import { useAccounts } from '../../state/accounts';
 import { CLIENT_SHORT_LABELS, installedTargets } from '../../state/ide';
@@ -65,6 +65,25 @@ function FamilyCell({ account, family, now }: { account: Account; family: Family
           </div>
         );
       })}
+    </td>
+  );
+}
+
+function RegionCell({ account, onOpenCountry }: { account: Account; onOpenCountry: () => void }) {
+  const view = accountRegionDisplay(account);
+  const toneClass = view.tone === 'muted' ? 'muted' : `tone-${view.tone}`;
+  return (
+    <td className="acct-table__region">
+      <button
+        type="button"
+        className={`region-pill ${toneClass}`}
+        title={view.title}
+        aria-label={`查看 ${account.email} 所属地区（${view.text}）`}
+        onClick={onOpenCountry}
+      >
+        <span>{view.text}</span>
+        <Icon name="external" size={11} />
+      </button>
     </td>
   );
 }
@@ -218,6 +237,12 @@ export function AccountTableRow({ account, now, selected, current, onSelect }: R
           </div>
         </div>
       </td>
+      <RegionCell
+        account={account}
+        onOpenCountry={() => {
+          void openCountryPage(account.email);
+        }}
+      />
       {FAMILIES.map((family) => (
         <FamilyCell key={family} account={account} family={family} now={now} />
       ))}

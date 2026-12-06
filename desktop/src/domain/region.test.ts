@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { account } from '../bridge/mock-data';
-import { countryPageUrl, latestEgressRegion, regionOf } from './region';
+import { accountRegionDisplay, countryPageUrl, latestEgressRegion, regionLabel, regionOf } from './region';
 import type { Quota } from './types';
 
 describe('regionOf', () => {
@@ -47,5 +47,29 @@ describe('latestEgressRegion', () => {
   it('returns null when no account reports a region_code', () => {
     expect(latestEgressRegion([account('a@gmail.com')])).toBeNull();
     expect(latestEgressRegion([])).toBeNull();
+  });
+});
+
+describe('regionLabel & accountRegionDisplay', () => {
+  it('formats ISO region codes and falls back cleanly', () => {
+    expect(regionLabel('us')).toContain('US');
+    expect(regionLabel('')).toBe('');
+    expect(regionLabel(undefined)).toBe('');
+  });
+
+  it('describes restricted, detected, and unknown regions', () => {
+    const restricted = accountRegionDisplay(
+      account('a@gmail.com', { region_code: 'HK', quota: { state: 'unsupported_region' } }),
+    );
+    expect(restricted.tone).toBe('low');
+    expect(restricted.text).toContain('受限');
+
+    const ok = accountRegionDisplay(account('b@gmail.com', { region_code: 'US', quota: { state: 'ok' } }));
+    expect(ok.tone).toBe('good');
+    expect(ok.text).toContain('US');
+
+    const unknown = accountRegionDisplay(account('c@gmail.com', { quota: { state: 'unknown' } }));
+    expect(unknown.tone).toBe('muted');
+    expect(unknown.text).toBe('查看地区');
   });
 });
