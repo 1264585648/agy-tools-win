@@ -351,7 +351,7 @@ def import_accounts(
     places: Places | None = None,
     accounts_file: Path = ACCOUNTS_FILE,
 ) -> list[str]:
-    """Save the chosen new candidates (all of them when `emails` is None) to the pool."""
+    """Save the chosen discovered candidates (all non-pooled ones when `emails` is None)."""
     store = store or AccountStore()
     places = places or Places.locate()
     wanted = None if emails is None else {email.lower() for email in emails}
@@ -359,7 +359,7 @@ def import_accounts(
     with store.locked():
         merged = merge(find_all(store, places), load_accounts(accounts_file))
         for candidate, best in merged:
-            if candidate.status != STATUS_NEW:
+            if candidate.status == STATUS_IN_POOL:
                 continue
             if wanted is not None and candidate.email.lower() not in wanted:
                 continue

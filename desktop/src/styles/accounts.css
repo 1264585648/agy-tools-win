@@ -37,7 +37,7 @@
   background: var(--bg-sunken);
 }
 .discovered__row--blocked {
-  opacity: 0.55;
+  border: 1px solid color-mix(in srgb, var(--low) 28%, transparent);
 }
 .discovered__who {
   display: flex;

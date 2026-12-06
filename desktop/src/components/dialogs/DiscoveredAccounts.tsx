@@ -16,7 +16,7 @@ import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 
 export function importableCount(discovered: readonly DiscoveredAccount[]): number {
-  return discovered.filter((item) => item.status === 'new').length;
+  return discovered.filter((item) => item.status !== 'in_pool').length;
 }
 
 function DiscoveredRow({ item }: { item: DiscoveredAccount }) {
@@ -35,14 +35,12 @@ function DiscoveredRow({ item }: { item: DiscoveredAccount }) {
           {item.tier && <span className="discovered__tier">{item.tier}</span>}
         </span>
         <span className="discovered__source">
-          {blocked ? item.reason : `来自 ${item.sources.join('、')}`}
+          {blocked ? `${item.reason} · 来自 ${item.sources.join('、')}` : `来自 ${item.sources.join('、')}`}
         </span>
       </div>
-      {!blocked && (
-        <Button small disabled={importing} onClick={() => void importDiscovered([item.email])}>
-          导入
-        </Button>
-      )}
+      <Button small disabled={importing} onClick={() => void importDiscovered([item.email])}>
+        导入
+      </Button>
     </li>
   );
 }

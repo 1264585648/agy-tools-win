@@ -54,7 +54,7 @@ def _choose(current: str, accounts: Sequence[str]) -> str | None:
 _STATUS_LABELS = {
     discovery.STATUS_NEW: "可导入",
     discovery.STATUS_IN_POOL: "已在账号池",
-    discovery.STATUS_BLOCKED: "不可导入",
+    discovery.STATUS_BLOCKED: "状态异常（可导入）",
 }
 
 

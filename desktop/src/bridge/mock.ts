@@ -180,7 +180,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
       const pooled = new Set(snapshot.accounts.map((item) => item.email));
       const chosen = discovered.filter(
         (item) =>
-          item.status === 'new' &&
+          item.status !== 'in_pool' &&
           !pooled.has(item.email) &&
           (emails === null || emails.includes(item.email)),
       );

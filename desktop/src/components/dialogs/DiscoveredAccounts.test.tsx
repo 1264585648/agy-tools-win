@@ -46,16 +46,16 @@ beforeEach(() => {
 });
 
 describe('DiscoveredAccounts', () => {
-  it('offers new accounts, explains blocked ones and hides those already here', async () => {
+  it('offers new and blocked accounts for import while hiding those already here', async () => {
     const { section } = await openDialog();
 
-    expect(within(section).getByText('在本机发现 2 个可导入的账号')).toBeInTheDocument();
+    expect(within(section).getByText('在本机发现 3 个可导入的账号')).toBeInTheDocument();
     expect(within(section).queryByText('alice@gmail.com')).not.toBeInTheDocument();
     expect(within(row(section, 'erin@gmail.com')).getByText('来自 Antigravity Tools、agy 当前登录'))
       .toBeInTheDocument();
     const blocked = row(section, 'mallory@gmail.com');
-    expect(within(blocked).getByText('账号已被封禁或停用')).toBeInTheDocument();
-    expect(within(blocked).queryByRole('button', { name: '导入' })).not.toBeInTheDocument();
+    expect(within(blocked).getByText(/账号已被封禁或停用/)).toBeInTheDocument();
+    expect(within(blocked).getByRole('button', { name: '导入' })).toBeInTheDocument();
   });
 
   it('imports one account and stops offering it', async () => {
@@ -68,17 +68,18 @@ describe('DiscoveredAccounts', () => {
     });
     expect(pooled()).not.toContain('erin@gmail.com');
     expect(useUi.getState().toasts.map((toast) => toast.message)).toContain('已导入 1 个账号');
-    expect(within(section).getByText('在本机发现 1 个可导入的账号')).toBeInTheDocument();
+    expect(within(section).getByText('在本机发现 2 个可导入的账号')).toBeInTheDocument();
   });
 
-  it('imports everything new at once', async () => {
+  it('imports everything discovered at once, including blocked accounts', async () => {
     const { section, user } = await openDialog();
 
     await user.click(within(section).getByRole('button', { name: '全部导入' }));
 
     await waitFor(() => {
-      expect(pooled()).toEqual(expect.arrayContaining(['erin@gmail.com', 'frank@gmail.com']));
+      expect(pooled()).toEqual(
+        expect.arrayContaining(['erin@gmail.com', 'frank@gmail.com', 'mallory@gmail.com']),
+      );
     });
-    expect(pooled()).not.toContain('mallory@gmail.com');
   });
 });

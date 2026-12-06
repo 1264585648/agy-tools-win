@@ -142,25 +142,28 @@ class DiscoverAndImportTest(unittest.TestCase):
         text = json.dumps([c.to_json() for c in self._discover().values()])
         self.assertNotIn("rt-", text)
 
-    def test_import_takes_the_freshest_login_and_skips_the_rest(self) -> None:
+    def test_import_takes_the_freshest_login_and_allows_banned_accounts(self) -> None:
         imported = discovery.import_accounts(
             ["new@x.com", "banned@x.com", "pooled@x.com"],
             self.store,
             self.places,
             self.accounts_file,
         )
-        self.assertEqual(imported, ["new@x.com"])
+        self.assertEqual(imported, ["banned@x.com", "new@x.com"])
         backup = self.store.backup_raw("new@x.com")
         assert backup is not None
         self.assertEqual(parse_login(backup).refresh_token, "rt-newer")
-        self.assertEqual(load_accounts(self.accounts_file), ["pooled@x.com", "new@x.com"])
+        self.assertEqual(
+            load_accounts(self.accounts_file), ["pooled@x.com", "banned@x.com", "new@x.com"]
+        )
 
-    def test_import_all_brings_every_new_account_and_is_repeatable(self) -> None:
+    def test_import_all_brings_every_non_pooled_account_and_is_repeatable(self) -> None:
         first = discovery.import_accounts(None, self.store, self.places, self.accounts_file)
-        self.assertEqual(first, ["live@x.com", "new@x.com"])
+        self.assertEqual(first, ["banned@x.com", "live@x.com", "new@x.com"])
         again = discovery.import_accounts(None, self.store, self.places, self.accounts_file)
         self.assertEqual(again, [])
         self.assertEqual(self._discover()["live@x.com"].status, discovery.STATUS_IN_POOL)
+        self.assertEqual(self._discover()["banned@x.com"].status, discovery.STATUS_IN_POOL)
 
 
 if __name__ == "__main__":
