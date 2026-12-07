@@ -22,7 +22,7 @@ import { localPart } from '../domain/format';
 import { assignColors } from '../domain/palette';
 import type { ColorAssignments } from '../domain/palette';
 import { hasDueAccount, healthOf, needsAutoRefresh, staleReason } from '../domain/quota';
-import { countryPageUrl } from '../domain/region';
+import { countryPageUrl, regionLabel } from '../domain/region';
 import { traySummary } from '../domain/tray';
 import type { Account, AccountsSnapshot, DiscoveredAccount } from '../domain/types';
 import { loadColors, saveColors } from './prefs';
@@ -55,6 +55,10 @@ interface AccountsState {
   setMeta: (email: string, tags: string[], note: string, country?: string) => Promise<boolean>;
   /** Opens Google's page naming the country the account is associated with. */
   openCountryPage: (email: string) => Promise<void>;
+  /** Manual-trigger in-app WebView2 Policy country check (falls back to external browser). */
+  checkCountry: (email: string) => Promise<void>;
+  /** Persists a Policy country detected by the in-app WebView2 checker. */
+  applyDetectedCountry: (email: string, country: string) => Promise<void>;
   /** Logins found elsewhere on this machine, as of the last look. */
   discovered: DiscoveredAccount[];
   importing: boolean;
@@ -260,6 +264,28 @@ export const useAccounts = create<AccountsState>()((set, get) => {
         await getBridge().openUrl(countryPageUrl(email));
       } catch {
         useUi.getState().notify('没能打开链接', 'error');
+      }
+    },
+
+    checkCountry: async (email) => {
+      const bridge = getBridge();
+      if (!bridge.checkAccountCountry) {
+        await get().openCountryPage(email);
+        return;
+      }
+      try {
+        await bridge.checkAccountCountry(email);
+      } catch (error) {
+        useUi.getState().notify(errorMessage(error), 'error');
+      }
+    },
+
+    applyDetectedCountry: async (email, country) => {
+      const current = accountOf(get().snapshot, email);
+      if (!current) return;
+      const saved = await get().setMeta(email, current.tags ?? [], current.note ?? '', country);
+      if (saved) {
+        useUi.getState().notify(`已检测到 ${email} 的归属地：${regionLabel(country)}`, 'success');
       }
     },
 

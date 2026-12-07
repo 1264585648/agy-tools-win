@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from agylib.discovery import Places
-from agylib.quota import AccountQuota, parse_usage
+from agylib.quota import BANNED_REFUSAL, AccountQuota, parse_usage
 
 # Antigravity Tools refreshes every 15 minutes by default.
 AUTO_MAX_AGE_SECONDS = 20 * 60
@@ -43,12 +43,36 @@ def quota_from_record(
 ) -> ToolsQuota | None:
     """The account's quota as agy's /usage would report it; None when there is none usable."""
     quota = record.get("quota")
-    if not isinstance(quota, dict) or quota.get("is_forbidden"):
+    if not isinstance(quota, dict):
         return None
     fetched = quota.get("last_updated")
-    groups = quota.get("quota_groups")
     if isinstance(fetched, bool) or not isinstance(fetched, int | float):
         return None
+    raw_tier = quota.get("raw_tier")
+    tier_id = raw_tier if isinstance(raw_tier, str) and raw_tier else ""
+    base_tier = {
+        "tier_id": tier_id or (previous.tier_id if previous else ""),
+        "tier_name": previous.tier_name if previous and not tier_id else "",
+        "region_code": previous.region_code if previous else "",
+    }
+    reason_text = " ".join(
+        str(v)
+        for v in (record.get("banned_reason"), record.get("banned_code"), quota.get("forbidden_reason"))
+        if isinstance(v, str)
+    )
+    if record.get("banned") or (quota.get("is_forbidden") and BANNED_REFUSAL.search(reason_text)):
+        return ToolsQuota(AccountQuota("banned", **base_tier), float(fetched))
+    if record.get("validation_blocked") or quota.get("is_forbidden"):
+        verify = record.get("validation_url")
+        return ToolsQuota(
+            AccountQuota(
+                "ineligible",
+                message=verify if isinstance(verify, str) else "",
+                **base_tier,
+            ),
+            float(fetched),
+        )
+    groups = quota.get("quota_groups")
     if not isinstance(groups, list) or not groups:
         return None
     report = {

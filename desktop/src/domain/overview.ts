@@ -26,6 +26,21 @@ export const FILTER_LABELS: Record<AccountFilter, string> = {
   problem: '异常',
 };
 
+export type TierFilter = 'all' | 'ultra' | 'pro' | 'free';
+
+export const TIER_FILTER_LABELS: Record<TierFilter, string> = {
+  all: '全部等级',
+  ultra: 'Ultra',
+  pro: 'Pro',
+  free: 'Free',
+};
+
+function matchesTier(account: Account, tier: TierFilter): boolean {
+  if (tier === 'all') return true;
+  const text = `${account.tier?.id ?? ''} ${account.tier?.name ?? ''}`.toLowerCase();
+  return text.includes(tier);
+}
+
 function isLow(account: Account, now: number): boolean {
   if (healthOf(account) !== 'ok') return false;
   const left = remaining(account.quota, null, now);
@@ -50,6 +65,7 @@ export function filterAccounts(
   query: string,
   filter: AccountFilter,
   now: number,
+  tierFilter: TierFilter = 'all',
 ): Account[] {
   const needle = query.trim().toLowerCase();
   const found = (account: Account) =>
@@ -60,7 +76,12 @@ export function filterAccounts(
       account.note ?? '',
       ...(account.tags ?? []),
     ].some((text) => text.toLowerCase().includes(needle));
-  return accounts.filter((account) => (needle === '' || found(account)) && matches(account, filter, now));
+  return accounts.filter(
+    (account) =>
+      (needle === '' || found(account)) &&
+      matches(account, filter, now) &&
+      matchesTier(account, tierFilter),
+  );
 }
 
 export type AccountSort = 'list' | 'left' | 'gemini' | 'claude' | 'tier' | 'email';

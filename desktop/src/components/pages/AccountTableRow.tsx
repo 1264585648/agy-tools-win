@@ -93,8 +93,17 @@ function StatusCell({ account }: { account: Account }) {
   const stale = staleReason(account.quota);
   if (health === 'ok' && stale === null) return <td className="acct-table__status tone-good">正常</td>;
   const text = health === 'ok' ? (stale?.badge ?? '') : HEALTH_TEXT[health];
-  const hint = health === 'region' ? RESTRICTED_NOTE : stale?.detail;
-  const urgent = health === 'login' || health === 'region' || stale?.suggestRelogin === true;
+  const hint =
+    health === 'region'
+      ? RESTRICTED_NOTE
+      : health === 'banned'
+        ? '该账号已被 Google 封禁或停用 Antigravity 服务。'
+        : stale?.detail;
+  const urgent =
+    health === 'login' ||
+    health === 'banned' ||
+    health === 'region' ||
+    stale?.suggestRelogin === true;
   return (
     <td className={`acct-table__status ${urgent ? 'tone-low' : 'tone-warn'}`} title={hint}>
       {text}
@@ -154,6 +163,7 @@ export function AccountTableRow({ account, now, selected, current, onSelect }: R
   const refreshQuota = useAccounts((state) => state.refreshQuota);
   const remove = useAccounts((state) => state.remove);
   const openCountryPage = useAccounts((state) => state.openCountryPage);
+  const checkCountry = useAccounts((state) => state.checkCountry);
   const openDialog = useUi((state) => state.open);
   const [confirming, setConfirming] = useState(false);
   const health = healthOf(account);
@@ -240,7 +250,7 @@ export function AccountTableRow({ account, now, selected, current, onSelect }: R
       <RegionCell
         account={account}
         onOpenCountry={() => {
-          void openCountryPage(account.email);
+          void checkCountry(account.email);
         }}
       />
       {FAMILIES.map((family) => (

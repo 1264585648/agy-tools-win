@@ -26,6 +26,13 @@ export function connect(bridge: Bridge): Unsubscribe {
       useAccounts.getState().handleRefresh(event);
     }),
     bridge.onMenu(handleMenu),
+    ...(bridge.onCountryDetected
+      ? [
+          bridge.onCountryDetected(({ email, country }) => {
+            void useAccounts.getState().applyDetectedCountry(email, country);
+          }),
+        ]
+      : []),
   ];
   return () => {
     subscriptions.forEach((unsubscribe) => {

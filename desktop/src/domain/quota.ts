@@ -71,7 +71,7 @@ export function toneOf(pct: number | null): Tone {
   return pct >= LOW_PCT ? 'warn' : 'low';
 }
 
-export type AccountHealth = 'ok' | 'pending' | 'login' | 'region' | 'unavailable' | 'unreachable';
+export type AccountHealth = 'ok' | 'pending' | 'login' | 'banned' | 'region' | 'unavailable' | 'unreachable';
 
 export function healthOf(account: Account): AccountHealth {
   if (!account.has_login) return 'login';
@@ -83,6 +83,8 @@ export function healthOf(account: Account): AccountHealth {
     case 'no_keychain':
     case 'auth_failed':
       return 'login';
+    case 'banned':
+      return 'banned';
     case 'unsupported_region':
       return 'region';
     case 'ineligible':
@@ -97,13 +99,14 @@ export function healthOf(account: Account): AccountHealth {
 export const HEALTH_TEXT: Record<Exclude<AccountHealth, 'ok'>, string> = {
   pending: '正在获取额度',
   login: '需要重新登录',
+  banned: '已封禁',
   region: '地区受限',
   unavailable: '暂无使用资格',
   unreachable: '暂时无法获取额度',
 };
 
 /** Health values that rule an account out: a session pinned to it would be refused. */
-const REFUSED: readonly AccountHealth[] = ['login', 'region', 'unavailable'];
+const REFUSED: readonly AccountHealth[] = ['login', 'banned', 'region', 'unavailable'];
 
 /** Whether the account can be used right now (Google has not refused it). */
 export function selectable(account: Account): boolean {
@@ -167,6 +170,7 @@ function accountNeedsProbe(account: Account, nowMs: number): boolean {
   const ageMs = nowMs - checkedMs;
   if (quota.failure !== undefined) return ageMs >= retryDelayMs(quota.failures ?? 1);
   switch (quota.state) {
+    case 'banned':
     case 'ineligible':
     case 'unsupported_region':
       return ageMs >= REFUSAL_TTL_MS;

@@ -23,8 +23,14 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { ageLabel } from '../../domain/format';
-import { FILTER_LABELS, SORT_LABELS, filterAccounts, sortAccounts } from '../../domain/overview';
-import type { AccountFilter, AccountSort } from '../../domain/overview';
+import {
+  FILTER_LABELS,
+  SORT_LABELS,
+  TIER_FILTER_LABELS,
+  filterAccounts,
+  sortAccounts,
+} from '../../domain/overview';
+import type { AccountFilter, AccountSort, TierFilter } from '../../domain/overview';
 import { FAMILIES, FAMILY_LABEL } from '../../domain/quota';
 import { latestEgressRegion } from '../../domain/region';
 import { useAccounts } from '../../state/accounts';
@@ -64,14 +70,15 @@ export function AccountsPage() {
   const now = useNow(30_000);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<AccountFilter>('all');
+  const [tierFilter, setTierFilter] = useState<TierFilter>('all');
   const [sort, setSort] = useState<AccountSort>('list');
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const clients = useAccounts((state) => state.snapshot?.clients);
   const preferred = useSettings((state) => state.switchTarget);
   const current = currentEmailOf(clients, preferred);
   const shown = useMemo(
-    () => sortAccounts(filterAccounts(accounts, query, filter, now), sort, now),
-    [accounts, query, filter, sort, now],
+    () => sortAccounts(filterAccounts(accounts, query, filter, now, tierFilter), sort, now),
+    [accounts, query, filter, tierFilter, sort, now],
   );
   const egress = latestEgressRegion(accounts);
 
@@ -179,6 +186,23 @@ export function AccountsPage() {
               </button>
             ))}
           </div>
+          <label className="acct-toolbar__sort">
+            <span className="muted">会员</span>
+            <select
+              className="select"
+              aria-label="筛选会员等级"
+              value={tierFilter}
+              onChange={(event) => {
+                setTierFilter(event.target.value as TierFilter);
+              }}
+            >
+              {(Object.keys(TIER_FILTER_LABELS) as TierFilter[]).map((key) => (
+                <option key={key} value={key}>
+                  {TIER_FILTER_LABELS[key]}
+                </option>
+              ))}
+            </select>
+          </label>
           <label className="acct-toolbar__sort">
             <span className="muted">排序</span>
             <select

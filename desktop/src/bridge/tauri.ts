@@ -55,6 +55,7 @@ interface Commands {
   start_add_account: { args: undefined; result: undefined };
   submit_auth_code: { args: { code: string }; result: undefined };
   cancel_add_account: { args: undefined; result: undefined };
+  check_account_country: { args: { email: string }; result: undefined };
   quit_app: { args: undefined; result: undefined };
   show_main: { args: undefined; result: undefined };
   update_tray: { args: { summary: TraySummary }; result: undefined };
@@ -86,6 +87,7 @@ interface Events {
   'add-account': AddAccountEvent;
   menu: MenuAction;
   'tray-sync': null;
+  'country-detected': { email: string; country: string };
 }
 
 function subscribe<K extends keyof Events>(
@@ -130,6 +132,7 @@ export const tauriBridge: Bridge = {
   openClient: (target, email, launch) =>
     call('open_client', { target, email: email ?? null, launch: launch ?? null }),
   openUrl: (url) => openUrl(url),
+  checkAccountCountry: (email) => call('check_account_country', { email }),
 
   startRefresh: (force, email) => call('start_refresh', { force, email: email ?? null }),
   startAddAccount: () => call('start_add_account'),
@@ -149,4 +152,5 @@ export const tauriBridge: Bridge = {
   }),
   onAddAccount: (handler) => subscribe('add-account', handler),
   onMenu: (handler) => subscribe('menu', handler),
+  onCountryDetected: (handler) => subscribe('country-detected', handler),
 };

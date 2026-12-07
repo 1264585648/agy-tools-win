@@ -47,7 +47,14 @@ from agylib.google_api import (
     Transport,
     refresh_access_token,
 )
-from agylib.quota import REGION_REFUSAL, VERIFY_URL, AccountQuota, parse_usage
+from agylib.quota import (
+    BANNED_REFUSAL,
+    REGION_REFUSAL,
+    VALIDATION_REFUSAL,
+    VERIFY_URL,
+    AccountQuota,
+    parse_usage,
+)
 
 _DAILY = "https://daily-cloudcode-pa.googleapis.com"
 _SANDBOX = "https://daily-cloudcode-pa.sandbox.googleapis.com"
@@ -111,7 +118,9 @@ def _refusal(text: str, meta: CloudMeta) -> AccountQuota | None:
     tier = {"tier_id": meta.tier_id, "tier_name": meta.tier_name, "region_code": meta.region_code}
     if REGION_REFUSAL.search(lowered) or "unsupported_location" in lowered:
         return AccountQuota("unsupported_region", **tier)
-    if "not eligible" in lowered or "ineligible" in lowered:
+    if BANNED_REFUSAL.search(text):
+        return AccountQuota("banned", **tier)
+    if VALIDATION_REFUSAL.search(text) or "not eligible" in lowered or "ineligible" in lowered:
         found = VERIFY_URL.search(text)
         return AccountQuota("ineligible", message=found.group(0) if found else "", **tier)
     return None
@@ -124,6 +133,9 @@ def _failed(reply: HttpReply, meta: CloudMeta) -> AccountQuota:
         return refused
     if reply.status == 401:
         return AccountQuota("auth_failed")
+    if reply.status == 403:
+        tier = {"tier_id": meta.tier_id, "tier_name": meta.tier_name, "region_code": meta.region_code}
+        return AccountQuota("ineligible", **tier)
     raise _UndecidedError(f"Cloud Code answered HTTP {reply.status}")
 
 
@@ -156,20 +168,37 @@ def usage_report(payload: object) -> str:
     return json.dumps({"command": {"data": {"groups": converted}}})
 
 
-def _models_meta(transport: Transport, token: str, project: object, meta: CloudMeta) -> CloudMeta:
-    """`meta` plus the model list; unchanged when Cloud Code does not give one."""
+def _models_meta(
+    transport: Transport, token: str, project: object, meta: CloudMeta
+) -> tuple[CloudMeta, AccountQuota | None]:
+    """`meta` plus the model list; also catches 403 / TOS_VIOLATION refusals."""
     reply = _call(transport, token, "fetchAvailableModels", {"project": project} if project else {})
-    payload = reply.json() if reply.ok else None
+    if not reply.ok:
+        refused = _refusal(reply.text(), meta)
+        if refused is not None:
+            return meta, refused
+        if reply.status == 403:
+            tier = {
+                "tier_id": meta.tier_id,
+                "tier_name": meta.tier_name,
+                "region_code": meta.region_code,
+            }
+            return meta, AccountQuota("ineligible", **tier)
+        return meta, None
+    payload = reply.json()
     if not isinstance(payload, dict):
-        return meta
+        return meta, None
     default_model, tags = parse_available_models(payload)
-    return CloudMeta(
-        meta.tier_id,
-        meta.tier_name,
-        meta.region_code,
-        default_model,
-        tags,
-        parse_agent_models(payload),
+    return (
+        CloudMeta(
+            meta.tier_id,
+            meta.tier_name,
+            meta.region_code,
+            default_model,
+            tags,
+            parse_agent_models(payload),
+        ),
+        None,
     )
 
 
@@ -199,9 +228,14 @@ def _ask(transport: Transport, raw_login: str) -> DirectAnswer:
     info = _call(transport, token, "fetchUserInfo", {"project": project} if project else {})
     region = parse_user_info(info.json()) if info.ok else ""
     meta = CloudMeta(tier_id, tier_name, region)
-    if not tier_id and isinstance(assist, dict) and assist.get("ineligibleTiers"):
-        refused = _refusal(loaded.text(), meta)
-        return DirectAnswer(refused or AccountQuota("ineligible", region_code=region), meta)
+    if isinstance(assist, dict) and assist.get("ineligibleTiers"):
+        refused = _refusal(json.dumps(assist["ineligibleTiers"]), meta)
+        if refused is not None or not tier_id:
+            return DirectAnswer(
+                refused
+                or AccountQuota("ineligible", tier_id=tier_id, tier_name=tier_name, region_code=region),
+                meta,
+            )
 
     summary = _call(
         transport, token, "retrieveUserQuotaSummary", {"project": project} if project else {}
@@ -211,7 +245,9 @@ def _ask(transport: Transport, raw_login: str) -> DirectAnswer:
     usage = parse_usage(usage_report(summary.json()))
     if usage is None:
         raise _UndecidedError("quota summary has no limits this module understands")
-    meta = _models_meta(transport, token, project, meta)
+    meta, models_refused = _models_meta(transport, token, project, meta)
+    if models_refused is not None:
+        return DirectAnswer(models_refused, meta)
     quota = AccountQuota(
         "ok",
         usage.buckets(),

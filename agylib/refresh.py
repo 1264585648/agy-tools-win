@@ -41,13 +41,13 @@ from agylib.cloud_relay import CloudMeta
 from agylib.cloudcode import DirectAnswer, DirectQuotaSource
 from agylib.paths import MODELS_CACHE, QUOTA_CACHE
 from agylib.probe import AbortCheck, AgyResult, query_models, query_usage
-from agylib.quota import REGION_REFUSAL, VERIFY_URL, AccountQuota, parse_usage
+from agylib.quota import BANNED_REFUSAL, REGION_REFUSAL, VERIFY_URL, AccountQuota, parse_usage
 from agylib.termination import exit_on_termination
 from agylib.tools_quota import AUTO_MAX_AGE_SECONDS, FORCED_MAX_AGE_SECONDS, ToolsQuotaSource
 from agylib.usage_cache import UsageCache, needs_probe
 
 # Answers that prove the network reaches Google: failures next to them are worth a retry.
-_REACHED_GOOGLE = frozenset({"ok", "ineligible", "unsupported_region"})
+_REACHED_GOOGLE = frozenset({"ok", "banned", "ineligible", "unsupported_region"})
 _REGION_REFUSAL, _VERIFY_URL = REGION_REFUSAL, VERIFY_URL
 
 
@@ -96,6 +96,10 @@ def quota_from_result(result: AgyResult) -> AccountQuota:
     if _REGION_REFUSAL.search(lowered):
         return AccountQuota(
             "unsupported_region", tier_id=tier_id, tier_name=tier_name, region_code=region_code
+        )
+    if BANNED_REFUSAL.search(result.stderr):
+        return AccountQuota(
+            "banned", tier_id=tier_id, tier_name=tier_name, region_code=region_code
         )
     if "not eligible" in lowered:
         verify_match = _VERIFY_URL.search(result.stderr)

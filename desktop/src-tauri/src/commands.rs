@@ -22,7 +22,7 @@ use crate::stream::{Kind, Started, Streams};
 use crate::updater::{self, UpdateInfo, Updater};
 use serde_json::{json, Value};
 use std::time::Duration;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 async fn blocking<T, F>(job: F) -> Result<T, String>
 where
@@ -255,6 +255,125 @@ pub fn submit_auth_code(streams: State<'_, Streams>, code: String) -> Result<(),
 #[tauri::command]
 pub fn cancel_add_account(streams: State<'_, Streams>) {
     streams.send(Kind::AddAccount, &json!({ "cmd": "cancel" }));
+}
+
+const COUNTRY_CHECK_LABEL: &str = "country-check";
+const COUNTRY_TITLE_PREFIX: &str = "__AGY_COUNTRY__:";
+
+fn percent_encode_component(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for byte in input.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+/// Manual-trigger Policy country checker: opens Google's country-association page in a child
+/// WebView2 window (reusing its persistent Google session cookies), reads the associated country
+/// automatically once rendered, emits `country-detected`, and closes itself.
+#[tauri::command]
+pub async fn check_account_country(app: AppHandle, email: String) -> Result<(), String> {
+    let trimmed = email.trim().to_string();
+    if trimmed.is_empty() {
+        return Err("缺少账号邮箱".to_string());
+    }
+    if let Some(existing) = app.get_webview_window(COUNTRY_CHECK_LABEL) {
+        let _ = existing.close();
+    }
+    let raw_url = format!(
+        "https://policies.google.com/country-association-form?source=policies-site&pageId=none&authuser={}",
+        percent_encode_component(&trimmed)
+    );
+    let url = tauri::Url::parse(&raw_url).map_err(|_| "无法构造归属地页面地址".to_string())?;
+    let init_script = r#"
+(function () {
+  if (location.hostname !== 'policies.google.com') return;
+  const MAP = {
+    'united states': 'US', '美国': 'US', '美國': 'US',
+    'japan': 'JP', '日本': 'JP',
+    'singapore': 'SG', '新加坡': 'SG',
+    'taiwan': 'TW', '台湾': 'TW', '台灣': 'TW', '中国台湾': 'TW',
+    'hong kong': 'HK', '香港': 'HK', '中国香港': 'HK',
+    'united kingdom': 'GB', '英国': 'GB', '英國': 'GB',
+    'germany': 'DE', '德国': 'DE', '德國': 'DE',
+    'canada': 'CA', '加拿大': 'CA',
+    'australia': 'AU', '澳大利亚': 'AU', '澳洲': 'AU',
+    'south korea': 'KR', 'korea': 'KR', '韩国': 'KR', '韓國': 'KR',
+    'france': 'FR', '法国': 'FR', '法國': 'FR',
+    'india': 'IN', '印度': 'IN',
+    'netherlands': 'NL', '荷兰': 'NL',
+    'turkey': 'TR', 'türkiye': 'TR', '土耳其': 'TR',
+    'brazil': 'BR', '巴西': 'BR',
+    'argentina': 'AR', '阿根廷': 'AR',
+    'philippines': 'PH', '菲律宾': 'PH',
+    'indonesia': 'ID', '印度尼西亚': 'ID', '印尼': 'ID',
+    'vietnam': 'VN', '越南': 'VN',
+    'malaysia': 'MY', '马来西亚': 'MY',
+    'thailand': 'TH', '泰国': 'TH',
+    'china': 'CN', '中国': 'CN', '中国大陆': 'CN'
+  };
+  function normalize(raw) {
+    const cleaned = (raw || '').replace(/[\r\n]+/g, ' ').replace(/[。\.]+$/, '').trim();
+    if (!cleaned || cleaned.length > 48) return '';
+    return MAP[cleaned.toLowerCase()] || cleaned;
+  }
+  function extract() {
+    const text = (document.body && document.body.innerText) || '';
+    if (!text) return '';
+    const patterns = [
+      /(?:当前关联的国家\/地区|与您的账号关联的国家\/地区|关联的国家\/地区|国家\/地区)[：:\s]+([^\n。]+)/,
+      /(?:Country associated with your account|Current country\/region|Country\/region)\s*[:：]\s*([^\n.]+)/i,
+      /(?:your account is associated with|associated with)\s+([A-Z][A-Za-z\s]{2,36})/i
+    ];
+    for (const re of patterns) {
+      const m = text.match(re);
+      if (m && m[1]) {
+        const hit = normalize(m[1]);
+        if (hit) return hit;
+      }
+    }
+    return '';
+  }
+  let tries = 0;
+  const timer = setInterval(() => {
+    tries += 1;
+    const country = extract();
+    if (country) {
+      clearInterval(timer);
+      document.title = '__AGY_COUNTRY__:' + country;
+    } else if (tries >= 45) {
+      clearInterval(timer);
+    }
+  }, 400);
+})();
+"#;
+
+    let app_for_event = app.clone();
+    let email_for_event = trimmed.clone();
+    WebviewWindowBuilder::new(&app, COUNTRY_CHECK_LABEL, WebviewUrl::External(url))
+        .title(format!("检测归属地 - {trimmed}"))
+        .inner_size(560.0, 660.0)
+        .center()
+        .initialization_script(init_script)
+        .on_document_title_changed(move |window, title| {
+            if let Some(country) = title.strip_prefix(COUNTRY_TITLE_PREFIX) {
+                let value = country.trim();
+                if !value.is_empty() {
+                    let _ = app_for_event.emit(
+                        "country-detected",
+                        json!({ "email": email_for_event, "country": value }),
+                    );
+                    let _ = window.close();
+                }
+            }
+        })
+        .build()
+        .map_err(|err| format!("无法打开归属地检测窗口：{err}"))?;
+    Ok(())
 }
 
 #[tauri::command]

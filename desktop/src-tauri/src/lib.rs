@@ -61,6 +61,7 @@ pub fn run() {
             commands::start_add_account,
             commands::submit_auth_code,
             commands::cancel_add_account,
+            commands::check_account_country,
             commands::quit_app,
             commands::update_tray,
             commands::show_main,

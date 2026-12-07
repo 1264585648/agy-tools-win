@@ -14,6 +14,7 @@ export type QuotaState =
   | 'unknown'
   | 'ok'
   | 'no_keychain'
+  | 'banned'
   | 'ineligible'
   | 'unsupported_region'
   | 'parse_err'

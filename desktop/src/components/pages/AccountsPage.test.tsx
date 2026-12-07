@@ -59,6 +59,14 @@ describe('AccountsPage', () => {
     expect(emailsShown()).toEqual(['bob.work@gmail.com', 'carol@gmail.com']);
     await user.click(screen.getByRole('button', { name: '异常' }));
     expect(emailsShown()).toEqual(['dave@gmail.com']);
+    await user.click(screen.getByRole('button', { name: '全部' }));
+
+    await user.selectOptions(screen.getByRole('combobox', { name: '筛选会员等级' }), 'ultra');
+    expect(emailsShown()).toEqual(['alice@gmail.com']);
+    await user.selectOptions(screen.getByRole('combobox', { name: '筛选会员等级' }), 'pro');
+    expect(emailsShown()).toEqual(['bob.work@gmail.com', 'dave@gmail.com']);
+    await user.selectOptions(screen.getByRole('combobox', { name: '筛选会员等级' }), 'free');
+    expect(emailsShown()).toEqual(['carol@gmail.com']);
   });
 
   it('exports the RT of the selected accounts, or of all of them when none is selected', async () => {

@@ -27,14 +27,23 @@ _WINDOW_LETTER = {"weekly": "w", "5h": "5"}
 _MEMBERS_PREFIX = "Models within this group: "
 # How Google's refusal for an unserved location reads in error text.
 REGION_REFUSAL = re.compile(r"not (?:currently )?available in your location")
+# How Google reports a TOS ban or disabled service.
+BANNED_REFUSAL = re.compile(
+    r"tos_violation|violation of terms of service|service has been disabled|"
+    r"account (?:has been )?suspended|account is disabled",
+    re.IGNORECASE,
+)
+# How Google reports a verification-blocked account.
+VALIDATION_REFUSAL = re.compile(r"validation_required|verify your account", re.IGNORECASE)
 # Google account verification link sometimes returned with "not eligible".
 VERIFY_URL = re.compile(r"https://accounts\.google\.com/[^\s\"'\\]+")
 
-# `unsupported_region` is Google saying the account's location is not served; `ineligible` is
-# any other refusal of the account.
+# `unsupported_region` is Google saying the account's location is not served; `banned` is
+# a TOS ban / disabled service; `ineligible` is any other refusal of the account.
 Status = Literal[
     "ok",
     "no_keychain",
+    "banned",
     "ineligible",
     "unsupported_region",
     "parse_err",
@@ -50,7 +59,7 @@ _STATUSES: frozenset[str] = frozenset(get_args(Status))
 FAILED_STATUSES: frozenset[str] = frozenset({"parse_err", "auth_failed", "timeout", "error"})
 # Google's refusal of the account itself. It follows the account (its country, its eligibility),
 # not the network, so asking again soon only gets the same answer.
-REFUSED_STATUSES: frozenset[str] = frozenset({"ineligible", "unsupported_region"})
+REFUSED_STATUSES: frozenset[str] = frozenset({"banned", "ineligible", "unsupported_region"})
 
 
 def family_of_group(name: str) -> str:

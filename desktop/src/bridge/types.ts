@@ -72,6 +72,8 @@ export interface Bridge {
   /** With `launch: false`, a client that is not running is switched but not started. */
   openClient: (target: ClientTarget, email?: string, launch?: boolean) => Promise<ClientOpenResult>;
   openUrl: (url: string) => Promise<void>;
+  /** Manual-trigger Policy country check in a child WebView2 window. */
+  checkAccountCountry?: (email: string) => Promise<void>;
 
   /** Progress arrives through `onRefresh`; the promise settles once the run has started. */
   startRefresh: (force: boolean, email?: string) => Promise<void>;
@@ -91,4 +93,5 @@ export interface Bridge {
   onTraySync?: (handler: () => void) => Unsubscribe;
   onAddAccount: (handler: (event: AddAccountEvent) => void) => Unsubscribe;
   onMenu: (handler: (action: MenuAction) => void) => Unsubscribe;
+  onCountryDetected?: (handler: (event: { email: string; country: string }) => void) => Unsubscribe;
 }

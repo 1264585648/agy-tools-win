@@ -70,8 +70,15 @@ class ConversionTest(unittest.TestCase):
         self.assertEqual(found.quota.region_code, "US")
         self.assertEqual(found.quota.tier_name, "Google AI Pro")
 
-    def test_forbidden_or_empty_quota_is_not_used(self) -> None:
-        self.assertIsNone(quota_from_record(record("a@x.com", is_forbidden=True)))
+    def test_forbidden_and_banned_records_report_refusal_while_empty_is_ignored(self) -> None:
+        forbidden = quota_from_record(record("a@x.com", is_forbidden=True))
+        assert forbidden is not None
+        self.assertEqual(forbidden.quota.status, "ineligible")
+
+        banned = quota_from_record({**record("b@x.com", is_forbidden=True), "banned": True})
+        assert banned is not None
+        self.assertEqual(banned.quota.status, "banned")
+
         self.assertIsNone(quota_from_record(record("a@x.com", quota_groups=[])))
         self.assertIsNone(quota_from_record({"email": "a@x.com"}))
 
