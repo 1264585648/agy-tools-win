@@ -73,10 +73,16 @@ class HttpReply:
 class Transport:
     """HTTPS requests through the configured proxy (or directly when there is none)."""
 
-    def __init__(self, proxy_url: str | None = None, timeout: float = DEFAULT_TIMEOUT_SECONDS):
+    def __init__(
+        self,
+        proxy_url: str | None = None,
+        timeout: float = DEFAULT_TIMEOUT_SECONDS,
+        retries: int = 2,
+    ):
         proxies = {"http": proxy_url, "https": proxy_url} if proxy_url else {}
         self._opener = urllib.request.build_opener(urllib.request.ProxyHandler(proxies))
         self._timeout = timeout
+        self._retries = max(0, retries)
 
     @classmethod
     def from_settings(cls) -> Transport:
@@ -89,17 +95,23 @@ class Transport:
         return self._send(urllib.request.Request(url, headers=headers, method="GET"))
 
     def _send(self, request: urllib.request.Request) -> HttpReply:
-        try:
-            with self._opener.open(request, timeout=self._timeout) as response:
-                return HttpReply(response.status, response.read())
-        except urllib.error.HTTPError as exc:
+        last_exc: Exception | None = None
+        for attempt in range(self._retries + 1):
             try:
-                return HttpReply(exc.code, exc.read() or b"")
-            except (OSError, http.client.HTTPException):
-                return HttpReply(exc.code, b"")
-        # URLError, timeouts, TLS failures, connections cut mid-answer
-        except (OSError, ValueError, http.client.HTTPException) as exc:
-            raise GoogleNetworkError(str(exc)) from exc
+                with self._opener.open(request, timeout=self._timeout) as response:
+                    return HttpReply(response.status, response.read())
+            except urllib.error.HTTPError as exc:
+                try:
+                    return HttpReply(exc.code, exc.read() or b"")
+                except (OSError, http.client.HTTPException):
+                    return HttpReply(exc.code, b"")
+            # URLError, timeouts, TLS EOF, connections cut mid-answer: retry briefly
+            except (OSError, ValueError, http.client.HTTPException) as exc:
+                last_exc = exc
+                if attempt < self._retries:
+                    time.sleep(0.4 * (attempt + 1))
+                    continue
+        raise GoogleNetworkError(str(last_exc)) from last_exc
 
 
 @dataclass(frozen=True)
