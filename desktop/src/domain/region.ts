@@ -56,41 +56,56 @@ export function regionLabel(code?: string): string {
   return normalized;
 }
 
+export const COMMON_COUNTRIES: readonly { code: string; label: string }[] = [
+  { code: 'US', label: '美国 (US)' },
+  { code: 'JP', label: '日本 (JP)' },
+  { code: 'SG', label: '新加坡 (SG)' },
+  { code: 'GB', label: '英国 (GB)' },
+  { code: 'DE', label: '德国 (DE)' },
+  { code: 'CA', label: '加拿大 (CA)' },
+  { code: 'TW', label: '台湾 (TW)' },
+  { code: 'HK', label: '香港 (HK)' },
+];
+
 export interface AccountRegionView {
   text: string;
   tone: Tone | 'muted';
   title: string;
 }
 
-/** What to show in an account's region cell / badge. */
+/**
+ * What to show in an account's region cell / badge.
+ * Never uses `account.region_code`, because Cloud Code `fetchUserInfo.regionCode` reflects
+ * the current network egress IP rather than the Google account's own Policy country.
+ */
 export function accountRegionDisplay(account: Account): AccountRegionView {
   const verdict = regionOf(account);
-  const label = regionLabel(account.region_code);
+  const label = regionLabel(account.country);
   if (verdict === 'restricted') {
     return {
       text: label ? `${label} · 受限` : '地区受限',
       tone: 'low',
-      title: `${RESTRICTED_NOTE} 点击在浏览器查看 Google 账号所属国家`,
+      title: `${RESTRICTED_NOTE} 点击在浏览器查看 Google 账号所属国家（Policy）`,
     };
   }
   if (label) {
     return {
       text: label,
       tone: verdict === 'supported' ? 'good' : 'muted',
-      title: `探测到的地区：${label}。点击在浏览器查看 Google 账号所属国家`,
+      title: `已记录的账号归属地：${label}。点击在浏览器核验 Google 账号所属国家（Policy）`,
     };
   }
   if (verdict === 'supported') {
     return {
-      text: '可用',
+      text: '可用 · 查归属地',
       tone: 'good',
-      title: '该账号地区可用。点击在浏览器查看 Google 账号所属国家',
+      title: 'Google API 不直接返回账号 Policy 国家，点击在浏览器查看，可在「编辑标签与备注」里记录',
     };
   }
   return {
-    text: '查看地区',
+    text: '查归属地',
     tone: 'muted',
-    title: '尚未探测到地区码。点击在浏览器查看 Google 账号所属国家',
+    title: 'Google API 不直接返回账号 Policy 国家，点击在浏览器查看，可在「编辑标签与备注」里记录',
   };
 }
 

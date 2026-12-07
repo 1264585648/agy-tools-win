@@ -57,19 +57,29 @@ describe('regionLabel & accountRegionDisplay', () => {
     expect(regionLabel(undefined)).toBe('');
   });
 
-  it('describes restricted, detected, and unknown regions', () => {
+  it('uses Policy country and ignores egress IP region_code', () => {
     const restricted = accountRegionDisplay(
-      account('a@gmail.com', { region_code: 'HK', quota: { state: 'unsupported_region' } }),
+      account('a@gmail.com', { country: 'HK', region_code: 'TW', quota: { state: 'unsupported_region' } }),
     );
     expect(restricted.tone).toBe('low');
     expect(restricted.text).toContain('受限');
+    expect(restricted.text).toContain('HK');
 
-    const ok = accountRegionDisplay(account('b@gmail.com', { region_code: 'US', quota: { state: 'ok' } }));
-    expect(ok.tone).toBe('good');
-    expect(ok.text).toContain('US');
+    const withCountry = accountRegionDisplay(
+      account('b@gmail.com', { country: 'US', region_code: 'CN', quota: { state: 'ok' } }),
+    );
+    expect(withCountry.tone).toBe('good');
+    expect(withCountry.text).toContain('US');
+    expect(withCountry.text).not.toContain('CN');
 
-    const unknown = accountRegionDisplay(account('c@gmail.com', { quota: { state: 'unknown' } }));
+    const egressOnly = accountRegionDisplay(
+      account('c@gmail.com', { region_code: 'CN', quota: { state: 'ok' } }),
+    );
+    expect(egressOnly.tone).toBe('good');
+    expect(egressOnly.text).toBe('可用 · 查归属地');
+
+    const unknown = accountRegionDisplay(account('d@gmail.com', { quota: { state: 'unknown' } }));
     expect(unknown.tone).toBe('muted');
-    expect(unknown.text).toBe('查看地区');
+    expect(unknown.text).toBe('查归属地');
   });
 });

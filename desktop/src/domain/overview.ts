@@ -55,8 +55,8 @@ export function filterAccounts(
   const found = (account: Account) =>
     [
       account.email,
-      account.region_code ?? '',
-      regionLabel(account.region_code),
+      account.country ?? '',
+      regionLabel(account.country),
       account.note ?? '',
       ...(account.tags ?? []),
     ].some((text) => text.toLowerCase().includes(needle));

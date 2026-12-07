@@ -30,7 +30,7 @@ import { latestEgressRegion } from '../../domain/region';
 import { useAccounts } from '../../state/accounts';
 import { currentEmailOf } from '../../state/ide';
 import { useSettings } from '../../state/settings';
-import { exportTokens } from '../../state/tokens';
+import { copyTokens, exportTokens } from '../../state/tokens';
 import { useUi } from '../../state/ui';
 import { useNow } from '../../state/useNow';
 import { DiscoveredAccounts } from '../dialogs/DiscoveredAccounts';
@@ -209,6 +209,26 @@ export function AccountsPage() {
               移除所选
             </Button>
           )}
+          <Menu
+            label={chosen.length > 0 ? '复制所选 RT' : '复制全部 RT'}
+            ariaLabel={chosen.length > 0 ? '复制所选 RT' : '复制全部 RT'}
+            icon={<Icon name="copy" />}
+            variant="secondary"
+            small={false}
+            disabled={accounts.length === 0}
+            items={[
+              {
+                key: 'copy-lines',
+                label: '复制 RT（每行一个）',
+                run: () => void copyTokens(chosen, 'lines'),
+              },
+              {
+                key: 'copy-json',
+                label: '复制完整 JSON',
+                run: () => void copyTokens(chosen, 'json'),
+              },
+            ]}
+          />
           <Button
             disabled={accounts.length === 0}
             icon={<Icon name="arrowDown" />}

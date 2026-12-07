@@ -38,7 +38,10 @@ interface Commands {
   health: { args: undefined; result: Health };
   accounts: { args: undefined; result: AccountsSnapshot };
   remove_accounts: { args: { emails: string[] }; result: undefined };
-  set_account_meta: { args: { email: string; tags: string[]; note: string }; result: undefined };
+  set_account_meta: {
+    args: { email: string; tags: string[]; note: string; country?: string };
+    result: undefined;
+  };
   discover_accounts: { args: undefined; result: { candidates: DiscoveredAccount[] } };
   open_client: {
     args: { target: ClientTarget; email: string | null; launch: boolean | null };
@@ -105,8 +108,8 @@ export const tauriBridge: Bridge = {
   removeAccounts: async (emails) => {
     await call('remove_accounts', { emails });
   },
-  setAccountMeta: async (email, tags, note) => {
-    await call('set_account_meta', { email, tags, note });
+  setAccountMeta: async (email, tags, note, country) => {
+    await call('set_account_meta', { email, tags, note, ...(country !== undefined ? { country } : {}) });
   },
   discoverAccounts: async () => (await call('discover_accounts')).candidates,
   importAccounts: async (emails) => (await call('import_accounts', { emails })).imported,

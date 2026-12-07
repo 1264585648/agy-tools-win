@@ -7,12 +7,18 @@ import { DialogHost } from '../DialogHost';
 import { installBridge, resetApp } from '../../test/harness';
 import { AddAccountDialog } from './AddAccountDialog';
 
-async function openDialog() {
+async function openChooser() {
   const bridge = installBridge();
   await useAccounts.getState().load();
   useUi.getState().open({ kind: 'add-account' });
   render(<AddAccountDialog inert={false} />);
   return { bridge, user: userEvent.setup() };
+}
+
+async function openDialog() {
+  const ctx = await openChooser();
+  await ctx.user.click(screen.getByRole('button', { name: /浏览器登录 Google/ }));
+  return ctx;
 }
 
 const codeField = () => screen.findByLabelText('授权码');
@@ -22,10 +28,26 @@ beforeEach(() => {
 });
 
 describe('AddAccountDialog', () => {
-  it('opens the sign-in page and waits for the code the page shows', async () => {
-    const { bridge } = await openDialog();
+  it('asks the user to choose a method first without opening the browser', async () => {
+    const { bridge, user } = await openChooser();
+    const start = vi.spyOn(bridge, 'startAddAccount');
     const open = vi.spyOn(bridge, 'openUrl');
-    expect(screen.getByText('正在准备…')).toBeInTheDocument();
+
+    expect(screen.getByText('请先选择添加账号的方式：')).toBeInTheDocument();
+    expect(start).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: /RT 令牌添加/ }));
+    expect(start).not.toHaveBeenCalled();
+    await user.type(screen.getByRole('textbox', { name: '刷新令牌' }), '1//0gGOODTOKEN1234567890123456');
+    await user.click(screen.getByRole('button', { name: '导入' }));
+    expect(await screen.findByText('imported1@gmail.com（新账号）')).toBeInTheDocument();
+  });
+
+  it('opens the sign-in page and waits for the code the page shows', async () => {
+    const { bridge, user } = await openChooser();
+    const open = vi.spyOn(bridge, 'openUrl');
+    await user.click(screen.getByRole('button', { name: /浏览器登录 Google/ }));
 
     await codeField();
 
@@ -105,16 +127,17 @@ describe('AddAccountDialog', () => {
   describe('when the browser cannot be opened', () => {
     const LINK = 'https://accounts.google.com/o/oauth2/auth?mock=1';
 
-    function openRefused() {
+    async function openRefused() {
       const bridge = installBridge();
       const open = vi.spyOn(bridge, 'openUrl').mockRejectedValue(new Error('not allowed'));
       const user = userEvent.setup();
       render(<AddAccountDialog inert={false} />);
+      await user.click(screen.getByRole('button', { name: /浏览器登录 Google/ }));
       return { open, user };
     }
 
     it('says so, shows the link, and still takes the code', async () => {
-      openRefused();
+      await openRefused();
 
       expect(await screen.findByLabelText('登录链接')).toHaveValue(LINK);
       expect(screen.getByText(/没能自动打开浏览器/)).toBeInTheDocument();
@@ -123,7 +146,7 @@ describe('AddAccountDialog', () => {
     });
 
     it('copies the link on request', async () => {
-      const { user } = openRefused();
+      const { user } = await openRefused();
 
       await user.click(await screen.findByRole('button', { name: '复制链接' }));
 
@@ -132,7 +155,7 @@ describe('AddAccountDialog', () => {
     });
 
     it('goes back to the normal wording once reopening works', async () => {
-      const { open, user } = openRefused();
+      const { open, user } = await openRefused();
       await screen.findByLabelText('登录链接');
       open.mockResolvedValue(undefined);
 
@@ -144,15 +167,17 @@ describe('AddAccountDialog', () => {
   });
 
   describe('inside the dialog stack', () => {
-    function openStacked() {
+    async function openStacked() {
       const bridge = installBridge();
       useUi.getState().open({ kind: 'add-account' });
       render(<DialogHost />);
-      return { bridge, user: userEvent.setup(), cancel: vi.spyOn(bridge, 'cancelAddAccount') };
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: /浏览器登录 Google/ }));
+      return { bridge, user, cancel: vi.spyOn(bridge, 'cancelAddAccount') };
     }
 
     it('gives up the attempt when the user cancels', async () => {
-      const { user, cancel } = openStacked();
+      const { user, cancel } = await openStacked();
       await codeField();
 
       await user.click(screen.getByRole('button', { name: '取消' }));
@@ -162,7 +187,7 @@ describe('AddAccountDialog', () => {
     });
 
     it('does not cancel anything once the account is added', async () => {
-      const { user, cancel } = openStacked();
+      const { user, cancel } = await openStacked();
       await user.type(await codeField(), 'good');
       await user.click(screen.getByRole('button', { name: '确认' }));
       await screen.findByText('已添加 new.user@gmail.com');
@@ -177,8 +202,10 @@ describe('AddAccountDialog', () => {
   it('reports a failure to start right away', async () => {
     const bridge = installBridge();
     vi.spyOn(bridge, 'startAddAccount').mockRejectedValueOnce(new Error('找不到核心程序'));
+    const user = userEvent.setup();
 
     render(<AddAccountDialog inert={false} />);
+    await user.click(screen.getByRole('button', { name: /浏览器登录 Google/ }));
 
     expect(await screen.findByText('找不到核心程序')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '重试' })).toBeInTheDocument();

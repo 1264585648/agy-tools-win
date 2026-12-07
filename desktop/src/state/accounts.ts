@@ -51,8 +51,8 @@ interface AccountsState {
   remove: (email: string) => Promise<void>;
   /** Removes several accounts at once; true when it went through. */
   removeMany: (emails: readonly string[]) => Promise<boolean>;
-  /** Saves an account's tags and note; true when it went through. */
-  setMeta: (email: string, tags: string[], note: string) => Promise<boolean>;
+  /** Saves an account's tags, note, and optional Policy country; true when it went through. */
+  setMeta: (email: string, tags: string[], note: string, country?: string) => Promise<boolean>;
   /** Opens Google's page naming the country the account is associated with. */
   openCountryPage: (email: string) => Promise<void>;
   /** Logins found elsewhere on this machine, as of the last look. */
@@ -244,9 +244,9 @@ export const useAccounts = create<AccountsState>()((set, get) => {
       }
     },
 
-    setMeta: async (email, tags, note) => {
+    setMeta: async (email, tags, note, country) => {
       try {
-        await getBridge().setAccountMeta(email, tags, note);
+        await getBridge().setAccountMeta(email, tags, note, country);
         await get().reload();
         return true;
       } catch (error) {

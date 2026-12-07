@@ -30,6 +30,7 @@ from agylib.paths import ACCOUNT_META_FILE
 MAX_TAGS = 8
 MAX_TAG_LENGTH = 24
 MAX_NOTE_LENGTH = 200
+MAX_COUNTRY_LENGTH = 32
 _LOCK_TIMEOUT_SECONDS = 10.0
 
 
@@ -41,13 +42,17 @@ class MetaError(UserFacingError):
 class AccountMeta:
     tags: tuple[str, ...] = field(default_factory=tuple)
     note: str = ""
+    country: str = ""
 
     def to_json(self) -> dict[str, object]:
-        return {"tags": list(self.tags), "note": self.note}
+        data: dict[str, object] = {"tags": list(self.tags), "note": self.note}
+        if self.country:
+            data["country"] = self.country
+        return data
 
     @property
     def empty(self) -> bool:
-        return not self.tags and not self.note
+        return not self.tags and not self.note and not self.country
 
 
 def _clean_tags(tags: Iterable[object]) -> tuple[str, ...]:
@@ -76,6 +81,15 @@ def _clean_note(note: object) -> str:
     return text
 
 
+def _clean_country(country: object) -> str:
+    if not isinstance(country, str):
+        raise MetaError("所属地区必须是文字")
+    text = " ".join(country.split())
+    if len(text) > MAX_COUNTRY_LENGTH:
+        raise MetaError(f"所属地区最长 {MAX_COUNTRY_LENGTH} 个字")
+    return text.upper() if len(text) == 2 and text.isascii() and text.isalpha() else text
+
+
 def _read(path: Path) -> dict[str, object]:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
@@ -92,7 +106,9 @@ def load_meta(path: Path = ACCOUNT_META_FILE) -> dict[str, AccountMeta]:
             continue
         try:
             meta = AccountMeta(
-                _clean_tags(entry.get("tags") or []), _clean_note(entry.get("note") or "")
+                _clean_tags(entry.get("tags") or []),
+                _clean_note(entry.get("note") or ""),
+                _clean_country(entry.get("country") or ""),
             )
         except MetaError:
             continue
@@ -124,9 +140,13 @@ def _editing(path: Path) -> Iterator[None]:
 
 
 def set_meta(
-    email: str, tags: Iterable[object], note: object, path: Path = ACCOUNT_META_FILE
+    email: str,
+    tags: Iterable[object],
+    note: object,
+    path: Path = ACCOUNT_META_FILE,
+    country: object = "",
 ) -> AccountMeta:
-    meta = AccountMeta(_clean_tags(tags), _clean_note(note))
+    meta = AccountMeta(_clean_tags(tags), _clean_note(note), _clean_country(country))
     with _editing(path):
         entries = load_meta(path)
         entries[email] = meta
@@ -143,8 +163,8 @@ def forget_meta(emails: Iterable[str], path: Path = ACCOUNT_META_FILE) -> None:
             _write(path, remaining)
 
 
-def parse_meta_request(text: str) -> tuple[str, list[object], object]:
-    """`{"email", "tags", "note"}` as the app sends it on stdin."""
+def parse_meta_request(text: str) -> tuple[str, list[object], object, object]:
+    """`{"email", "tags", "note", "country"?}` as the app sends it on stdin."""
     try:
         payload = json.loads(text)
     except ValueError as exc:
@@ -154,4 +174,4 @@ def parse_meta_request(text: str) -> tuple[str, list[object], object]:
     tags = payload.get("tags") or []
     if not isinstance(tags, list):
         raise MetaError("标签必须是列表")
-    return payload["email"], tags, payload.get("note") or ""
+    return payload["email"], tags, payload.get("note") or "", payload.get("country") or ""

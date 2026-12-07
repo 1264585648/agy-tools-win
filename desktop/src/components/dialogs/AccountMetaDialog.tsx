@@ -11,10 +11,12 @@
  */
 
 import { useState } from 'react';
+import { COMMON_COUNTRIES } from '../../domain/region';
 import { useAccounts } from '../../state/accounts';
 import { useUi } from '../../state/ui';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
+import { Icon } from '../ui/Icon';
 
 /** Tags typed as text: separated by commas (either width); a tag may contain spaces. */
 export function parseTags(text: string): string[] {
@@ -32,16 +34,18 @@ export function AccountMetaDialog({ email, inert }: { email: string; inert: bool
   const close = useUi((state) => state.close);
   const accounts = useAccounts((state) => state.snapshot?.accounts ?? []);
   const setMeta = useAccounts((state) => state.setMeta);
+  const openCountryPage = useAccounts((state) => state.openCountryPage);
   const account = accounts.find((item) => item.email === email);
   const [tagText, setTagText] = useState((account?.tags ?? []).join(', '));
   const [note, setNote] = useState(account?.note ?? '');
+  const [country, setCountry] = useState(account?.country ?? '');
   const [saving, setSaving] = useState(false);
   const used = [...new Set(accounts.flatMap((item) => item.tags ?? []))].sort();
   const chosen = parseTags(tagText);
 
   const save = async () => {
     setSaving(true);
-    const done = await setMeta(email, chosen, note);
+    const done = await setMeta(email, chosen, note, country.trim());
     setSaving(false);
     if (done) close();
   };
@@ -52,7 +56,7 @@ export function AccountMetaDialog({ email, inert }: { email: string; inert: bool
       inert={inert}
       onClose={close}
       dismissible={!saving}
-      width={480}
+      width={500}
       footer={
         <>
           <Button disabled={saving} onClick={close}>
@@ -65,6 +69,46 @@ export function AccountMetaDialog({ email, inert }: { email: string; inert: bool
       }
     >
       <p className="token-dialog__who">{email}</p>
+      <label className="field">
+        <span className="field__name">
+          所属国家 / 地区（Google Policy）
+          <Button
+            small
+            variant="ghost"
+            icon={<Icon name="external" size={12} />}
+            onClick={() => void openCountryPage(email)}
+          >
+            去 Google 查看
+          </Button>
+        </span>
+        <input
+          className="input"
+          value={country}
+          maxLength={32}
+          placeholder="例如：US、JP、SG（留空则不显示）"
+          onChange={(event) => {
+            setCountry(event.target.value);
+          }}
+        />
+      </label>
+      <div className="tag-suggest" aria-label="常用国家或地区">
+        {COMMON_COUNTRIES.map((item) => {
+          const active = country.trim().toUpperCase() === item.code;
+          return (
+            <button
+              key={item.code}
+              type="button"
+              className={`tag-chip${active ? ' is-on' : ''}`}
+              aria-pressed={active}
+              onClick={() => {
+                setCountry(active ? '' : item.code);
+              }}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
       <label className="field">
         <span className="field__name">标签</span>
         <input

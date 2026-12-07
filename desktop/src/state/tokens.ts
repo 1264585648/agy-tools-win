@@ -43,6 +43,41 @@ export async function copyText(text: string, what: string): Promise<boolean> {
   }
 }
 
+export function formatTokensJson(tokens: readonly { email: string; refresh_token: string }[]): string {
+  return JSON.stringify(
+    tokens.map(({ email, refresh_token }) => ({ email, refresh_token })),
+    null,
+    2,
+  );
+}
+
+/** Copies the tokens of `emails` (every account when empty) as one-per-line RT or full JSON. */
+export async function copyTokens(
+  emails: readonly string[],
+  format: 'lines' | 'json',
+): Promise<boolean> {
+  const ui = useUi.getState();
+  try {
+    const tokens = await getBridge().accountTokens([...emails]);
+    if (tokens.length === 0) {
+      ui.notify('所选账号没有可复制的刷新令牌', 'error');
+      return false;
+    }
+    const payload =
+      format === 'json'
+        ? formatTokensJson(tokens)
+        : tokens.map((token) => token.refresh_token).join('\n');
+    const what =
+      format === 'json'
+        ? ` ${String(tokens.length)} 个账号的完整 JSON`
+        : ` ${String(tokens.length)} 个账号的 RT（每行一个）`;
+    return await copyText(payload, what);
+  } catch (error) {
+    ui.notify(errorMessage(error), 'error');
+    return false;
+  }
+}
+
 /** Exports the tokens of `emails` (every account when empty); true once a file was written. */
 export async function exportTokens(emails: readonly string[]): Promise<boolean> {
   const ui = useUi.getState();

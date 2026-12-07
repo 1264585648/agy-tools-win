@@ -263,11 +263,11 @@ def _remove(args: argparse.Namespace, env: Environment) -> int:
 
 
 def _set_meta(_args: argparse.Namespace, env: Environment) -> int:
-    email, tags, note = account_meta.parse_meta_request(sys.stdin.read())
+    email, tags, note, country = account_meta.parse_meta_request(sys.stdin.read())
     if email not in load_accounts(env.accounts_file):
         _emit({"error": f"账号 {email} 不在账号列表中"})
         return 1
-    meta = account_meta.set_meta(email, tags, note, env.meta_file)
+    meta = account_meta.set_meta(email, tags, note, env.meta_file, country=country)
     _emit({"email": email, **meta.to_json()})
     return 0
 

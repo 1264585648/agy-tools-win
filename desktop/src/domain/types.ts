@@ -64,6 +64,8 @@ export interface Account {
   /** The user's own labels for the account. */
   tags?: string[];
   note?: string;
+  /** Account's Google Policy country/region recorded by the user (e.g. `US`, `JP`). */
+  country?: string;
 }
 
 export type ClientTarget = 'classic' | 'ide' | 'acp';

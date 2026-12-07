@@ -55,8 +55,8 @@ export interface Bridge {
   accounts: () => Promise<AccountsSnapshot>;
   /** Removes the accounts from the manager (their saved logins and notes too). */
   removeAccounts: (emails: string[]) => Promise<void>;
-  /** Replaces an account's tags and note. */
-  setAccountMeta: (email: string, tags: string[], note: string) => Promise<void>;
+  /** Replaces an account's tags, note, and optional Policy country. */
+  setAccountMeta: (email: string, tags: string[], note: string, country?: string) => Promise<void>;
   /** Logins found on this machine that could join the pool. */
   discoverAccounts: () => Promise<DiscoveredAccount[]>;
   /** Imports the given new candidates (all of them for `null`); answers who was imported. */

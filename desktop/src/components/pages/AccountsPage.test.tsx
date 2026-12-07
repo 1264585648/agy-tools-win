@@ -126,8 +126,43 @@ describe('AccountsPage', () => {
 
     await user.click(within(dialog).getByRole('button', { name: '显示' }));
     expect(value).toHaveTextContent(token);
-    await user.click(within(dialog).getByRole('button', { name: '复制' }));
+    await user.click(within(dialog).getByRole('button', { name: '复制 RT' }));
     expect(writeText).toHaveBeenCalledWith(token);
+    await user.click(within(dialog).getByRole('button', { name: '复制 JSON' }));
+    expect(writeText).toHaveBeenLastCalledWith(
+      JSON.stringify([{ email: 'bob.work@gmail.com', refresh_token: token }], null, 2),
+    );
+  });
+
+  it('copies selected or all RTs as lines or full JSON from toolbar', async () => {
+    const { user } = await showPage();
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+
+    await user.click(screen.getByRole('checkbox', { name: '选择 alice@gmail.com' }));
+    await user.click(screen.getByRole('checkbox', { name: '选择 carol@gmail.com' }));
+    await user.click(screen.getByRole('button', { name: '复制所选 RT' }));
+    await user.click(screen.getByRole('menuitem', { name: '复制 RT（每行一个）' }));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(
+        `${mockToken('alice@gmail.com')}\n${mockToken('carol@gmail.com')}`,
+      );
+    });
+
+    await user.click(screen.getByRole('button', { name: '复制所选 RT' }));
+    await user.click(screen.getByRole('menuitem', { name: '复制完整 JSON' }));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenLastCalledWith(
+        JSON.stringify(
+          [
+            { email: 'alice@gmail.com', refresh_token: mockToken('alice@gmail.com') },
+            { email: 'carol@gmail.com', refresh_token: mockToken('carol@gmail.com') },
+          ],
+          null,
+          2,
+        ),
+      );
+    });
   });
 
   it('switches with one click and marks the account in use', async () => {
@@ -246,22 +281,28 @@ describe('AccountsPage', () => {
       expect(screen.queryByText('carol@gmail.com')).not.toBeInTheDocument();
     });
   });
-  it('shows each account region and opens Google country page when clicked', async () => {
+  it('opens Google country page from region column and shows recorded Policy country', async () => {
     const { bridge, user } = await showPage();
     const open = vi.spyOn(bridge, 'openUrl');
 
     const regionBtn = within(rowOf('alice@gmail.com')).getByRole('button', {
       name: /查看 alice@gmail\.com 所属地区/,
     });
-    expect(regionBtn).toHaveTextContent(/US/);
+    expect(regionBtn).toHaveTextContent('可用 · 查归属地');
     await user.click(regionBtn);
     expect(open).toHaveBeenCalledWith(expect.stringContaining('country-association-form'));
     expect(open).toHaveBeenCalledWith(expect.stringContaining('authuser=alice%40gmail.com'));
-  });
 
-  it('filters accounts by region code', async () => {
-    const { user } = await showPage();
+    // Record Policy country via AccountMetaDialog and search by it.
+    await user.click(within(rowOf('carol@gmail.com')).getByRole('button', { name: 'carol@gmail.com 的更多操作' }));
+    await user.click(screen.getByRole('menuitem', { name: '编辑标签与备注' }));
+    const dialog = await screen.findByRole('dialog', { name: '标签与备注' });
+    await user.click(within(dialog).getByRole('button', { name: '日本 (JP)' }));
+    await user.click(within(dialog).getByRole('button', { name: '保存' }));
 
+    await waitFor(() => {
+      expect(within(rowOf('carol@gmail.com')).getByText(/JP/)).toBeInTheDocument();
+    });
     await user.type(screen.getByRole('searchbox', { name: '搜索邮箱' }), 'JP');
     expect(emailsShown()).toEqual(['carol@gmail.com']);
   });

@@ -65,7 +65,7 @@ export function CurrentAccountCard() {
             <Avatar email={current.email} size={36} />
             <span className="current-card__email">{current.email}</span>
             <TierBadge tier={current.tier} />
-            {(current.region_code || current.quota.state === 'unsupported_region') && (() => {
+            {(current.country || current.quota.state === 'unsupported_region') && (() => {
               const region = accountRegionDisplay(current);
               const toneClass = region.tone === 'muted' ? 'muted' : `tone-${region.tone}`;
               return (

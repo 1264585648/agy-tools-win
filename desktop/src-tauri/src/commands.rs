@@ -53,14 +53,21 @@ pub async fn remove_accounts(emails: Vec<String>) -> Result<Value, String> {
     blocking(move || run_args(&args, None, core::SHORT_COMMAND_TIMEOUT)).await
 }
 
-/// Saves an account's tags and note; sent as JSON over stdin so any text is taken literally.
+/// Saves an account's tags, note, and optional Policy country; sent as JSON over stdin.
 #[tauri::command]
 pub async fn set_account_meta(
     email: String,
     tags: Vec<String>,
     note: String,
+    country: Option<String>,
 ) -> Result<Value, String> {
-    let body = json!({ "email": email, "tags": tags, "note": note }).to_string();
+    let body = json!({
+        "email": email,
+        "tags": tags,
+        "note": note,
+        "country": country.unwrap_or_default(),
+    })
+    .to_string();
     blocking(move || {
         run_args(
             &["set-meta".to_string()],

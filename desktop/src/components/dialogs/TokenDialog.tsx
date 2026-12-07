@@ -14,7 +14,7 @@
 
 import { useEffect, useState } from 'react';
 import { getBridge } from '../../bridge';
-import { copyText, exportTokens, maskToken } from '../../state/tokens';
+import { copyText, exportTokens, formatTokensJson, maskToken } from '../../state/tokens';
 import { errorMessage, useUi } from '../../state/ui';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
@@ -69,9 +69,16 @@ export function TokenDialog({ email, inert }: { email: string; inert: boolean })
           <Button
             disabled={token === ''}
             icon={<Icon name="copy" />}
+            onClick={() => void copyText(formatTokensJson([{ email, refresh_token: token }]), '完整 JSON')}
+          >
+            复制 JSON
+          </Button>
+          <Button
+            disabled={token === ''}
+            icon={<Icon name="copy" />}
             onClick={() => void copyText(token, ' RT')}
           >
-            复制
+            复制 RT
           </Button>
           <Button variant="primary" onClick={close}>
             完成

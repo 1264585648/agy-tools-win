@@ -153,31 +153,58 @@ function Outcome({
   );
 }
 
-type AddMode = 'oauth' | 'rt';
+type AddMode = 'choose' | 'oauth' | 'rt';
+
+function ModeChooser({ onChoose }: { onChoose: (next: 'oauth' | 'rt') => void }) {
+  return (
+    <div className="add-mode-list" role="group" aria-label="选择添加方式">
+      <button
+        type="button"
+        className="add-mode-card"
+        onClick={() => {
+          onChoose('rt');
+        }}
+      >
+        <span className="add-mode-card__icon">
+          <Icon name="key" size={18} />
+        </span>
+        <span className="add-mode-card__body">
+          <strong>RT 令牌添加 / 批量导入</strong>
+          <span className="muted">粘贴 1// 刷新令牌，或选择 JSON / TXT 文件（兼容 Antigravity Tools）</span>
+        </span>
+        <Icon name="chevron" size={14} />
+      </button>
+      <button
+        type="button"
+        className="add-mode-card"
+        onClick={() => {
+          onChoose('oauth');
+        }}
+      >
+        <span className="add-mode-card__icon">
+          <Icon name="external" size={18} />
+        </span>
+        <span className="add-mode-card__body">
+          <strong>浏览器登录 Google</strong>
+          <span className="muted">打开浏览器完成 Google 授权并粘贴授权码</span>
+        </span>
+        <Icon name="chevron" size={14} />
+      </button>
+    </div>
+  );
+}
 
 function ModeTabs({
   mode,
   disabled,
   onChange,
 }: {
-  mode: AddMode;
+  mode: 'oauth' | 'rt';
   disabled: boolean;
-  onChange: (next: AddMode) => void;
+  onChange: (next: 'oauth' | 'rt') => void;
 }) {
   return (
     <div className="segmented add-account__tabs" role="tablist" aria-label="添加账号方式">
-      <button
-        type="button"
-        role="tab"
-        aria-selected={mode === 'oauth'}
-        className={mode === 'oauth' ? 'is-active' : undefined}
-        disabled={disabled}
-        onClick={() => {
-          onChange('oauth');
-        }}
-      >
-        浏览器登录
-      </button>
       <button
         type="button"
         role="tab"
@@ -189,6 +216,18 @@ function ModeTabs({
         }}
       >
         RT 添加
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={mode === 'oauth'}
+        className={mode === 'oauth' ? 'is-active' : undefined}
+        disabled={disabled}
+        onClick={() => {
+          onChange('oauth');
+        }}
+      >
+        浏览器登录
       </button>
     </div>
   );
@@ -315,7 +354,22 @@ function RtAddDialog({
 }
 
 export function AddAccountDialog({ inert }: { inert: boolean }) {
-  const [mode, setMode] = useState<AddMode>('oauth');
+  const close = useUi((state) => state.close);
+  const [mode, setMode] = useState<AddMode>('choose');
+  if (mode === 'choose') {
+    return (
+      <Dialog
+        title="添加账号"
+        inert={inert}
+        onClose={close}
+        width={520}
+        footer={<Button onClick={close}>取消</Button>}
+      >
+        <p className="muted">请先选择添加账号的方式：</p>
+        <ModeChooser onChoose={setMode} />
+      </Dialog>
+    );
+  }
   if (mode === 'rt') {
     return (
       <RtAddDialog

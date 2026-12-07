@@ -20,10 +20,11 @@ class MetaTest(unittest.TestCase):
 
     def test_saves_cleaned_tags_and_note(self) -> None:
         meta = account_meta.set_meta(
-            "a@x.com", [" 主力 ", "主力", "", "备用  号"], "  在用 ", self.path
+            "a@x.com", [" 主力 ", "主力", "", "备用  号"], "  在用 ", self.path, country=" us "
         )
         self.assertEqual(meta.tags, ("主力", "备用 号"))
         self.assertEqual(meta.note, "在用")
+        self.assertEqual(meta.country, "US")
         self.assertEqual(account_meta.load_meta(self.path)["a@x.com"], meta)
 
     def test_clearing_everything_drops_the_entry(self) -> None:

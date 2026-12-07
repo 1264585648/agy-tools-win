@@ -131,11 +131,15 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
       snapshot = { ...snapshot, accounts: snapshot.accounts.filter((item) => !emails.includes(item.email)) };
       return answer(undefined);
     },
-    setAccountMeta: (email, tags, note) => {
+    setAccountMeta: (email, tags, note, country) => {
       if (tags.some((tag) => tag.length > 24)) return Promise.reject(new Error('标签最长 24 个字'));
       snapshot = {
         ...snapshot,
-        accounts: snapshot.accounts.map((item) => (item.email === email ? { ...item, tags, note } : item)),
+        accounts: snapshot.accounts.map((item) =>
+          item.email === email
+            ? { ...item, tags, note, ...(country !== undefined ? { country } : {}) }
+            : item,
+        ),
       };
       return answer(undefined);
     },
