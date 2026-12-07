@@ -109,6 +109,11 @@ export const useAccounts = create<AccountsState>()((set, get) => {
   let manualRefresh = false;
   let yieldedRefresh = false;
   let yieldRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  let reloadInFlight: Promise<void> | null = null;
+  let reloadQueued = false;
+  let lastProgressReloadAt = 0;
+
+  const PROGRESS_RELOAD_THROTTLE_MS = 1500;
 
   const clearYieldRetry = () => {
     if (yieldRetryTimer !== null) {
@@ -182,10 +187,26 @@ export const useAccounts = create<AccountsState>()((set, get) => {
     },
 
     reload: async () => {
+      if (reloadInFlight !== null) {
+        reloadQueued = true;
+        return reloadInFlight;
+      }
+      const run = (async () => {
+        try {
+          apply(await getBridge().accounts());
+        } catch (error) {
+          useUi.getState().notify(errorMessage(error), 'error');
+        }
+      })();
+      reloadInFlight = run;
       try {
-        apply(await getBridge().accounts());
-      } catch (error) {
-        useUi.getState().notify(errorMessage(error), 'error');
+        await run;
+      } finally {
+        reloadInFlight = null;
+      }
+      if (reloadQueued) {
+        reloadQueued = false;
+        await get().reload();
       }
     },
 
@@ -193,7 +214,7 @@ export const useAccounts = create<AccountsState>()((set, get) => {
 
     handleRefresh: (event) => {
       switch (event.event) {
-        case 'progress':
+        case 'progress': {
           set((state) => ({
             refresh: {
               position: event.position,
@@ -201,8 +222,13 @@ export const useAccounts = create<AccountsState>()((set, get) => {
               ...(state.refresh?.targetEmail ? { targetEmail: state.refresh.targetEmail } : {}),
             },
           }));
-          void get().reload();
+          const now = Date.now();
+          if (now - lastProgressReloadAt >= PROGRESS_RELOAD_THROTTLE_MS) {
+            lastProgressReloadAt = now;
+            void get().reload();
+          }
           break;
+        }
         case 'yielded':
           yieldedRefresh = true;
           clearYieldRetry();

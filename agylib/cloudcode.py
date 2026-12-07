@@ -216,10 +216,18 @@ def _ask(transport: Transport, raw_login: str) -> DirectAnswer:
     except OAuthRefusedError:
         return DirectAnswer(AccountQuota("auth_failed"), CloudMeta())
     except GoogleNetworkError as exc:
-        raise _UndecidedError(str(exc)) from exc
+        msg = str(exc)
+        # Client-secret mismatch can still be resolved by agy; actual network/proxy drops must
+        # not fall back to spawning heavy `agy` CLI processes for every account.
+        if "token endpoint answered HTTP" in msg or "no OAuth client secret" in msg:
+            raise _UndecidedError(msg) from exc
+        return DirectAnswer(AccountQuota("error", message=msg), CloudMeta())
     token = access.token
 
-    loaded = _call(transport, token, "loadCodeAssist", {"metadata": {"ideType": "ANTIGRAVITY"}})
+    try:
+        loaded = _call(transport, token, "loadCodeAssist", {"metadata": {"ideType": "ANTIGRAVITY"}})
+    except _UndecidedError as exc:
+        return DirectAnswer(AccountQuota("error", message=str(exc)), CloudMeta())
     if not loaded.ok:
         return DirectAnswer(_failed(loaded, CloudMeta()), CloudMeta())
     assist = loaded.json()

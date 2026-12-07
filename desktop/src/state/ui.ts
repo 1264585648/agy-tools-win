@@ -45,6 +45,7 @@ export type Boot =
   | { phase: 'blocked'; title: string; detail: string };
 
 const TOAST_MS = 4500;
+const MAX_TOASTS = 3;
 let nextToast = 1;
 
 interface UiState {
@@ -86,7 +87,11 @@ export const useUi = create<UiState>()((set) => ({
   },
   notify: (message, tone = 'info') => {
     const id = nextToast++;
-    set((state) => ({ toasts: [...state.toasts, { id, message, tone }] }));
+    set((state) => {
+      // Deduplicate identical active messages and cap visible toasts so errors never flood the UI.
+      const deduped = state.toasts.filter((toast) => toast.message !== message);
+      return { toasts: [...deduped, { id, message, tone }].slice(-MAX_TOASTS) };
+    });
     setTimeout(() => {
       set((state) => ({ toasts: state.toasts.filter((toast) => toast.id !== id) }));
     }, TOAST_MS);

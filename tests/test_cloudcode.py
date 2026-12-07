@@ -128,9 +128,11 @@ class FetchAccountTest(unittest.TestCase):
         assert answer is not None
         self.assertEqual(answer.quota.status, "ineligible")
 
-    def test_network_down_or_unknown_answer_is_left_to_agy(self) -> None:
+    def test_network_down_reports_error_while_unknown_answer_is_left_to_agy(self) -> None:
         down = healthy(**{"/token": GoogleNetworkError("offline")})
-        self.assertIsNone(fetch_account(down, make_login("a@x.com")))
+        answer = fetch_account(down, make_login("a@x.com"))
+        assert answer is not None
+        self.assertEqual(answer.quota.status, "error")
         odd = healthy(**{":retrieveUserQuotaSummary": {"groups": []}})
         self.assertIsNone(fetch_account(odd, make_login("a@x.com")))
 
@@ -204,9 +206,18 @@ class RefreshTest(unittest.TestCase):
         self.assertEqual(self.store.slot_raw(), before)
 
     def test_undecided_accounts_fall_back_to_agy(self) -> None:
-        down = DirectQuotaSource(healthy(**{"/token": GoogleNetworkError("offline")}))
+        odd = DirectQuotaSource(healthy(**{":retrieveUserQuotaSummary": {"groups": []}}))
         with self.assertRaises(AssertionError):
-            self._refresh(down)
+            self._refresh(odd)
+
+    def test_offline_accounts_do_not_spawn_agy_fallback(self) -> None:
+        down = DirectQuotaSource(healthy(**{"/token": GoogleNetworkError("offline")}))
+        self._refresh(down)
+        cache = UsageCache.load(self.cache_path)
+        for email in ("a@x.com", "b@x.com"):
+            entry = cache.get(email)
+            assert entry is not None
+            self.assertEqual(entry.latest.quota.status, "error")
 
 
 if __name__ == "__main__":

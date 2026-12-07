@@ -354,6 +354,7 @@ pub async fn check_account_country(app: AppHandle, email: String) -> Result<(), 
 
     let app_for_event = app.clone();
     let email_for_event = trimmed.clone();
+    let emitted = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     WebviewWindowBuilder::new(&app, COUNTRY_CHECK_LABEL, WebviewUrl::External(url))
         .title(format!("检测归属地 - {trimmed}"))
         .inner_size(560.0, 660.0)
@@ -362,7 +363,9 @@ pub async fn check_account_country(app: AppHandle, email: String) -> Result<(), 
         .on_document_title_changed(move |window, title| {
             if let Some(country) = title.strip_prefix(COUNTRY_TITLE_PREFIX) {
                 let value = country.trim();
-                if !value.is_empty() {
+                if !value.is_empty()
+                    && !emitted.swap(true, std::sync::atomic::Ordering::SeqCst)
+                {
                     let _ = app_for_event.emit(
                         "country-detected",
                         json!({ "email": email_for_event, "country": value }),

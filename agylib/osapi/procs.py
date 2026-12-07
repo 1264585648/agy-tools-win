@@ -22,7 +22,7 @@ import shlex
 import signal
 import subprocess
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import PurePath
 from typing import NoReturn
@@ -143,17 +143,25 @@ def parse_ps(listing: str) -> dict[int, ProcInfo]:
     return rows
 
 
-def table(*, details: bool = False) -> dict[int, ProcInfo]:
-    """Every live process by pid. `details` adds argv and start time on Windows (slower)."""
+def table(
+    *, details: bool = False, name_filter: Callable[[str], bool] | None = None
+) -> dict[int, ProcInfo]:
+    """Every live process by pid. `details` adds argv and start time on Windows (slower).
+
+    When `name_filter` is given on Windows, expensive command-line reads (`ReadProcessMemory`)
+    are skipped for processes whose executable name does not match.
+    """
     if not IS_WINDOWS:
         return {pid: row for pid, row in _posix_rows(None).items() if not row.zombie}
     from agylib.osapi import _win32
 
-    return {
-        row.pid: _windows_info(row.pid, row.ppid, row.exe, details)
-        for row in _win32.process_snapshot()
-        if row.pid != 0 and row.pid != row.ppid
-    }
+    rows: dict[int, ProcInfo] = {}
+    for row in _win32.process_snapshot():
+        if row.pid == 0 or row.pid == row.ppid:
+            continue
+        want_details = details and (name_filter is None or name_filter(row.exe))
+        rows[row.pid] = _windows_info(row.pid, row.ppid, row.exe, want_details)
+    return rows
 
 
 def info(pid: int) -> ProcInfo | None:

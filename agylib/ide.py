@@ -418,12 +418,28 @@ def locate(
     return None
 
 
-def locate_acp(env: Mapping[str, str] | None = None) -> Path | None:
+_CANDIDATE_EXE_TOKENS = ("antigravity", "agy", "language_server", "code")
+
+
+def _is_candidate_exe(exe: str) -> bool:
+    lower = exe.lower()
+    return any(token in lower for token in _CANDIDATE_EXE_TOKENS)
+
+
+def _client_proc_table() -> dict[int, procs.ProcInfo]:
+    return procs.table(details=True, name_filter=_is_candidate_exe)
+
+
+def locate_acp(
+    env: Mapping[str, str] | None = None,
+    *,
+    proc_table: Mapping[int, procs.ProcInfo] | None = None,
+) -> Path | None:
     """Locate `~/.gemini/antigravity-acp` when the IDE plugin is present or running."""
     environ = env if env is not None else os.environ
     override = environ.get("AGY_ACP_DIR", "").strip()
     acp_dir = Path(override) if override else (Path.home() / ".gemini" / "antigravity-acp")
-    if acp_dir.is_dir() or acp_server_pids():
+    if acp_dir.is_dir() or acp_server_pids(proc_table=proc_table):
         return acp_dir
     return None
 
@@ -435,9 +451,11 @@ def _same_file(argv0: str, exe: Path) -> bool:
     return _norm_path(Path(argv0.strip('"'))) == _norm_path(exe)
 
 
-def running_pids(install: IdeInstall) -> list[int]:
+def running_pids(
+    install: IdeInstall, *, proc_table: Mapping[int, procs.ProcInfo] | None = None
+) -> list[int]:
     """Top-level main processes of `install` (excluding helpers and other client variants)."""
-    table = procs.table(details=True)
+    table = proc_table if proc_table is not None else _client_proc_table()
     mine: set[int] = set()
     for pid, proc in table.items():
         if not proc.argv:
@@ -501,10 +519,12 @@ def language_server_pids(install: IdeInstall) -> list[int]:
     return sorted(found)
 
 
-def acp_server_pids() -> list[int]:
+def acp_server_pids(
+    *, proc_table: Mapping[int, procs.ProcInfo] | None = None
+) -> list[int]:
     """Running `agy_acp_server` processes (JetBrains / IDE plugin)."""
     try:
-        table = procs.table(details=True)
+        table = proc_table if proc_table is not None else _client_proc_table()
     except OSError:
         return []
     current = os.getpid()
@@ -658,13 +678,14 @@ def status(
     store: AccountStore | None = None,
     *,
     target: ClientTarget = "classic",
+    proc_table: Mapping[int, procs.ProcInfo] | None = None,
 ) -> dict[str, object]:
     if install is None:
         return {"installed": False, "running": False, "email": "", "target": target}
     return {
         "installed": True,
         **install.to_json(),
-        "running": bool(running_pids(install)),
+        "running": bool(running_pids(install, proc_table=proc_table)),
         "email": _current_email_for(install, store),
     }
 
@@ -678,6 +699,8 @@ def all_status(
     accounts_file: Path | None = None,
 ) -> dict[str, dict[str, object]]:
     """Status of `classic`, `ide`, and `acp` for the accounts snapshot."""
+    # Take one filtered process snapshot for all three targets instead of 4 full-system scans.
+    proc_table = _client_proc_table()
     classic_install = (
         installs["classic"]
         if installs is not None and "classic" in installs
@@ -686,11 +709,11 @@ def all_status(
     ide_install = (
         installs["ide"] if installs is not None and "ide" in installs else locate(env, target="ide")
     )
-    resolved_acp = acp_dir if acp_dir is not None else locate_acp(env)
+    resolved_acp = acp_dir if acp_dir is not None else locate_acp(env, proc_table=proc_table)
     acp_status: dict[str, object] = (
         {
             "installed": True,
-            "running": bool(acp_server_pids()),
+            "running": bool(acp_server_pids(proc_table=proc_table)),
             "email": _acp_email(resolved_acp, store, accounts_file),
             "data_dir": str(resolved_acp),
             "target": "acp",
@@ -699,8 +722,8 @@ def all_status(
         else {"installed": False, "running": False, "email": "", "target": "acp"}
     )
     return {
-        "classic": status(classic_install, store, target="classic"),
-        "ide": status(ide_install, store, target="ide"),
+        "classic": status(classic_install, store, target="classic", proc_table=proc_table),
+        "ide": status(ide_install, store, target="ide", proc_table=proc_table),
         "acp": acp_status,
     }
 
