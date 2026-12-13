@@ -2,8 +2,10 @@
 
 Both sources are read on threads, so the attempt loop works the same on every OS:
 `select()` cannot wait on pipes or a console on Windows. agy runs on a pseudo-terminal
-on macOS (it prints the sign-in prompt only to a terminal) and on plain pipes on Windows,
-where the sign-in URL is also caught by the browser stand-in.
+on macOS (it prints the sign-in prompt only to a terminal) and on a pseudo console
+(ConPTY) on Windows: there agy ignores a code written to a plain stdin pipe, so pasting the
+authorization code only works through a console. Plain pipes remain the fallback for
+Windows builds without ConPTY. The sign-in URL is also caught by the browser stand-in.
 
 [INPUT]
 - agylib.osapi::IS_WINDOWS (POS: 系统适配层)
@@ -36,6 +38,9 @@ Event = tuple[EventKind, object]
 
 _CHUNK = 4096
 _STOP_GRACE_SECONDS = 3.0
+# Wide enough that the ~600-character sign-in URL is printed on one line, not wrapped.
+_CONSOLE_COLS = 4000
+_CONSOLE_ROWS = 50
 
 
 class CommandReader(threading.Thread):
@@ -171,8 +176,48 @@ def _spawn_pty(
             os.close(master)
 
 
+@contextlib.contextmanager
+def _spawn_conpty(
+    argv: Sequence[str], env: Mapping[str, str], events: queue.Queue[Event]
+) -> Iterator[AgyConsole]:  # pragma: no cover - Windows only
+    import msvcrt
+
+    from agylib.osapi import _win32
+
+    pty = _win32.PseudoConsole(
+        subprocess.list2cmdline(list(argv)), dict(env), _CONSOLE_COLS, _CONSOLE_ROWS
+    )
+    out_fd = msvcrt.open_osfhandle(pty.output_handle, os.O_RDONLY)
+    in_fd = msvcrt.open_osfhandle(pty.input_handle, 0)
+    # The console's output only ends when the console is closed: do that once agy exits.
+    waiter = threading.Thread(target=pty.wait_and_close, daemon=True)
+    waiter.start()
+    threading.Thread(target=_pump, args=(lambda: os.read(out_fd, _CHUNK), events), daemon=True).start()
+
+    def stop() -> None:
+        if waiter.is_alive():
+            kill_tree(pty.pid)
+        waiter.join(timeout=_STOP_GRACE_SECONDS)
+        pty.close()
+
+    console = AgyConsole(pty.pid, lambda data: os.write(in_fd, data) and None, stop)
+    try:
+        yield console
+    finally:
+        console.stop()
+        for fd in (in_fd, out_fd):
+            with contextlib.suppress(OSError):
+                os.close(fd)
+
+
 def spawn_console(
     argv: Sequence[str], env: Mapping[str, str], events: queue.Queue[Event]
 ) -> contextlib.AbstractContextManager[AgyConsole]:
     """Start agy for a sign-in; leaving the context ends it and everything it started."""
-    return _spawn_pipes(argv, env, events) if IS_WINDOWS else _spawn_pty(argv, env, events)
+    if not IS_WINDOWS:
+        return _spawn_pty(argv, env, events)
+    from agylib.osapi import _win32
+
+    if _win32.pseudo_console_supported():
+        return _spawn_conpty(argv, env, events)
+    return _spawn_pipes(argv, env, events)

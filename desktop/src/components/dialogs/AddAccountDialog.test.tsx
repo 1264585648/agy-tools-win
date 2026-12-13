@@ -44,14 +44,21 @@ describe('AddAccountDialog', () => {
     expect(await screen.findByText('imported1@gmail.com（新账号）')).toBeInTheDocument();
   });
 
-  it('opens the sign-in page and waits for the code the page shows', async () => {
+  it('copies the sign-in link instead of opening a browser, and waits for the code', async () => {
     const { bridge, user } = await openChooser();
     const open = vi.spyOn(bridge, 'openUrl');
     await user.click(screen.getByRole('button', { name: /浏览器登录 Google/ }));
 
     await codeField();
 
-    expect(open).toHaveBeenCalledWith('https://accounts.google.com/o/oauth2/auth?mock=1');
+    expect(open).not.toHaveBeenCalled();
+    expect(await screen.findByText(/登录链接已复制/)).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toBe(
+      'https://accounts.google.com/o/oauth2/auth?mock=1',
+    );
+    expect(screen.getByLabelText('登录链接')).toHaveValue(
+      'https://accounts.google.com/o/oauth2/auth?mock=1',
+    );
     expect(screen.getByText('请在 60 秒内完成')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '确认' })).toBeDisabled();
   });
@@ -113,36 +120,29 @@ describe('AddAccountDialog', () => {
     expect(await screen.findByText('已添加 new.user@gmail.com')).toBeInTheDocument();
   });
 
-  it('reopens the sign-in page on request', async () => {
-    const { bridge, user } = await openDialog();
-    const open = vi.spyOn(bridge, 'openUrl');
-    await codeField();
-    open.mockClear();
-
-    await user.click(screen.getByRole('button', { name: '重新打开' }));
-
-    expect(open).toHaveBeenCalledWith('https://accounts.google.com/o/oauth2/auth?mock=1');
-  });
-
-  describe('when the browser cannot be opened', () => {
+  describe('when the clipboard refuses the automatic copy', () => {
     const LINK = 'https://accounts.google.com/o/oauth2/auth?mock=1';
 
     async function openRefused() {
       const bridge = installBridge();
-      const open = vi.spyOn(bridge, 'openUrl').mockRejectedValue(new Error('not allowed'));
+      const writeText = vi
+        .spyOn(navigator.clipboard, 'writeText')
+        .mockRejectedValueOnce(new Error('not allowed'));
+      const open = vi.spyOn(bridge, 'openUrl');
       const user = userEvent.setup();
       render(<AddAccountDialog inert={false} />);
       await user.click(screen.getByRole('button', { name: /浏览器登录 Google/ }));
-      return { open, user };
+      return { open, writeText, user };
     }
 
-    it('says so, shows the link, and still takes the code', async () => {
-      await openRefused();
+    it('asks for a manual copy, shows the link, and still takes the code', async () => {
+      const { open } = await openRefused();
 
       expect(await screen.findByLabelText('登录链接')).toHaveValue(LINK);
-      expect(screen.getByText(/没能自动打开浏览器/)).toBeInTheDocument();
-      expect(screen.queryByText(/已在浏览器中打开/)).not.toBeInTheDocument();
+      expect(screen.getByText(/请复制下面的登录链接/)).toBeInTheDocument();
+      expect(screen.queryByText(/登录链接已复制/)).not.toBeInTheDocument();
       expect(screen.getByLabelText('授权码')).toBeInTheDocument();
+      expect(open).not.toHaveBeenCalled();
     });
 
     it('copies the link on request', async () => {
@@ -152,17 +152,7 @@ describe('AddAccountDialog', () => {
 
       expect(await navigator.clipboard.readText()).toBe(LINK);
       expect(useUi.getState().toasts.map((toast) => toast.message)).toContain('已复制链接');
-    });
-
-    it('goes back to the normal wording once reopening works', async () => {
-      const { open, user } = await openRefused();
-      await screen.findByLabelText('登录链接');
-      open.mockResolvedValue(undefined);
-
-      await user.click(screen.getByRole('button', { name: '重新打开' }));
-
-      expect(await screen.findByText('已在浏览器中打开 Google 登录页。')).toBeInTheDocument();
-      expect(screen.queryByLabelText('登录链接')).not.toBeInTheDocument();
+      expect(await screen.findByText(/登录链接已复制/)).toBeInTheDocument();
     });
   });
 

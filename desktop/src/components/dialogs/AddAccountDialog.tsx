@@ -9,7 +9,7 @@
  * - state/useNow::useNow (POS: 当前时间钩子)
  * [OUTPUT]
  * - AddAccountDialog: 添加账号对话框
- * [POS] 添加账号对话框。引导用浏览器登录 Google：展示登录链接、接收授权码并报告结果。
+ * [POS] 添加账号对话框。引导用浏览器登录 Google：复制登录链接（不自动打开浏览器）、接收授权码并报告结果。
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -35,18 +35,14 @@ function Busy({ text, hint }: { text: string; hint?: string }) {
   );
 }
 
-/** The sign-in link for a browser that could not be opened for the user. */
-function LinkField({ url }: { url: string }) {
+/** The sign-in link, to paste into whichever browser the user wants to sign in with. */
+function LinkField({ url, onCopy }: { url: string; onCopy: () => Promise<boolean> }) {
   const notify = useUi((state) => state.notify);
   const copy = () => {
-    navigator.clipboard.writeText(url).then(
-      () => {
-        notify('已复制链接', 'success');
-      },
-      () => {
-        notify('没能复制，请选中链接后手动复制', 'error');
-      },
-    );
+    void onCopy().then((copied) => {
+      if (copied) notify('已复制链接', 'success');
+      else notify('没能复制，请选中链接后手动复制', 'error');
+    });
   };
   return (
     <div className="code-entry">
@@ -72,11 +68,11 @@ function footnote(checking: boolean, secondsLeft: number): string {
 function SignIn({
   phase,
   onSubmit,
-  onReopen,
+  onCopy,
 }: {
   phase: Extract<AddAccountPhase, { kind: 'sign-in' }>;
   onSubmit: (code: string) => void;
-  onReopen: () => void;
+  onCopy: () => Promise<boolean>;
 }) {
   const [code, setCode] = useState('');
   const field = useRef<HTMLInputElement>(null);
@@ -97,19 +93,14 @@ function SignIn({
     >
       <ol>
         <li>
-          <span>
-            {phase.opened
-              ? '已在浏览器中打开 Google 登录页。'
-              : '没能自动打开浏览器，请复制下面的链接，到浏览器中打开。'}
-          </span>
-          <Button small variant="ghost" icon={<Icon name="external" size={13} />} onClick={onReopen}>
-            重新打开
-          </Button>
+          {phase.copied
+            ? '登录链接已复制，请粘贴到你要使用的浏览器中打开。'
+            : '请复制下面的登录链接，粘贴到你要使用的浏览器中打开。'}
         </li>
         <li>选择要添加的账号，并点击允许。</li>
         <li>页面会显示一段授权码，复制后粘贴到下面。</li>
       </ol>
-      {!phase.opened && <LinkField url={phase.url} />}
+      <LinkField url={phase.url} onCopy={onCopy} />
       <div className="code-entry">
         <input
           ref={field}
@@ -186,7 +177,7 @@ function ModeChooser({ onChoose }: { onChoose: (next: 'oauth' | 'rt') => void })
         </span>
         <span className="add-mode-card__body">
           <strong>浏览器登录 Google</strong>
-          <span className="muted">打开浏览器完成 Google 授权并粘贴授权码</span>
+          <span className="muted">复制登录链接到任意浏览器完成 Google 授权，再粘贴授权码</span>
         </span>
         <Icon name="chevron" size={14} />
       </button>
@@ -241,7 +232,7 @@ function OAuthAddDialog({
   onSwitchToRt: () => void;
 }) {
   const close = useUi((state) => state.close);
-  const { phase, submitCode, reopen, retry } = useAddAccountFlow();
+  const { phase, submitCode, copyLink, retry } = useAddAccountFlow();
 
   const footer =
     phase.kind === 'added' ? (
@@ -276,9 +267,7 @@ function OAuthAddDialog({
         <SignIn
           phase={phase}
           onSubmit={submitCode}
-          onReopen={() => {
-            reopen(phase.url);
-          }}
+          onCopy={() => copyLink(phase.url)}
         />
       )}
       {phase.kind === 'added' && (

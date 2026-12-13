@@ -45,6 +45,9 @@ class SignInUrlTest(unittest.TestCase):
         self.assertEqual(sign_in_url(f"\x1b[1mOpen {SIGN_IN}\n", None), SIGN_IN)
         self.assertEqual(sign_in_url(f"Open {SIGN_IN}", None), "")
         self.assertEqual(sign_in_url("", SIGN_IN), SIGN_IN)
+        # Windows pseudo console: the next line starts with cursor positioning, no newline.
+        conpty = f"\x1b[2J\x1b[HLog in:\r\n  {SIGN_IN}\x1b[4;1HWaiting for authentication\r\n"
+        self.assertEqual(sign_in_url(conpty, None), SIGN_IN)
 
 
 class AddAccountTest(unittest.TestCase):

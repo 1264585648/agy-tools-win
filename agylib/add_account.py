@@ -87,10 +87,30 @@ def _grant_of(raw: str | None) -> str:
         return ""
 
 
+def _plain(match: re.Match[str]) -> str:
+    # A pseudo console (Windows) moves to the next line with cursor positioning and skips
+    # blanks with cursor-forward instead of printing them: keep those as whitespace, or the
+    # URL runs straight into the next line's text.
+    final = match.group(0)[-1]
+    if final in "Hf":
+        return "\n"
+    return " " if final == "C" else ""
+
+
 def sign_in_url(printed: str, intercepted: str | None) -> str:
     """The sign-in link: as agy printed it, else as the browser stand-in caught it."""
-    found = _URL.search(_ANSI.sub("", printed))
+    found = _URL.search(_ANSI.sub(_plain, printed))
     return found.group(0) if found else (intercepted or "")
+
+
+def _ended_without_login(printed: str) -> AddAccountError:
+    """Why agy gave up, in words the user can act on; agy's own error line goes to the journal."""
+    plain = _ANSI.sub("", printed)
+    errors = [ln.strip() for ln in plain.splitlines() if ln.strip().lower().startswith("error")]
+    detail = errors[0] if errors else ""
+    if "invalid_grant" in plain:
+        return AddAccountError("授权码无效或已过期，请重新添加并尽快粘贴新的授权码", detail)
+    return AddAccountError("授权没有完成，请重新添加", detail)
 
 
 class AccountAdder:
@@ -193,7 +213,7 @@ class AccountAdder:
             if (raw := self._store.slot_raw()) is not None:
                 return self._accept(raw, known)
             if not agy_open:
-                raise AddAccountError("授权没有完成，请重新添加")
+                raise _ended_without_login(printed)
         raise AddAccountError("授权超时，请重新添加")
 
     def _announce_url(self, url: str, deadline: float) -> None:

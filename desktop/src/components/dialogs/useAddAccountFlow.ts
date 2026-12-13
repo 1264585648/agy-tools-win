@@ -17,20 +17,22 @@ import { errorMessage } from '../../state/ui';
 export type AddAccountPhase =
   | { kind: 'starting' }
   | { kind: 'waiting' }
-  | { kind: 'sign-in'; url: string; deadline: number; checking: boolean; opened: boolean }
+  | { kind: 'sign-in'; url: string; deadline: number; checking: boolean; copied: boolean }
   | { kind: 'added'; email: string; isNew: boolean }
   | { kind: 'failed'; message: string };
 
 const INCOMPLETE = '添加没有完成，请重试';
 
-/** Whether the browser really opened the page; the dialog says so either way. */
-function openInBrowser(url: string): Promise<boolean> {
-  return getBridge()
-    .openUrl(url)
-    .then(
-      () => true,
-      () => false,
-    );
+/**
+ * Puts the sign-in link on the clipboard instead of opening it: the default browser is
+ * often not the one (or the profile) the user wants to sign in with. Whether it worked;
+ * the dialog shows the link with a copy button either way.
+ */
+function copyToClipboard(url: string): Promise<boolean> {
+  return navigator.clipboard.writeText(url).then(
+    () => true,
+    () => false,
+  );
 }
 
 /** One attempt at adding an account: start it, follow its events, cancel it when abandoned. */
@@ -64,10 +66,10 @@ export function useAddAccountFlow() {
         case 'url': {
           const { url } = event;
           const deadline = Date.now() + event.expires_in * 1000;
-          void openInBrowser(url).then((opened) => {
+          void copyToClipboard(url).then((copied) => {
             setPhase((current) =>
               current.kind === 'starting' || current.kind === 'waiting'
-                ? { kind: 'sign-in', url, deadline, checking: false, opened }
+                ? { kind: 'sign-in', url, deadline, checking: false, copied }
                 : current,
             );
           });
@@ -115,11 +117,13 @@ export function useAddAccountFlow() {
       });
   }, []);
 
-  const reopen = useCallback((url: string) => {
-    void openInBrowser(url).then((opened) => {
-      setPhase((current) => (current.kind === 'sign-in' ? { ...current, opened } : current));
+  /** Copies the link again (after a failed automatic copy, or if the clipboard was reused). */
+  const copyLink = useCallback((url: string) => {
+    return copyToClipboard(url).then((copied) => {
+      setPhase((current) => (current.kind === 'sign-in' ? { ...current, copied } : current));
+      return copied;
     });
   }, []);
 
-  return { phase, submitCode, reopen, retry };
+  return { phase, submitCode, copyLink, retry };
 }

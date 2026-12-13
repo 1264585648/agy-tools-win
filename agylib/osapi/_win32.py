@@ -9,6 +9,7 @@
 - short_path: 8.3 短路径
 - file_version: 读取 PE 可执行文件的版本号
 - reset_console: 复位控制台输入输出模式
+- PseudoConsole / pseudo_console_supported: 在伪控制台（ConPTY）里启动子进程
 [POS] Win32 绑定。osapi 包内唯一直接调用 Win32 API 的地方，函数签名全部显式声明以适配 64 位句柄。
 """
 
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 import ctypes
 import sys
+import threading
 from ctypes import wintypes
 from typing import NamedTuple
 
@@ -445,3 +447,239 @@ _SANE_OUTPUT_MODE = 0x0001 | 0x0002 | 0x0004
 def reset_console() -> None:
     _SetConsoleMode(_GetStdHandle(_STD_INPUT_HANDLE), _SANE_INPUT_MODE)
     _SetConsoleMode(_GetStdHandle(_STD_OUTPUT_HANDLE), _SANE_OUTPUT_MODE)
+
+
+# ---------------------------------------------------------------- pseudo console (ConPTY)
+#
+# agy reads a pasted authorization code only from a real console: on plain pipes it ignores
+# stdin. A pseudo console (Windows 10 1809+) gives it one while we hold both ends.
+
+
+class _COORD(ctypes.Structure):
+    _fields_ = [("X", ctypes.c_short), ("Y", ctypes.c_short)]
+
+
+class _STARTUPINFOW(ctypes.Structure):
+    _fields_ = [
+        ("cb", wintypes.DWORD),
+        ("lpReserved", wintypes.LPWSTR),
+        ("lpDesktop", wintypes.LPWSTR),
+        ("lpTitle", wintypes.LPWSTR),
+        ("dwX", wintypes.DWORD),
+        ("dwY", wintypes.DWORD),
+        ("dwXSize", wintypes.DWORD),
+        ("dwYSize", wintypes.DWORD),
+        ("dwXCountChars", wintypes.DWORD),
+        ("dwYCountChars", wintypes.DWORD),
+        ("dwFillAttribute", wintypes.DWORD),
+        ("dwFlags", wintypes.DWORD),
+        ("wShowWindow", wintypes.WORD),
+        ("cbReserved2", wintypes.WORD),
+        ("lpReserved2", ctypes.c_void_p),
+        ("hStdInput", wintypes.HANDLE),
+        ("hStdOutput", wintypes.HANDLE),
+        ("hStdError", wintypes.HANDLE),
+    ]
+
+
+class _STARTUPINFOEXW(ctypes.Structure):
+    _fields_ = [("StartupInfo", _STARTUPINFOW), ("lpAttributeList", ctypes.c_void_p)]
+
+
+class _ProcessInformation(ctypes.Structure):  # PROCESS_INFORMATION
+    _fields_ = [
+        ("hProcess", wintypes.HANDLE),
+        ("hThread", wintypes.HANDLE),
+        ("dwProcessId", wintypes.DWORD),
+        ("dwThreadId", wintypes.DWORD),
+    ]
+
+
+_EXTENDED_STARTUPINFO_PRESENT = 0x00080000
+_CREATE_UNICODE_ENVIRONMENT = 0x00000400
+_STARTF_USESTDHANDLES = 0x00000100
+_PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE = 0x00020016
+_INFINITE = 0xFFFFFFFF
+
+_CreatePipe = _bind(
+    _kernel32,
+    "CreatePipe",
+    wintypes.BOOL,
+    ctypes.POINTER(wintypes.HANDLE),
+    ctypes.POINTER(wintypes.HANDLE),
+    ctypes.c_void_p,
+    wintypes.DWORD,
+)
+_InitializeProcThreadAttributeList = _bind(
+    _kernel32,
+    "InitializeProcThreadAttributeList",
+    wintypes.BOOL,
+    ctypes.c_void_p,
+    wintypes.DWORD,
+    wintypes.DWORD,
+    ctypes.POINTER(ctypes.c_size_t),
+)
+_UpdateProcThreadAttribute = _bind(
+    _kernel32,
+    "UpdateProcThreadAttribute",
+    wintypes.BOOL,
+    ctypes.c_void_p,
+    wintypes.DWORD,
+    ctypes.c_size_t,
+    ctypes.c_void_p,
+    ctypes.c_size_t,
+    ctypes.c_void_p,
+    ctypes.c_void_p,
+)
+_DeleteProcThreadAttributeList = _bind(
+    _kernel32, "DeleteProcThreadAttributeList", None, ctypes.c_void_p
+)
+_CreateProcessW = _bind(
+    _kernel32,
+    "CreateProcessW",
+    wintypes.BOOL,
+    wintypes.LPCWSTR,
+    wintypes.LPWSTR,
+    ctypes.c_void_p,
+    ctypes.c_void_p,
+    wintypes.BOOL,
+    wintypes.DWORD,
+    ctypes.c_void_p,
+    wintypes.LPCWSTR,
+    ctypes.POINTER(_STARTUPINFOEXW),
+    ctypes.POINTER(_ProcessInformation),
+)
+_WaitForSingleObject = _bind(
+    _kernel32, "WaitForSingleObject", wintypes.DWORD, wintypes.HANDLE, wintypes.DWORD
+)
+try:
+    _CreatePseudoConsole: ctypes._CFuncPtr | None = _bind(
+        _kernel32,
+        "CreatePseudoConsole",
+        ctypes.c_long,  # HRESULT
+        _COORD,
+        wintypes.HANDLE,
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.HANDLE),
+    )
+    _ClosePseudoConsole: ctypes._CFuncPtr | None = _bind(
+        _kernel32, "ClosePseudoConsole", None, wintypes.HANDLE
+    )
+except AttributeError:  # pragma: no cover - Windows older than 10 1809
+    _CreatePseudoConsole = None
+    _ClosePseudoConsole = None
+
+
+def pseudo_console_supported() -> bool:
+    return _CreatePseudoConsole is not None
+
+
+def _pipe() -> tuple[int, int]:
+    read, write = wintypes.HANDLE(), wintypes.HANDLE()
+    if not _CreatePipe(ctypes.byref(read), ctypes.byref(write), None, 0):
+        err = ctypes.get_last_error()
+        raise Win32Error(err, f"CreatePipe failed with Win32 error {err}")
+    return int(read.value or 0), int(write.value or 0)
+
+
+def _environment_block(env: dict[str, str]) -> ctypes.Array[ctypes.c_wchar]:
+    # Sorted case-insensitively, each "k=v\0", the whole block ending in an extra "\0".
+    text = "".join(f"{k}={v}\0" for k, v in sorted(env.items(), key=lambda kv: kv[0].upper()))
+    return ctypes.create_unicode_buffer(text + "\0")
+
+
+class PseudoConsole:
+    """A child process attached to its own pseudo console.
+
+    `input_handle` / `output_handle` are our ends of the console's pipes (raw Win32 handles;
+    the caller owns them once the object is built). Output reaches end-of-file only when the
+    console is closed, so `wait_and_close` is what turns the child's exit into EOF.
+    """
+
+    def __init__(self, command_line: str, env: dict[str, str], cols: int, rows: int) -> None:
+        if _CreatePseudoConsole is None or _ClosePseudoConsole is None:
+            raise Win32Error(0, "pseudo consoles need Windows 10 1809 or later")
+        self._lock = threading.Lock()
+        self._closed = False
+        self._process = 0
+        in_read, self.input_handle = _pipe()
+        self.output_handle, out_write = _pipe()
+        self._hpc = wintypes.HANDLE()
+        hr = _CreatePseudoConsole(_COORD(cols, rows), in_read, out_write, 0, ctypes.byref(self._hpc))
+        # The console keeps its own references to these two ends.
+        _CloseHandle(in_read)
+        _CloseHandle(out_write)
+        if hr != 0:
+            _CloseHandle(self.input_handle)
+            _CloseHandle(self.output_handle)
+            raise Win32Error(0, f"CreatePseudoConsole failed with HRESULT {hr & 0xFFFFFFFF:#x}")
+        try:
+            self._process, self.pid = self._start(command_line, env)
+        except Exception:
+            self.close()
+            _CloseHandle(self.input_handle)
+            _CloseHandle(self.output_handle)
+            raise
+
+    def _start(self, command_line: str, env: dict[str, str]) -> tuple[int, int]:
+        size = ctypes.c_size_t(0)
+        _InitializeProcThreadAttributeList(None, 1, 0, ctypes.byref(size))
+        attrs = ctypes.create_string_buffer(size.value)
+        if not _InitializeProcThreadAttributeList(attrs, 1, 0, ctypes.byref(size)):
+            err = ctypes.get_last_error()
+            raise Win32Error(err, f"InitializeProcThreadAttributeList failed ({err})")
+        try:
+            if not _UpdateProcThreadAttribute(
+                attrs,
+                0,
+                _PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE,
+                self._hpc,
+                ctypes.sizeof(wintypes.HANDLE),
+                None,
+                None,
+            ):
+                err = ctypes.get_last_error()
+                raise Win32Error(err, f"UpdateProcThreadAttribute failed ({err})")
+            info = _STARTUPINFOEXW()
+            info.StartupInfo.cb = ctypes.sizeof(_STARTUPINFOEXW)
+            # Null std handles: otherwise a parent whose own stdio is redirected (the desktop
+            # app drives agy-core over pipes) hands those to the child instead of the console.
+            info.StartupInfo.dwFlags = _STARTF_USESTDHANDLES
+            info.lpAttributeList = ctypes.cast(attrs, ctypes.c_void_p)
+            proc = _ProcessInformation()
+            if not _CreateProcessW(
+                None,
+                ctypes.create_unicode_buffer(command_line),
+                None,
+                None,
+                False,
+                _EXTENDED_STARTUPINFO_PRESENT | _CREATE_UNICODE_ENVIRONMENT,
+                _environment_block(env),
+                None,
+                ctypes.byref(info),
+                ctypes.byref(proc),
+            ):
+                err = ctypes.get_last_error()
+                raise Win32Error(err, f"CreateProcessW failed with Win32 error {err}")
+            _CloseHandle(proc.hThread)
+            return int(proc.hProcess), int(proc.dwProcessId)
+        finally:
+            _DeleteProcThreadAttributeList(attrs)
+
+    def wait_and_close(self) -> None:
+        """Block until the child exits, then close the console (its output then hits EOF)."""
+        if self._process:
+            _WaitForSingleObject(self._process, _INFINITE)
+            _CloseHandle(self._process)
+            self._process = 0
+        self.close()
+
+    def close(self) -> None:
+        """Close the console (ending anything still attached to it). Safe to call twice."""
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+        if _ClosePseudoConsole is not None:
+            _ClosePseudoConsole(self._hpc)
