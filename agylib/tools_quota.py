@@ -57,7 +57,11 @@ def quota_from_record(
     }
     reason_text = " ".join(
         str(v)
-        for v in (record.get("banned_reason"), record.get("banned_code"), quota.get("forbidden_reason"))
+        for v in (
+            record.get("banned_reason"),
+            record.get("banned_code"),
+            quota.get("forbidden_reason"),
+        )
         if isinstance(v, str)
     )
     if record.get("banned") or (quota.get("is_forbidden") and BANNED_REFUSAL.search(reason_text)):

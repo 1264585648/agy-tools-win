@@ -606,7 +606,8 @@ class PseudoConsole:
         in_read, self.input_handle = _pipe()
         self.output_handle, out_write = _pipe()
         self._hpc = wintypes.HANDLE()
-        hr = _CreatePseudoConsole(_COORD(cols, rows), in_read, out_write, 0, ctypes.byref(self._hpc))
+        size = _COORD(cols, rows)
+        hr = _CreatePseudoConsole(size, in_read, out_write, 0, ctypes.byref(self._hpc))
         # The console keeps its own references to these two ends.
         _CloseHandle(in_read)
         _CloseHandle(out_write)

@@ -134,7 +134,11 @@ def _failed(reply: HttpReply, meta: CloudMeta) -> AccountQuota:
     if reply.status == 401:
         return AccountQuota("auth_failed")
     if reply.status == 403:
-        tier = {"tier_id": meta.tier_id, "tier_name": meta.tier_name, "region_code": meta.region_code}
+        tier = {
+            "tier_id": meta.tier_id,
+            "tier_name": meta.tier_name,
+            "region_code": meta.region_code,
+        }
         return AccountQuota("ineligible", **tier)
     raise _UndecidedError(f"Cloud Code answered HTTP {reply.status}")
 
@@ -241,7 +245,9 @@ def _ask(transport: Transport, raw_login: str) -> DirectAnswer:
         if refused is not None or not tier_id:
             return DirectAnswer(
                 refused
-                or AccountQuota("ineligible", tier_id=tier_id, tier_name=tier_name, region_code=region),
+                or AccountQuota(
+                    "ineligible", tier_id=tier_id, tier_name=tier_name, region_code=region
+                ),
                 meta,
             )
 

@@ -192,7 +192,9 @@ def _spawn_conpty(
     # The console's output only ends when the console is closed: do that once agy exits.
     waiter = threading.Thread(target=pty.wait_and_close, daemon=True)
     waiter.start()
-    threading.Thread(target=_pump, args=(lambda: os.read(out_fd, _CHUNK), events), daemon=True).start()
+    threading.Thread(
+        target=_pump, args=(lambda: os.read(out_fd, _CHUNK), events), daemon=True
+    ).start()
 
     def stop() -> None:
         if waiter.is_alive():
