@@ -59,8 +59,28 @@ describe('AddAccountDialog', () => {
     expect(screen.getByLabelText('登录链接')).toHaveValue(
       'https://accounts.google.com/o/oauth2/auth?mock=1',
     );
-    expect(screen.getByText('请在 60 秒内完成')).toBeInTheDocument();
+    expect(screen.getByText(/不限时间/)).toBeInTheDocument();
+    expect(screen.queryByText(/秒内完成/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '确认' })).toBeDisabled();
+  });
+
+  it('keeps waiting after a rejected code and takes another one', async () => {
+    const { user } = await openDialog();
+    const field = await codeField();
+
+    await user.type(field, 'used');
+    await user.click(screen.getByRole('button', { name: '确认' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('授权码无效或已经用过');
+    expect(screen.queryByText('没有添加成功')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('授权码')).toBeEnabled();
+
+    await user.clear(screen.getByLabelText('授权码'));
+    await user.type(screen.getByLabelText('授权码'), 'good');
+    await user.click(screen.getByRole('button', { name: '确认' }));
+
+    expect(await screen.findByText('已添加 new.user@gmail.com')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('has the cursor in the code field, so the pasted code lands there', async () => {

@@ -60,8 +60,9 @@ function LinkField({ url, onCopy }: { url: string; onCopy: () => Promise<boolean
   );
 }
 
-function footnote(checking: boolean, secondsLeft: number): string {
+function footnote(checking: boolean, secondsLeft: number | null): string {
   if (checking) return '正在验证授权码，通常几秒钟就好。';
+  if (secondsLeft === null) return '不限时间，慢慢来：登录完成后把授权码粘贴到上面，再点确认。';
   return secondsLeft > 0 ? `请在 ${String(secondsLeft)} 秒内完成` : '时间到了，请重新开始';
 }
 
@@ -76,13 +77,17 @@ function SignIn({
 }) {
   const [code, setCode] = useState('');
   const field = useRef<HTMLInputElement>(null);
-  const left = Math.max(0, Math.ceil((phase.deadline - useNow(1000)) / 1000));
+  const now = useNow(1000);
+  const left =
+    phase.deadline === null ? null : Math.max(0, Math.ceil((phase.deadline - now) / 1000));
   const filled = code.trim() !== '';
 
   // The code is shown in the browser; whoever comes back can paste without clicking first.
+  // After a rejected code the field is selected, so the next paste replaces it.
   useEffect(() => {
     field.current?.focus();
-  }, []);
+    if (phase.rejection) field.current?.select();
+  }, [phase.rejection]);
   return (
     <form
       className="steps"
@@ -119,6 +124,11 @@ function SignIn({
           {phase.checking ? '验证中…' : '确认'}
         </Button>
       </div>
+      {phase.rejection && !phase.checking && (
+        <p className="tone-low" role="alert">
+          {phase.rejection}
+        </p>
+      )}
       <p className="faint">{footnote(phase.checking, left)}</p>
     </form>
   );

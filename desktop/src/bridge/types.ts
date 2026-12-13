@@ -33,6 +33,7 @@ export type RefreshEvent =
 export type AddAccountEvent =
   | { event: 'waiting' }
   | { event: 'url'; url: string; expires_in: number }
+  | { event: 'rejected'; message: string }
   | { event: 'added'; email: string; is_new: boolean; auth_method: string }
   | { event: 'error'; message: string }
   | { event: 'cancelled' }

@@ -248,13 +248,18 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
       if (addingAccount) return Promise.reject(new Error('已有一个添加账号的流程正在进行'));
       addingAccount = true;
       later(400, () => {
-        adding.emit({ event: 'url', url: 'https://accounts.google.com/o/oauth2/auth?mock=1', expires_in: 60 });
+        adding.emit({ event: 'url', url: 'https://accounts.google.com/o/oauth2/auth?mock=1', expires_in: 0 });
       });
       return answer(undefined);
     },
     submitAuthCode: (code) => {
       if (!addingAccount) return Promise.reject(new Error('添加账号的流程已经结束，请重新开始'));
       later(300, () => {
+        if (code.trim() === 'used') {
+          // A rejected code keeps the attempt going: another code can be pasted.
+          adding.emit({ event: 'rejected', message: '授权码无效或已经用过' });
+          return;
+        }
         addingAccount = false;
         if (code.trim() === 'bad') {
           adding.emit({ event: 'error', message: '授权没有完成，请重新添加' });

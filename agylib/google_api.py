@@ -13,7 +13,8 @@ one Google accepts is remembered in the state folder. `AGY_OAUTH_CLIENT_ID` /
 [OUTPUT]
 - Transport / HttpReply: 走本机代理的 HTTPS 请求（POST / GET）
 - AccessToken / refresh_access_token: 用刷新令牌换取访问令牌
-- GoogleNetworkError / OAuthRefusedError: 网络失败 / 登录已失效
+- oauth_client_id / exchange_authorization_code: 登录用的客户端 id；用授权码换取刷新令牌
+- GoogleNetworkError / OAuthRefusedError / AuthCodeRejectedError: 网络失败 / 登录已失效 / 授权码无效
 [POS] Google 直连。所有直连 Google 的请求都经由此处（代理、超时、错误归类）。
 """
 
@@ -49,6 +50,10 @@ class GoogleNetworkError(Exception):
 
 class OAuthRefusedError(Exception):
     """Google refused the refresh token: the login has expired or was revoked."""
+
+
+class AuthCodeRejectedError(Exception):
+    """Google refused the authorization code: mistyped, already redeemed, or expired."""
 
 
 @dataclass(frozen=True)
@@ -216,3 +221,50 @@ def refresh_access_token(transport: Transport, refresh_token: str) -> AccessToke
     lifetime = float(expires_in) if isinstance(expires_in, int | float) else 3599.0
     id_token = payload.get("id_token")
     return AccessToken(token, time.time() + lifetime, id_token if isinstance(id_token, str) else "")
+
+
+def oauth_client_id() -> str:
+    """The OAuth client agy signs in with (or the `AGY_OAUTH_CLIENT_ID` override)."""
+    return os.environ.get("AGY_OAUTH_CLIENT_ID") or _DEFAULT_CLIENT_ID
+
+
+def exchange_authorization_code(
+    transport: Transport, code: str, verifier: str, redirect_uri: str
+) -> str:
+    """Redeem a sign-in's authorization code (PKCE) for its refresh token."""
+    client_id = oauth_client_id()
+    candidates = _secret_candidates(client_id)
+    if not candidates:
+        raise GoogleNetworkError("no OAuth client secret: agy is not installed where expected")
+    overridden = bool(os.environ.get("AGY_OAUTH_CLIENT_SECRET"))
+    reply: HttpReply | None = None
+    payload: object = None
+    for secret in candidates:
+        form = urllib.parse.urlencode(
+            {
+                "client_id": client_id,
+                "client_secret": secret,
+                "code": code,
+                "code_verifier": verifier,
+                "redirect_uri": redirect_uri,
+                "grant_type": "authorization_code",
+            }
+        ).encode()
+        reply = transport.post(
+            TOKEN_URL, form, {"Content-Type": "application/x-www-form-urlencoded"}
+        )
+        payload = reply.json()
+        if isinstance(payload, dict) and payload.get("error") in _CLIENT_ERRORS:
+            continue  # this secret belongs to another client: try the next
+        if reply.ok and not overridden and _remembered_secret(client_id) != secret:
+            _remember_secret(client_id, secret)
+        break
+    if isinstance(payload, dict) and payload.get("error") == "invalid_grant":
+        raise AuthCodeRejectedError(str(payload.get("error_description") or "invalid_grant"))
+    if reply is None or not reply.ok or not isinstance(payload, dict):
+        status = reply.status if reply is not None else 0
+        raise GoogleNetworkError(f"token endpoint answered HTTP {status}")
+    refresh_token = payload.get("refresh_token")
+    if not isinstance(refresh_token, str) or not refresh_token:
+        raise GoogleNetworkError("token endpoint answered without a refresh token")
+    return refresh_token

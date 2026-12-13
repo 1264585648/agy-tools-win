@@ -17,7 +17,16 @@ import { errorMessage } from '../../state/ui';
 export type AddAccountPhase =
   | { kind: 'starting' }
   | { kind: 'waiting' }
-  | { kind: 'sign-in'; url: string; deadline: number; checking: boolean; copied: boolean }
+  | {
+      kind: 'sign-in';
+      url: string;
+      /** When the link runs out; null when it does not (the core waits as long as needed). */
+      deadline: number | null;
+      checking: boolean;
+      copied: boolean;
+      /** Why the last code did not work; the attempt goes on and takes another one. */
+      rejection: string | null;
+    }
   | { kind: 'added'; email: string; isNew: boolean }
   | { kind: 'failed'; message: string };
 
@@ -65,16 +74,23 @@ export function useAddAccountFlow() {
           break;
         case 'url': {
           const { url } = event;
-          const deadline = Date.now() + event.expires_in * 1000;
+          const deadline = event.expires_in > 0 ? Date.now() + event.expires_in * 1000 : null;
           void copyToClipboard(url).then((copied) => {
             setPhase((current) =>
               current.kind === 'starting' || current.kind === 'waiting'
-                ? { kind: 'sign-in', url, deadline, checking: false, copied }
+                ? { kind: 'sign-in', url, deadline, checking: false, copied, rejection: null }
                 : current,
             );
           });
           break;
         }
+        case 'rejected':
+          setPhase((current) =>
+            current.kind === 'sign-in'
+              ? { ...current, checking: false, rejection: event.message }
+              : current,
+          );
+          break;
         case 'added':
           running.current = false;
           setPhase({ kind: 'added', email: event.email, isNew: event.is_new });
@@ -108,7 +124,9 @@ export function useAddAccountFlow() {
   }, [launch]);
 
   const submitCode = useCallback((code: string) => {
-    setPhase((current) => (current.kind === 'sign-in' ? { ...current, checking: true } : current));
+    setPhase((current) =>
+      current.kind === 'sign-in' ? { ...current, checking: true, rejection: null } : current,
+    );
     getBridge()
       .submitAuthCode(code)
       .catch((error: unknown) => {

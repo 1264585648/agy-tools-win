@@ -7,8 +7,8 @@ failure). The long ones (refresh, add-account) print one `{"event": ...}` object
 [INPUT]
 - agylib.accounts::AccountError, AccountStore, load_accounts, load_rotation_pool (POS:
   钥匙串槽位与账号仓库)
-- agylib.add_account::AccountAdder, AddAccountCancelledError, AddAccountError, recover_slot (POS:
-  添加账号流程)
+- agylib.add_account::AddAccountCancelledError, AddAccountError, recover_slot (POS: 添加账号流程)
+- agylib.code_signin::CodeSignIn (POS: 不限时的浏览器登录添加账号)
 - agylib.account_meta (POS: 账号备注)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
 - agylib.ide::all_status, open_client, VALID_TARGETS (POS: 客户端与 IDE 控制)
@@ -56,13 +56,13 @@ from agylib.accounts import (
     load_rotation_pool,
 )
 from agylib.add_account import (
-    AccountAdder,
     AddAccountCancelledError,
     AddAccountError,
     recover_slot,
 )
 from agylib.catalog import ModelCatalog
 from agylib.cloudcode import DirectQuotaSource
+from agylib.code_signin import CodeSignIn
 from agylib.conversation_meta import SummaryReader
 from agylib.errors import UserFacingError
 from agylib.file_mutex import MutexTimeoutError, held
@@ -311,14 +311,8 @@ def _refresh(args: argparse.Namespace, env: Environment) -> int:
 
 
 def _add_account(_args: argparse.Namespace, env: Environment) -> int:
-    adder = AccountAdder(
-        env.store,
-        _emit,
-        sys.stdin.fileno(),
-        agy_bin=env.agy_bin,
-        accounts_file=env.accounts_file,
-        owner_file=env.owner_file,
-    )
+    # The core makes and redeems the sign-in itself: agy's own sign-in gives up after 60 s.
+    adder = CodeSignIn(env.store, _emit, sys.stdin.fileno(), accounts_file=env.accounts_file)
     try:
         added = adder.run()
     except AddAccountCancelledError:
